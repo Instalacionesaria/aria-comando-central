@@ -242,7 +242,11 @@ test('ningún número del ICP viaja: ni en la fila ni en la respuesta', async ()
   const id = await unContacto({ cuadrante: 'prioriza' });
   const r = await leer();
   assert.doesNotMatch(JSON.stringify(r), /"(puntaje|score)"/, 'una clave del puntaje viejo viajó en la respuesta');
-  assert.doesNotMatch(JSON.stringify(filaDe(r, id)), /87/, 'el puntaje viejo viajó en la fila');
+  // Sin el id ni el alta: son aleatorios y a veces traen «87» (el 2026-11-30 falló con el id 0dd20287-…).
+  const fila = filaDe(r, id);
+  assert.ok(fila, 'falta la fila del contacto');
+  const { id: _id, altaEl: _alta, ...resto } = fila;
+  assert.doesNotMatch(JSON.stringify(resto), /(?<![0-9])87(?![0-9])/, 'el puntaje viejo viajó en la fila');
 });
 
 // ─── LA COHORTE ──────────────────────────────────────────────────────────────

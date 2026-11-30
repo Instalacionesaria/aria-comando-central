@@ -47,6 +47,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, filas, unaFila } from '../apoyo/conexiones.ts';
+import { conCita } from '../apoyo/agendamiento.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 
 let admin: Client;
@@ -360,6 +361,7 @@ test('5 · una segunda corrida del Research reemplaza la columna; la primera que
   await enUnEnsayo(async () => {
     const a = await unLead('e');
     const sa = await abrir('sales_assistant', a.ghl);
+    await conCita(admin, sa.corrida_id);
     assert.equal((await guardar(sa.corrida_id, '<p>ficha 1</p>')).ok, true);
     const r1 = await abrir('research', a.ghl);
     const v1: Seccion[] = [{ id: 'resumen', html: '<p>versión 1</p>' }];
@@ -430,6 +432,7 @@ test('6 · leer_secciones: el Estratega lee las secciones del research de su lea
 
     // Una columna guardada entera (guardar_respuesta) no tiene secciones: lo dice y apunta a leer_respuesta.
     const sa = await abrir('sales_assistant', a.ghl);
+    await conCita(admin, sa.corrida_id);
     assert.equal((await guardar(sa.corrida_id, '<p>ficha 1</p>')).ok, true);
     const lf = await leerSecciones(ea.corrida_id, 'sales_assistant_ficha_de_lead_1');
     assert.equal(lf.secciones, null);
@@ -555,8 +558,8 @@ test('8 · abrir_corrida: el «siguiente» de Research y Estratega, el Funnel Bu
     `select clave, agente, orden, tipo, por_secciones from catalogo.salidas_de_los_agentes
       where clave in ('research_market_research', 'estratega_oferta') order by orden`);
   assert.deepEqual(salidas, [
-    { clave: 'research_market_research', agente: 'research', orden: 5, tipo: 'html', por_secciones: true },
-    { clave: 'estratega_oferta', agente: 'estratega', orden: 6, tipo: 'html', por_secciones: true },
+    { clave: 'research_market_research', agente: 'research', orden: 7, tipo: 'html', por_secciones: true },
+    { clave: 'estratega_oferta', agente: 'estratega', orden: 8, tipo: 'html', por_secciones: true },
   ]);
   const vista = await filas<{ column_name: string }>(admin,
     `select column_name from information_schema.columns where table_schema = 'negocio' and table_name = 'respuestas_por_lead'

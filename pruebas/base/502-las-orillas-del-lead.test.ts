@@ -40,6 +40,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, unaFila } from '../apoyo/conexiones.ts';
+import { conCita } from '../apoyo/agendamiento.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 import { unResearchCompleto } from '../apoyo/research.ts';
 
@@ -145,6 +146,7 @@ async function expedienteCompleto(ghl: string, marca: string): Promise<string> {
   const lead = await idDe(ghl);
   await unTriage(ghl, `tr-${ghl}`);
   const sa = await abrir('sales_assistant', ghl, `sa-${ghl}`);
+  await conCita(admin, sa.corrida_id);
   const pub = await j(`select agentes.registrar_fuente_publica($1, 'web', $2) as r`, [sa.corrida_id, `Su web ${marca}`]);
   assert.equal(pub.ok, true, JSON.stringify(pub));
   const f1 = await j(`select agentes.guardar_respuesta($1, $2) as r`,

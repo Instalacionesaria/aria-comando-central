@@ -34,12 +34,15 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, filas, unaFila } from '../apoyo/conexiones.ts';
+import { conCita } from '../apoyo/agendamiento.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 
 let admin: Client;
 let aria: { org: string; cuenta: string };
 const LOC = 'loc-504';
-const COLUMNAS = ['triage_cuadrante_de_clasificacion', 'sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2',
+// Desde la 127, el agendamiento (estado y fecha) va entre el cuadrante y la ficha 1.
+const COLUMNAS = ['triage_cuadrante_de_clasificacion', 'sales_assistant_estado_del_agendamiento',
+  'sales_assistant_fecha_del_agendamiento', 'sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2',
   'brief_ficha_de_cliente_1', 'research_market_research', 'estratega_oferta'];
 
 before(async () => {
@@ -111,8 +114,15 @@ const abrir = (agente: string, ghl: string, sujeto: object = {}) =>
   j(`select agentes.abrir_corrida($1, $2, $3, $4, '{}'::jsonb, null, $5) as r`,
     [agente, LOC, ghl, `${agente}:${ghl}:${randomUUID()}`, sujeto]);
 
-const guardar = (corrida: string, html: string, columna: string | null = null) =>
-  j(`select agentes.guardar_respuesta($1, $2, $3) as r`, [corrida, html, columna]);
+/** Sin la cita: para probar los rechazos del HTML sin que la cita de prueba deje una fila. */
+const guardarSinCita = (corrida: string, html: string) =>
+  j(`select agentes.guardar_respuesta($1, $2) as r`, [corrida, html]);
+
+/** Sin columna (la ficha de su agente), con la cita de prueba antes si es del Sales Assistant (127). */
+const guardar = async (corrida: string, html: string, columna: string | null = null) => {
+  if (columna === null) await conCita(admin, corrida);
+  return j(`select agentes.guardar_respuesta($1, $2, $3) as r`, [corrida, html, columna]);
+};
 
 const cuadrante = (corrida: string, valor: string, razon: string | null) =>
   j(`select agentes.registrar_cuadrante($1, $2, $3) as r`, [corrida, valor, razon]);
@@ -220,7 +230,7 @@ test('1 y 2 · cada agente escribe sólo su columna de la fila del lead, y el si
     // Las cuatro que este caso escribe; las del Research y el Estratega quedan vacías (sus intentos se rechazaron).
     assert.equal(f!.research_market_research, null, 'un rechazo escribió la columna del Research');
     assert.equal(f!.estratega_oferta, null, 'un rechazo escribió la columna del Estratega');
-    assert.deepEqual(Object.keys(f!.procedencia).sort(), ['brief_ficha_de_cliente_1', 'sales_assistant_ficha_de_lead_1',
+    assert.deepEqual(Object.keys(f!.procedencia).sort(), ['brief_ficha_de_cliente_1', 'sales_assistant_estado_del_agendamiento', 'sales_assistant_fecha_del_agendamiento', 'sales_assistant_ficha_de_lead_1',
       'sales_coach_ficha_de_lead_2', 'triage_cuadrante_de_clasificacion']);
     assert.equal(f!.procedencia.triage_cuadrante_de_clasificacion.razon, 'factura 8 mil al mes y quiere empezar ya');
     assert.equal(f!.procedencia.sales_coach_ficha_de_lead_2.corrida_id, sc);
@@ -310,11 +320,11 @@ test('5 · el HTML con contenido activo se rechaza diciendo qué falló, y al qu
     ];
     const c = await abrir('sales_assistant', a.ghl);
     for (const [html, error] of malos) {
-      const r = await guardar(c.corrida_id, html);
+      const r = await guardarSinCita(c.corrida_id, html);
       assert.equal(r.ok, false, `debió rechazar: ${html}`);
       assert.match(JSON.stringify(r.errores), error);
     }
-    const quinto = await guardar(c.corrida_id, '   ');
+    const quinto = await guardarSinCita(c.corrida_id, '   ');
     assert.equal(quinto.ok, false);
     assert.match(JSON.stringify(quinto.errores), /vacío/);
     assert.equal((await estado(c.corrida_id))!.estado, 'fallida', 'al quinto rechazo la corrida tiene que fallar');
@@ -459,7 +469,8 @@ test('9 · el expediente trae la sección sin el HTML, y la vista para mirar va 
       `select respuestas_de_los_agentes as s from negocio.expediente_del_lead where contacto_id = $1`, [a.id]));
     assert.ok(ex, 'el inquilino no ve el expediente: ¿la vista perdió security_invoker?');
     assert.equal(ex!.s.triage_cuadrante_de_clasificacion, 'financia');
-    assert.deepEqual(Object.keys(ex!.s.procedencia).sort(), ['sales_assistant_ficha_de_lead_1', 'triage_cuadrante_de_clasificacion']);
+    assert.deepEqual(Object.keys(ex!.s.procedencia).sort(), ['sales_assistant_estado_del_agendamiento', 'sales_assistant_fecha_del_agendamiento', 'sales_assistant_ficha_de_lead_1',
+      'triage_cuadrante_de_clasificacion']);
     assert.ok(!JSON.stringify(ex!.s).includes('SECRETO-DEL-HTML'), 'el expediente trae el HTML entero');
     const porLead = await comoInquilino(aria.org, () => unaFila<Record<string, any>>(admin,
       `select * from negocio.respuestas_por_lead where contacto_id = $1`, [a.id]));

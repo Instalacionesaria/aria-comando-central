@@ -27,6 +27,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, unaFila } from '../apoyo/conexiones.ts';
+import { conCita } from '../apoyo/agendamiento.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 
 let admin: Client;
@@ -128,6 +129,7 @@ async function armarExpediente(ghl: string, marca: string): Promise<{ lead: stri
   assert.equal(tr.ok, true, JSON.stringify(tr));
 
   const sa = await abrir('sales_assistant', 'sa');
+  await conCita(admin, sa.corrida_id);
   const f1 = await j(`select agentes.guardar_respuesta($1, $2) as r`, [sa.corrida_id, `<section id="resumen"><p>Ficha 1 ${marca}</p></section>`]);
   assert.equal(f1.ok, true, JSON.stringify(f1));
 
@@ -195,7 +197,8 @@ test('10 · el expediente: una fila del lead con las secciones que quedan, lo qu
       assert.equal(fila.comportamiento?.transcripcion_lista, 1, JSON.stringify(fila.comportamiento));
       assert.equal(fila.respuestas_de_los_agentes.triage_cuadrante_de_clasificacion, 'valida');
       assert.deepEqual(Object.keys(fila.respuestas_de_los_agentes.procedencia).sort(),
-        ['sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2', 'triage_cuadrante_de_clasificacion']);
+        ['sales_assistant_estado_del_agendamiento', 'sales_assistant_fecha_del_agendamiento', 'sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2',
+         'triage_cuadrante_de_clasificacion']);
       assert.deepEqual(fila.corridas.map((c: { agente: string }) => c.agente).sort(), ['sales_assistant', 'sales_coach', 'triage']);
 
       // Lo mismo por la vista y por agentes.expediente (lo que leen los agentes): lo de A sí, lo de B no.

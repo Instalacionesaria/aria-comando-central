@@ -28,6 +28,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, unaFila } from '../apoyo/conexiones.ts';
+import { conCita } from '../apoyo/agendamiento.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 
 let admin: Client;
@@ -99,8 +100,11 @@ const abrir = (agente: string, ghl: string, sujeto: object = {}) =>
   j(`select agentes.abrir_corrida($1, $2, $3, $4, '{}'::jsonb, null, $5) as r`,
     [agente, LOC, ghl, `${agente}:${ghl}:${randomUUID()}`, sujeto]);
 
-const guardar = (corrida: string, html: string) =>
-  j(`select agentes.guardar_respuesta($1, $2) as r`, [corrida, html]);
+/** Con la cita de prueba antes, si es del Sales Assistant (127). */
+const guardar = async (corrida: string, html: string) => {
+  await conCita(admin, corrida);
+  return j(`select agentes.guardar_respuesta($1, $2) as r`, [corrida, html]);
+};
 
 async function unLead(marca: string): Promise<{ ghl: string; id: string }> {
   const ghl = `ghl-507-${marca}-${randomUUID().slice(0, 8)}`;
@@ -152,7 +156,8 @@ test('2 · un contenido con <!DOCTYPE>, <head>, <body>, <title> o <style> se rec
     ];
     for (const html of malos) {
       const c = await abrir('sales_assistant', a.ghl);
-      const r = await guardar(c.corrida_id, html);
+      // Sin la cita de prueba: el rechazo del HTML viene antes y no tiene que dejar fila.
+      const r = await j(`select agentes.guardar_respuesta($1, $2) as r`, [c.corrida_id, html]);
       assert.equal(r.ok, false, `debió rechazar: ${html.slice(0, 40)}`);
       assert.match(JSON.stringify(r.errores), /sólo lo que va dentro de <body>/);
     }
