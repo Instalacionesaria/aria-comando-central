@@ -63,6 +63,8 @@ const HOJAS = [
   'app/departamentos.css',
   // El cerebro en pantalla, el día que nace (AG7 de los agentes).
   'app/cerebro.css',
+  // El panel de ARIA MCP, el día que nace (F0).
+  'app/mcp.css',
 ];
 
 /** El cuerpo de una hoja sin comentarios y sin su bloque `:root`, que es donde SÍ van los valores. */

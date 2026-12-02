@@ -509,6 +509,10 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // El foco de la sesión en un cliente: escribe la fila de la PROPIA sesión, como el cambio de empresa
   // (`app/api/auth/sesion/route.ts`). El cliente se comprueba contra los que la sesión ve.
   'app/api/auth/cliente/route.ts',
+  // El estado de la integración de GoHighLevel en el panel de ARIA MCP (F0): las credenciales sólo las lee identidad.
+  // Devuelve sólo el estado (`integracionDeLasCuentas`), nunca el token ni su vista previa, y sólo de las cuentas que la
+  // sesión ve (el cliente final, las suyas), después del portero (`mcp.usar`).
+  'app/api/panel-mcp/integracion/route.ts',
 ];
 
 /**

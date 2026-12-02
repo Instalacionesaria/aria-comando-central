@@ -96,7 +96,8 @@ test('el cliente final ve su cuenta, sólo las capacidades del cliente y sólo s
   assert.ok(s);
   assert.equal(s.cuentas.limitado, true);
   assert.deepEqual(s.cuentas.visibles.map((c) => c.id), [cuentaA]);
-  assert.deepEqual([...s.permisos].sort(), ['tablero.ver'], 'el cliente final conservó capacidades que no son del cliente');
+  // `mcp.usar` desde F0: el panel de ARIA MCP es el único frente, y el cliente final también lo ve (`cliente.ts`).
+  assert.deepEqual([...s.permisos].sort(), ['mcp.usar', 'tablero.ver'], 'el cliente final conservó capacidades que no son del cliente');
   assert.ok(s.alcance.restringido);
   assert.deepEqual([...s.alcance.concedidas].sort(), ['contacts', 'sales']);
 });

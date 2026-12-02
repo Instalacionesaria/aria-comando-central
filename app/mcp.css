@@ -1,0 +1,137 @@
+/* El panel de ARIA MCP (F0, 2026-12-01): `/mcp`, `components/mcp/*`.
+ *
+ * Su propio armazón, `.mcp-app`, y no el `.app` del centro de mando: aquél depende de `lib/aios/shell.js` para el
+ * cajón del teléfono, y este panel no lo carga. Reusa las piezas sueltas —la barra (`.nav`, `.nb-*`), las tarjetas
+ * (`.card`), los campos (`.fd-*`) y los valores (`.aj-valor`)— y sólo pone lo propio. Sin colores literales ni sombras:
+ * todo con los tokens del tema. */
+
+.mcp-app {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-areas: "nav main";
+  height: 100vh;
+  background: var(--bg);
+}
+
+.mcp-app > .mcp-nav {
+  grid-area: nav;
+  background: var(--bg);
+  padding: 20px 6px;
+  gap: 16px;
+}
+
+.mcp-empresa { padding: 0 6px; }
+
+.mcp-pestanas { display: flex; flex-direction: column; gap: 4px; }
+
+.mcp-nav .mcp-pestana { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; }
+.mcp-nav .mcp-pestana[aria-current='page'] { background: var(--bg-float); color: var(--txt); }
+
+.mcp-main {
+  grid-area: main;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 32px 40px 48px;
+}
+
+.mcp-contenido {
+  max-width: 920px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.mcp-cabecera { display: flex; flex-direction: column; gap: 6px; }
+.mcp-ceja {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--txt-faint);
+}
+.mcp-titulo { font-size: 30px; font-weight: 500; letter-spacing: -0.03em; color: var(--txt); }
+.mcp-bajada { font-size: 13px; line-height: 1.55; color: var(--txt-dim); max-width: 660px; }
+
+.mcp-tarjeta .card-head { display: flex; align-items: center; gap: 10px; }
+.mcp-chip-derecha { margin-left: auto; }
+
+.mcp-url { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.mcp-url .aj-valor { flex: 1 1 260px; min-width: 0; }
+
+.mcp-pasos {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--txt-dim);
+}
+.mcp-pasos b { color: var(--txt); font-weight: 600; }
+
+.mcp-filas { list-style: none; margin: 0; padding: 0; }
+.mcp-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.mcp-cuenta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.mcp-cuenta:first-of-type { border-top: 0; padding-top: 0; }
+.mcp-cuenta-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mcp-cuenta-nombre { font-size: 13.5px; font-weight: 600; color: var(--txt); min-width: 0; overflow-wrap: anywhere; }
+.mcp-cuenta-ceja { font-weight: 400; color: var(--txt-faint); }
+
+.mcp-datos {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 12px;
+}
+.mcp-datos dt { color: var(--txt-faint); }
+.mcp-datos dd { margin: 0; color: var(--txt-dim); font-family: var(--font-mono); overflow-wrap: anywhere; }
+
+.mcp-editar { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+
+.mcp-tipos {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mcp-tipos legend { padding: 0 4px; font-size: 11px; color: var(--txt-faint); }
+.mcp-tipo { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: var(--txt); }
+.mcp-tipo > span { display: flex; flex-direction: column; gap: 2px; }
+
+/* En el teléfono la barra pasa arriba, en una fila: no hay cajón que abrir, porque tiene una sola pestaña. */
+@media (max-width: 760px) {
+  .mcp-app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "nav" "main";
+  }
+  .mcp-app > .mcp-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+  .mcp-nav .nb-rotulo { display: none; }
+  .mcp-nav .mcp-pestanas { flex: 1 1 auto; }
+  .mcp-nav .nav-foot { margin-top: 0; margin-left: auto; border-top: 0; padding-top: 0; }
+  .mcp-nav .menu-wrap.arriba .menu-pop { top: 100%; bottom: auto; }
+  .mcp-main { padding: 20px 16px 40px; }
+  .mcp-titulo { font-size: 22px; }
+}

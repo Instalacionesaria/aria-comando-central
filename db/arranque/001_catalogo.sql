@@ -251,7 +251,10 @@ insert into identidad.permisos (clave, descripcion) values
   -- firma de un umbral, sólo administrador y superadministrador: al `usuario` se le niegan en su reparto.
   ('senales.resolver',    'Marcar vista, resolver y descartar las señales de los detectores de las pantallas que ve'),
   ('senales.validar',     'Resolver y descartar las señales que requieren validación ejecutiva'),
-  ('umbrales.firmar',     'Firmar el umbral de una regla de los detectores: pasa de provisional a firme')
+  ('umbrales.firmar',     'Firmar el umbral de una regla de los detectores: pasa de provisional a firme'),
+  -- ARIA MCP (F0, 2026-12-01): el panel `/mcp`, el único frente de la aplicación mientras `SOLO_PANEL_MCP` esté
+  -- prendido (`lib/autorizacion/frente.ts`). La reciben los TRES roles por el reparto derivado.
+  ('mcp.usar',            'Usar el panel ARIA MCP: la URL y la guía para conectar, la integración de GoHighLevel y los agentes')
 
 on conflict (clave) do nothing;
 

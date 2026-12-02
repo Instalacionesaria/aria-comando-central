@@ -496,6 +496,16 @@ export const SECCIONES: readonly Seccion[] = [
     sinAlcance: true,
     menu: { grupo: 'Operación', icono: '#i-leads' },
   },
+  {
+    // ARIA MCP (F0, 2026-12-01): el panel `/mcp`, el único frente de la aplicación mientras `SOLO_PANEL_MCP` esté
+    // prendido (`lib/autorizacion/frente.ts`). SIN `menu` a propósito: no es una vista del centro de mando, tiene su
+    // página y su barra propias, así que no entra en `VISTAS` ni en los departamentos. La ven los tres roles y el
+    // cliente final (`cliente.ts`). A quien tiene pestañas recortadas se le concede como a cualquier otra (el alcance
+    // falla cerrado): el alta del panel la incluye y la fase `conceder-mcp` se la da a quienes ya existían.
+    clave: 'mcp',
+    nombre: 'ARIA MCP',
+    capacidadRequerida: 'mcp.usar',
+  },
 ];
 
 /**

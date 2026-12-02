@@ -641,6 +641,30 @@ async function cuentaPorOmision() {
 }
 
 /**
+ * La pestaña de ARIA MCP para quienes ya tienen pestañas recortadas (F0). **Corre como `app_identidad`.** El motivo, en
+ * el encabezado de `db/arranque/012_la_pestana_de_aria_mcp.sql`.
+ *
+ * NO es parte de `reset`: la suite parte del sembrado tal cual. En producción va sola, después de la `129`:
+ *
+ *     node --env-file=.env.supabase scripts/db.mjs conceder-mcp
+ */
+async function concederMcp() {
+  if (!process.env.DATABASE_URL_IDENTIDAD) throw new Error('DATABASE_URL_IDENTIDAD no está definida.');
+  const identidad = new pg.Client({ connectionString: process.env.DATABASE_URL_IDENTIDAD });
+  await identidad.connect();
+  try {
+    const sql = readFileSync(new URL('../db/arranque/012_la_pestana_de_aria_mcp.sql', import.meta.url), 'utf8')
+      .replace(/\r\n/g, '\n');
+    const marcas = sql.match(/@[A-Z_]+@/g);
+    if (marcas) throw new Error(`012_la_pestana_de_aria_mcp.sql tiene marcas sin sustituir: ${[...new Set(marcas)].join(', ')}`);
+    identidad.on('notice', (n) => console.log(`  ${n.message}`));
+    await identidad.query(sql);
+  } finally {
+    await identidad.end();
+  }
+}
+
+/**
  * Los tokens de Meta pegados a mano, copiados a las conexiones de la `101` («Conectar con Meta», M1). **Corre como
  * `app_identidad`.** El motivo, en el encabezado de `db/arranque/007_meta_manual_a_conexiones.sql`.
  *
@@ -675,6 +699,7 @@ const FASES = {
   sembrar,
   cuentas,
   'cuenta-por-omision': cuentaPorOmision,
+  'conceder-mcp': concederMcp,
   'cuenta-en-negocio': cuentaEnNegocio,
   'meta-manual-a-conexiones': metaManualAConexiones,
   verificar,

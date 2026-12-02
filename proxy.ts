@@ -52,6 +52,7 @@ import type { NextRequest } from 'next/server';
 // en `lib/autorizacion/cookie.ts`.
 import { COOKIE_SESION } from './lib/autorizacion/cookie.ts';
 import { esCaminoPublico } from './lib/autorizacion/caminosPublicos.ts';
+import { CAMINO_MCP, pantallaApagada } from './lib/autorizacion/frente.ts';
 
 /** La pantalla de entrada. Es la única página que se ve sin sesión. */
 export const CAMINO_ENTRAR = '/entrar';
@@ -88,6 +89,17 @@ export function proxy(peticion: NextRequest): NextResponse {
   // Un estado sin salida es una cuenta bloqueada que necesita a un administrador (03 § 5).
   // Quién ya terminó y está en `activa` lo decide `app/entrar/page.tsx`, que sí puede
   // preguntarle a la base por el estado.
+  if (enEntrar) return NextResponse.next();
+
+  // CON cookie y fuera de la entrada: mientras el producto sea ARIA MCP (F0), toda pantalla vieja
+  // —el centro de mando de `/`, `/brand`, la vuelta de Meta— va a `/mcp`, también por la URL
+  // directa. El interruptor y el porqué están en `lib/autorizacion/frente.ts`.
+  if (pantallaApagada(pathname)) {
+    const destino = peticion.nextUrl.clone();
+    destino.pathname = CAMINO_MCP;
+    destino.search = '';
+    return NextResponse.redirect(destino);
+  }
   return NextResponse.next();
 }
 

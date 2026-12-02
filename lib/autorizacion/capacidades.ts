@@ -198,6 +198,12 @@ export const CAPACIDADES = [
   'senales.resolver',
   'senales.validar',
   'umbrales.firmar',
+  // ── ARIA MCP (F0, 2026-12-01) ──────────────────────────────────────────────
+  //
+  // El panel `/mcp`: la URL y la guía para conectar el MCP, la integración de GoHighLevel y los agentes de la empresa
+  // o del cliente. La reciben los TRES roles por el reparto derivado, y el cliente final la conserva (`cliente.ts`):
+  // es el único frente de la aplicación mientras `SOLO_PANEL_MCP` esté prendido.
+  'mcp.usar',
 ] as const;
 
 export type Capacidad = (typeof CAPACIDADES)[number];

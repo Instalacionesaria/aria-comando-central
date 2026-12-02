@@ -45,6 +45,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pedir, hayQueVolverAEntrar, type Respuesta } from '../../lib/http/cliente.ts';
 import { destinoSeguro } from '../../lib/autorizacion/destino.ts';
+import { destinoTrasEntrar } from '../../lib/autorizacion/frente.ts';
 import { MINIMO_PASSWORD, problemaDeLaNueva } from '../../lib/autenticacion/politica.ts';
 import './entrar.css';
 
@@ -171,7 +172,10 @@ export default function Entrar() {
     //
     // Y una navegación completa, no un enrutado del cliente: el proxy tiene que ver la
     // petición con la cookie puesta.
-    window.location.replace(volver);
+    //
+    // Con ARIA MCP como único frente (F0), todo destino que no sea el panel va al panel:
+    // `destinoTrasEntrar` lo decide desde `lib/autorizacion/frente.ts`.
+    window.location.replace(destinoTrasEntrar(volver));
   }, []);
 
   /**
