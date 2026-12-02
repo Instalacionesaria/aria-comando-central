@@ -302,6 +302,141 @@ test('SIN la pimienta configurada en el servidor se rechaza TODO', async () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// 2b · EL AVISO DE CONTACTO SIN SECRETO DE LA CUENTA, RUTEADO POR LA LOCATION (2026-12-02)
+//
+// Un solo workflow en el snapshot para todos los clientes: la cabecera es la pimienta sola. Sólo vale para
+// `contacto.actualizado`, que no confía en el cuerpo (el servidor relee el contacto de GoHighLevel con la credencial
+// de esa cuenta). Los avisos que guardan lo que trae el cuerpo siguen exigiendo el secreto.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** La cuenta por omisión de una empresa y su location. */
+async function cuentaDe(org: string): Promise<{ id: string; location: string }> {
+  const f = await unaFila<{ id: string; crm_cuenta_id: string | null }>(
+    admin,
+    `select id, crm_cuenta_id from identidad.cuentas where org_id = $1 and es_por_omision`,
+    [org],
+  );
+  assert.ok(f?.crm_cuenta_id, 'la cuenta por omisión del sembrado no tiene location de GHL');
+  return { id: f.id, location: f.crm_cuenta_id };
+}
+
+const soloPimienta = (evento: string | null, cuerpo: unknown) => pedir({ evento, cabecera: PIMIENTA, cuerpo });
+
+test('2b-1 · el aviso de contacto SIN secreto entra por la location, a la cuenta de ESA location', async () => {
+  await barrer();
+  const deBeta = await cuentaDe(beta);
+
+  const r = await leer(await recibirAviso(soloPimienta('contacto.actualizado', cuerpoDe(deBeta.location, { contactId: 'nadie' }))));
+  assert.equal(r.estado, 200, JSON.stringify(r.cuerpo));
+
+  assert.equal((await enCuarentena(beta)).length, 1, 'el aviso no quedó en la empresa de la location');
+  assert.equal((await enCuarentena(alfa)).length, 0, 'el aviso entró a otra empresa que la de la location');
+  const fila = await unaFila<{ cuenta_id: string }>(
+    admin,
+    `select cuenta_id from negocio.avisos_del_crm where org_id = $1 and cuerpo like $2`,
+    [beta, `%${MARCA}%`],
+  );
+  assert.equal(fila?.cuenta_id, deBeta.id, 'el aviso no quedó en la cuenta de la location');
+
+  // La otra forma de la cabecera (con el punto y sin secreto) es la misma.
+  await barrer();
+  const r2 = await leer(
+    await recibirAviso(pedir({ evento: 'contacto.actualizado', cabecera: `${PIMIENTA}.`, cuerpo: cuerpoDe(deBeta.location, { contactId: 'otro' }) })),
+  );
+  assert.equal(r2.estado, 200, JSON.stringify(r2.cuerpo));
+  assert.equal((await enCuarentena(beta)).length, 1);
+});
+
+test('2b-2 · sin secreto, NINGÚN otro aviso entra, aunque la location sea de un cliente', async () => {
+  /* LA QUE MÁS IMPORTA DE ESTE BLOQUE. Un mensaje o una oportunidad guardan lo que trae el cuerpo: con la pimienta
+     compartida, cualquiera podría escribir en el chat de otro cliente, y eso lo leen los agentes. */
+  await barrer();
+  const deAlfa = await cuentaDe(alfa);
+  const referencia = await leer(await recibirAviso(pedir({ cabecera: '', cuerpo: cuerpoDe('x') })));
+
+  for (const evento of ['mensaje.entrante', 'mensaje.saliente', 'oportunidad.etapa', 'cita.agendada', 'contacto.zona_closer', null]) {
+    const r = await leer(
+      await recibirAviso(soloPimienta(evento, cuerpoDe(deAlfa.location, { contactId: 'nadie', message: { body: 'inyectado' } }))),
+    );
+    assert.deepEqual(r, referencia, `«${evento}» sin secreto no respondió el mismo 403 que los demás rechazos`);
+  }
+  assert.equal((await enCuarentena(alfa)).length, 0, 'un aviso sin secreto que no es de contacto dejó una fila');
+});
+
+test('2b-3 · una location que no es de un cliente activo da el MISMO 403, y no deja fila', async () => {
+  await barrer();
+  const deAlfa = await cuentaDe(alfa);
+  const referencia = await leer(await recibirAviso(pedir({ cabecera: '', cuerpo: cuerpoDe('x') })));
+  const casos: [string, () => Promise<Response>][] = [
+    ['location desconocida', () => recibirAviso(soloPimienta('contacto.actualizado', cuerpoDe(`loc-nadie-${randomUUID().slice(0, 8)}`)))],
+    ['sin location', () => recibirAviso(soloPimienta('contacto.actualizado', cuerpoDe(null, { contactId: 'nadie' })))],
+    ['cuerpo ilegible', () => recibirAviso(pedir({ evento: 'contacto.actualizado', cabecera: PIMIENTA, crudo: `no es json ${MARCA}` }))],
+    ['pimienta inválida', () => recibirAviso(pedir({ evento: 'contacto.actualizado', cabecera: 'no-es-la-pimienta', cuerpo: cuerpoDe(deAlfa.location) }))],
+  ];
+  for (const [nombre, hacer] of casos) {
+    assert.deepEqual(await leer(await hacer()), referencia, `«${nombre}» respondió distinto que los demás rechazos`);
+  }
+
+  /* La cuenta pausada y la empresa desactivada: pasan la pimienta y se rechazan por otro motivo, igual de mudos. La
+     pausada es una segunda cuenta de alfa (la por omisión no se puede pausar), con su propia location. */
+  const locPausada = `loc-pausada-34-${randomUUID().slice(0, 8)}`;
+  await admin.query(
+    `insert into identidad.cuentas (org_id, nombre, slug, crm, crm_cuenta_id, estado)
+     values ($1, 'Pausada 34', 'pausada-34', 'ghl', $2, 'pausada')`,
+    [alfa, locPausada],
+  );
+  try {
+    const r = await leer(await recibirAviso(soloPimienta('contacto.actualizado', cuerpoDe(locPausada, { contactId: 'nadie' }))));
+    assert.deepEqual(r, referencia, 'una cuenta pausada respondió distinto');
+    // La misma cuenta ACTIVA sí entra: el rechazo de arriba es por el estado, no por la cuenta nueva.
+    await admin.query(`update identidad.cuentas set estado = 'activa' where crm_cuenta_id = $1`, [locPausada]);
+    const activa = await leer(await recibirAviso(soloPimienta('contacto.actualizado', cuerpoDe(locPausada, { contactId: 'nadie' }))));
+    assert.equal(activa.estado, 200, JSON.stringify(activa.cuerpo));
+    await barrer();
+  } finally {
+    await admin.query(`delete from negocio.avisos_del_crm where cuerpo like $1`, [`%${MARCA}%`]);
+    await admin.query(`delete from identidad.cuentas where crm_cuenta_id = $1`, [locPausada]);
+  }
+  await admin.query(`update identidad.organizaciones set activa = false where id = $1`, [alfa]);
+  try {
+    const r = await leer(await recibirAviso(soloPimienta('contacto.actualizado', cuerpoDe(deAlfa.location, { contactId: 'nadie' }))));
+    assert.deepEqual(r, referencia, 'una empresa desactivada respondió distinto');
+  } finally {
+    await admin.query(`update identidad.organizaciones set activa = true where id = $1`, [alfa]);
+  }
+  assert.equal((await enCuarentena(alfa)).length, 0, 'un rechazo dejó una fila');
+});
+
+test('2b-4 · el aviso por location tiene su tope: 120 avisos de contacto por hora y por cliente', async () => {
+  await barrer();
+  const deAlfa = await cuentaDe(alfa);
+  // 120 avisos de contacto de la última hora, ya guardados.
+  await admin.query(
+    `insert into negocio.avisos_del_crm (org_id, cuenta_id, huella, evento, cuerpo, bytes, atribucion)
+     select $1, $2, md5($3 || g), 'contacto.actualizado', $3 || g, 10, 'coincide' from generate_series(1, 120) g`,
+    [alfa, deAlfa.id, `{"marca":"${MARCA}"}`],
+  );
+
+  const r = await leer(await recibirAviso(soloPimienta('contacto.actualizado', cuerpoDe(deAlfa.location, { contactId: 'uno-mas' }))));
+  assert.equal(r.estado, 429, `el aviso 121 por location no se frenó: ${JSON.stringify(r.cuerpo)}`);
+  assert.equal((await enCuarentena(alfa)).length, 120, 'el aviso frenado dejó una fila');
+
+  // El tope es SÓLO del aviso sin secreto: con el secreto de la cuenta, el mismo evento sigue entrando (hasta 240).
+  const conSecreto = await leer(await recibirAviso(pedir({ evento: 'contacto.actualizado', cuerpo: cuerpoDe(deAlfa.location, { contactId: 'con-secreto' }) })));
+  assert.equal(conSecreto.estado, 200, JSON.stringify(conSecreto.cuerpo));
+
+  // Y con 119 entra.
+  await barrer();
+  await admin.query(
+    `insert into negocio.avisos_del_crm (org_id, cuenta_id, huella, evento, cuerpo, bytes, atribucion)
+     select $1, $2, md5($3 || g), 'contacto.actualizado', $3 || g, 10, 'coincide' from generate_series(1, 119) g`,
+    [alfa, deAlfa.id, `{"marca":"${MARCA}"}`],
+  );
+  const r2 = await leer(await recibirAviso(soloPimienta('contacto.actualizado', cuerpoDe(deAlfa.location, { contactId: 'el-120' }))));
+  assert.equal(r2.estado, 200, `con 119 en la hora, el 120 se frenó: ${JSON.stringify(r2.cuerpo)}`);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // 3 · EL CAMINO FELIZ, Y LO QUE NO CUESTA
 // ═══════════════════════════════════════════════════════════════════════════════
 

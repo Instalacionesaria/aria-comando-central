@@ -113,6 +113,31 @@ export const maxDuration = 10;
 const TOPE_POR_HORA = 240;
 
 /**
+ * El aviso que se acepta SIN el secreto de la cuenta, sólo con la pimienta: el de contacto, ruteado por la location.
+ *
+ * ── POR QUÉ ÉSTE SÍ (decisión del usuario del 2026-12-02) ──
+ *
+ * Para que el snapshot lleve UN workflow igual para todos los clientes («Contact Created» → este aviso), sin que nadie
+ * pegue un secreto por sub-cuenta en el onboarding. Y se acota a este evento porque es el único que no confía en el
+ * cuerpo: del aviso sólo se toman la location y el id del contacto, y lo que se guarda lo lee el servidor de GoHighLevel
+ * con la integración privada de ESA cuenta (`refrescarUnContacto`). Un aviso falso, con la pimienta copiada de un
+ * workflow y la location de otro cliente, sólo consigue que se relea un contacto real; no inventa ni cambia un dato.
+ *
+ * Los avisos que SÍ guardan lo que trae el cuerpo —el texto de un mensaje, la etapa de una oportunidad— siguen exigiendo
+ * el secreto de la cuenta: con la pimienta compartida, cualquiera podría escribir en el chat de otro cliente (y en lo
+ * que leen los agentes).
+ *
+ * **Deuda que no se tapa:** la pimienta pasa a ser una credencial compartida por todos los clientes. Lo que alguien
+ * puede hacer con ella es gastar las llamadas a GoHighLevel de otro cliente, hasta `TOPE_DE_CONTACTOS_POR_HORA`. Queda
+ * anotado para resolverlo más adelante (los webhooks firmados de la app del Marketplace de GHL, o un secreto por
+ * cuenta que entre solo).
+ */
+const EVENTO_POR_LOCATION = 'contacto.actualizado';
+
+/** Cuántos avisos de contacto por hora y por cliente. Más bajo que el general: es el que entra sin secreto propio. */
+const TOPE_DE_CONTACTOS_POR_HORA = 120;
+
+/**
  * Por encima de `TOPE_POR_HORA`, un aviso de oportunidad se GUARDA sin interpretar y lo procesa el reproceso: no tiene
  * otra puerta, así que no se descarta. Éste es el techo de lo que se guarda (diez veces el tope): pasado, 429 como los
  * demás, para que un workflow desbocado no llene la cuarentena.
@@ -158,16 +183,22 @@ export async function POST(peticion: Request): Promise<Response> {
     return rechazo('sin_permiso');
   }
 
+  /* Dos formas de cabecera: `<pimienta>.<secreto de la cuenta>` (todos los avisos) o `<pimienta>` sola (sólo el aviso
+     de contacto, que se rutea por la location: ver `EVENTO_POR_LOCATION`). */
   const cabecera = peticion.headers.get('x-webhook-secret') ?? '';
   const corte = cabecera.indexOf('.');
-  const pimienta = corte === -1 ? '' : cabecera.slice(0, corte);
+  const pimienta = corte === -1 ? cabecera : cabecera.slice(0, corte);
   const secreto = corte === -1 ? '' : cabecera.slice(corte + 1);
   if (!coincide(pimienta, pimientaEsperada)) {
     // Al registro y NO al cuerpo: quien golpea la puerta no se lleva ninguna pista de por qué falló.
     console.warn('avisos/crm: pimienta inválida o ausente.');
     return rechazo('sin_permiso');
   }
-  if (secreto === '') return rechazo('sin_permiso');
+  const url = new URL(peticion.url);
+  const evento = url.searchParams.get('evento');
+  const porLocation = secreto === '';
+  // Sin el secreto de la cuenta, sólo el aviso de contacto. Cualquier otro, el mismo 403 que los demás rechazos.
+  if (porLocation && evento !== EVENTO_POR_LOCATION) return rechazo('sin_permiso');
 
   // ── 2 · EL TAMAÑO, todavía sin tocar la base ───────────────────────────────
   const leido = await leerCuerpoAcotado(peticion);
@@ -180,12 +211,43 @@ export async function POST(peticion: Request): Promise<Response> {
     return rechazo('peticion_invalida');
   }
 
-  // ── 3 · LA EMPRESA Y SU CLIENTE, POR EL HASH DEL SECRETO ───────────────────
+  // El cuerpo se lee ANTES de buscar la empresa: el aviso por location la saca de ahí. Parsear no toca la base.
+  let cuerpo: Record<string, unknown> | null = null;
+  try {
+    const crudo: unknown = JSON.parse(leido.texto);
+    cuerpo = crudo !== null && typeof crudo === 'object' ? (crudo as Record<string, unknown>) : null;
+  } catch {
+    cuerpo = null;
+  }
+  const location = locationIdDelCuerpo(cuerpo);
+
+  // ── 3 · LA EMPRESA Y SU CLIENTE ─────────────────────────────────────────────
   //
-  // Dos lugares, en este orden (el nivel 3, `091`): el secreto de la empresa —que es el de su cliente por omisión— y,
-  // si no, el de un cliente con su propia subcuenta. El segundo sólo de clientes ACTIVOS que no son el por omisión: la
-  // fila del por omisión en `cuentas_credenciales` puede tener una copia vieja del secreto de la empresa, y aceptarla
-  // dejaría entrar un secreto ya rotado.
+  // Por location (sólo el aviso de contacto, sin secreto de la cuenta): la cuenta ACTIVA de GoHighLevel con esa
+  // location, de una empresa activa. `crm_cuenta_id` es único (`080`), así que no hay dos candidatos.
+  if (porLocation) {
+    const deLaLocation =
+      location === null
+        ? undefined
+        : await conIdentidad((db) =>
+            db
+              .selectFrom('cuentas as k')
+              .innerJoin('organizaciones as o', 'o.id', 'k.org_id')
+              .select(['k.org_id', 'o.activa', 'k.id as cuenta_id', 'k.es_por_omision'])
+              .where('k.crm', '=', 'ghl')
+              .where('k.crm_cuenta_id', '=', location)
+              .where('k.estado', '=', 'activa')
+              .executeTakeFirst(),
+          );
+    // El mismo 403 que los demás rechazos: la ruta no dice qué locations son clientes (`ADR-0501`).
+    if (!deLaLocation || !deLaLocation.activa) return rechazo('sin_permiso');
+    return seguir(url, evento, leido, cuerpo, location, deLaLocation, true);
+  }
+
+  // Por el hash del secreto: dos lugares, en este orden (el nivel 3, `091`): el secreto de la empresa —que es el de su
+  // cliente por omisión— y, si no, el de un cliente con su propia subcuenta. El segundo sólo de clientes ACTIVOS que no
+  // son el por omisión: la fila del por omisión en `cuentas_credenciales` puede tener una copia vieja del secreto de la
+  // empresa, y aceptarla dejaría entrar un secreto ya rotado.
   const fila = await conIdentidad(async (db) => {
     const hash = sha256(secreto);
     const deLaEmpresa = await db
@@ -218,22 +280,26 @@ export async function POST(peticion: Request): Promise<Response> {
   if (!coincide(sha256(secreto), fila.aviso_secreto_hash)) return rechazo('sin_permiso');
   if (!fila.activa) return rechazo('sin_permiso');
 
+  return seguir(url, evento, leido, cuerpo, location, fila, false);
+}
+
+/** Lo que pasa después de saber de quién es el aviso: la cuarentena, el tope y la interpretación. */
+async function seguir(
+  url: URL,
+  evento: string | null,
+  leido: { texto: string; bytes: number },
+  cuerpo: Record<string, unknown> | null,
+  location: string | null,
+  fila: { org_id: string; cuenta_id: string; es_por_omision: boolean },
+  porLocation: boolean,
+): Promise<Response> {
   const orgId = fila.org_id;
   // El cliente del aviso: su registro, su contacto y sus mensajes van en su ámbito, y el puente pone su cuenta.
   const ambito = ambitoDeUnCliente(orgId, fila.cuenta_id);
   const cliente = { id: fila.cuenta_id, esPorOmision: fila.es_por_omision };
 
-  // ── 4 · EL CUERPO Y LA ATRIBUCIÓN, que se COMPARA y no rutea ───────────────
-  let cuerpo: Record<string, unknown> | null = null;
-  try {
-    const crudo: unknown = JSON.parse(leido.texto);
-    cuerpo = crudo !== null && typeof crudo === 'object' ? (crudo as Record<string, unknown>) : null;
-  } catch {
-    cuerpo = null;
-  }
-
+  // ── 4 · LA ATRIBUCIÓN, que se COMPARA y no rutea (salvo el aviso por location, que se ruteó por ella) ──────
   const acceso = await conIdentidad((db) => resolverAccesoAGhl(db, orgId, cliente));
-  const location = locationIdDelCuerpo(cuerpo);
   const atribucion =
     cuerpo === null
       ? 'ilegible'
@@ -243,8 +309,6 @@ export async function POST(peticion: Request): Promise<Response> {
           ? 'coincide'
           : 'discordante';
 
-  const url = new URL(peticion.url);
-  const evento = url.searchParams.get('evento');
   /* La huella de un aviso de OPORTUNIDAD lleva la consulta de la URL: cada rama de PM-02/PM-03 manda el MISMO cuerpo
      nativo con su `&etapa=` o `&salida=` fija, y con la huella sólo del cuerpo dos ramas distintas del mismo lead se
      fundían en una fila (la segunda era una «repetición» y su etapa no se registraba). Los demás eventos siguen con la
@@ -270,11 +334,15 @@ export async function POST(peticion: Request): Promise<Response> {
         .select([
           sql<string>`count(*) filter (where evento like 'oportunidad.%')`.as('de_oportunidad'),
           sql<string>`count(*) filter (where evento is null or evento not like 'oportunidad.%')`.as('otros'),
+          sql<string>`count(*) filter (where evento = ${EVENTO_POR_LOCATION})`.as('de_contacto'),
         ])
         .where('recibido_el', '>', new Date(Date.now() - 60 * 60 * 1000))
         .executeTakeFirst();
       const n = Number((deOportunidad ? cuantos?.de_oportunidad : cuantos?.otros) ?? 0);
       if (n >= (deOportunidad ? TECHO_DE_OPORTUNIDADES_POR_HORA : TOPE_POR_HORA)) return undefined;
+      /* El aviso por location tiene además su propio tope, más bajo. Cuenta TODOS los avisos de contacto del cliente de
+         la última hora (con secreto o sin él): es un techo de lo que puede pedirle a GoHighLevel con su credencial. */
+      if (porLocation && Number(cuantos?.de_contacto ?? 0) >= TOPE_DE_CONTACTOS_POR_HORA) return undefined;
       // Por encima del tope, uno de oportunidad se guarda igual y queda para el reproceso (sin interpretar ahora).
       const enEspera = deOportunidad && n >= TOPE_POR_HORA;
 
