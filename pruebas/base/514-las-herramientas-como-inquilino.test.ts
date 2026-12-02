@@ -24,6 +24,7 @@ import { cerrarClientes } from '../../lib/datos/capa.ts';
 import { ejecutarHerramienta } from '../../lib/mcp/ejecutar.ts';
 import { herramientasDe } from '../../lib/mcp/herramientas.ts';
 import type { InquilinoDelMcp } from '../../lib/mcp/inquilino.ts';
+import { unResearchCompleto } from '../apoyo/research.ts';
 
 const SLUGS = ['gamma-514', 'delta-514'];
 const GHL = 'contacto-514';
@@ -184,3 +185,29 @@ test('un argumento mal formado vuelve como error de la herramienta, sin tocar la
   assert.equal(r.ok, false);
   assert.match(r.ok ? '' : r.error, /uuid/);
 });
+
+test('el Research guarda en tandas por la herramienta, con la lista de secciones que espera la base', async () => {
+  // La forma de `secciones` es una LISTA de {id, html}: con un objeto la base lo rechazaba, y por el ARIA MCP el
+  // Research y el Estratega no podían guardar nada.
+  const abierta = valor(
+    await ejecutarHerramienta('abrir_corrida', { agente: 'research', ghl_contact_id: GHL, clave_de_idempotencia: 'research:514' }, empresa),
+  );
+  const todas = unResearchCompleto('<p>RESUMEN-514</p>');
+  const tanda1 = valor(
+    await ejecutarHerramienta('guardar_secciones', { corrida_id: abierta.corrida_id, secciones: todas.slice(0, 4), terminar: false }, empresa),
+  );
+  assert.equal(tanda1.ok, true, JSON.stringify(tanda1));
+  assert.equal(tanda1.terminado, false);
+  const final = valor(
+    await ejecutarHerramienta('guardar_secciones', { corrida_id: abierta.corrida_id, secciones: todas.slice(4), terminar: true }, empresa),
+  );
+  assert.equal(final.ok, true, JSON.stringify(final));
+  assert.equal(final.terminado, true);
+  const leidas = valor(await ejecutarHerramienta('leer_secciones', { corrida_id: abierta.corrida_id, columna: 'research_market_research' }, empresa));
+  assert.ok(JSON.stringify(leidas).includes('RESUMEN-514'), JSON.stringify(leidas).slice(0, 300));
+  // Un objeto en lugar de la lista no llega a la base: lo rechaza la herramienta con el porqué.
+  const mal = await ejecutarHerramienta('guardar_secciones', { corrida_id: abierta.corrida_id, secciones: { resumen: '<p>x</p>' } }, empresa);
+  assert.equal(mal.ok, false);
+  assert.match(mal.ok ? '' : mal.error, /lista de objetos/);
+});
+

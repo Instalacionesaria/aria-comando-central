@@ -313,3 +313,30 @@ test('con segundo factor, aprobar pide el código', async () => {
     await admin.query(`delete from identidad.usuarios_segundo_factor where usuario_id = $1`, [persona]);
   }
 });
+
+test('las tablas se limpian solas en el camino: pedidos vencidos, clientes huérfanos y llamadas viejas', async () => {
+  // Un cliente huérfano de hace 40 días, un pedido vencido hace dos días y una llamada de hace 40 días.
+  await admin.query(
+    `insert into identidad.clientes_de_oauth (client_id, nombre, redirect_uris, origen, creado_el)
+     values ('aria_cli_huerfano515', 'GHL 515', array[$1], 'dcr', now() - interval '40 days')`,
+    [RETORNO],
+  );
+  await admin.query(
+    `insert into identidad.pedidos_de_autorizacion (client_id, redirect_uri, code_challenge, vence_el)
+     values ($1, $2, $3, now() - interval '2 days')`,
+    [clientId, RETORNO, desafio(verificador())],
+  );
+  const t = await conectarHastaLosTokens();
+  const conexion = await unaFila<{ id: string }>(admin, `select id from identidad.conexiones_del_mcp where org_id = $1 order by creada_el desc limit 1`, [org]);
+  await admin.query(
+    `insert into identidad.llamadas_del_mcp (conexion_id, herramienta, ok, ms, bytes, ocurrio_el) values ($1, 'ping', true, 1, 1, now() - interval '40 days')`,
+    [conexion!.id],
+  );
+  // Una llamada nueva se lleva la vieja; un registro nuevo, el huérfano; un pedido nuevo, el vencido.
+  await mcp(aMcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'consultar_cuadrante', arguments: { ghl_contact_id: 'x' } } }, t.access_token));
+  await registrar(new Request(`${BASE}/api/oauth/registrar`, { method: 'POST', body: JSON.stringify({ client_name: 'GHL 515', redirect_uris: [RETORNO] }) }));
+  const n = async (q: string, p: unknown[] = []) => Number((await unaFila<{ n: string }>(admin, q, p))?.n);
+  assert.equal(await n(`select count(*) n from identidad.llamadas_del_mcp where conexion_id = $1 and ocurrio_el < now() - interval '30 days'`, [conexion!.id]), 0);
+  assert.equal(await n(`select count(*) n from identidad.clientes_de_oauth where client_id = 'aria_cli_huerfano515'`), 0);
+  assert.equal(await n(`select count(*) n from identidad.pedidos_de_autorizacion where vence_el < now() - interval '1 day'`), 0);
+});

@@ -17,7 +17,7 @@
 import { sql, type RawBuilder } from 'kysely';
 import type { InquilinoDelMcp } from './inquilino.ts';
 
-type Tipo = 'texto' | 'uuid' | 'objeto' | 'lista_de_textos' | 'booleano' | 'entero';
+type Tipo = 'texto' | 'uuid' | 'objeto' | 'lista_de_objetos' | 'lista_de_textos' | 'booleano' | 'entero';
 
 /** Un argumento de una herramienta: su nombre para el agente, el parámetro de la función y cómo se valida. */
 interface Argumento {
@@ -189,7 +189,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
     descripcion: 'Guarda un documento por secciones, en tandas. Con terminar en false guarda una tanda y deja la corrida abierta.',
     argumentos: [
       corrida,
-      { nombre: 'secciones', parametro: 'p_secciones', tipo: 'objeto', requerido: true, maximo: DOCUMENTO, descripcion: 'Las secciones, como objeto { id_de_la_seccion: html }.' },
+      { nombre: 'secciones', parametro: 'p_secciones', tipo: 'lista_de_objetos', requerido: true, maximo: DOCUMENTO, descripcion: 'Las secciones de esta tanda, en el orden del documento: [{"id": "resumen", "html": "…"}, …] (hasta 40). La última tanda puede ir vacía si antes se guardaron otras.' },
       columna(false),
       { nombre: 'terminar', parametro: 'p_terminar', tipo: 'booleano', requerido: false, descripcion: 'true (por omisión) arma el documento y cierra la corrida.' },
     ],
@@ -250,6 +250,7 @@ export function esquemaDe(h: Herramienta): Record<string, unknown> {
     if (a.tipo === 'texto') Object.assign(base, { type: 'string' }, a.maximo ? { maxLength: a.maximo } : {});
     if (a.tipo === 'uuid') Object.assign(base, { type: 'string', format: 'uuid' });
     if (a.tipo === 'objeto') Object.assign(base, { type: 'object' });
+    if (a.tipo === 'lista_de_objetos') Object.assign(base, { type: 'array', items: { type: 'object' } });
     if (a.tipo === 'lista_de_textos') Object.assign(base, { type: 'array', items: { type: 'string' } });
     if (a.tipo === 'booleano') Object.assign(base, { type: 'boolean' });
     if (a.tipo === 'entero') Object.assign(base, { type: 'integer' });
@@ -302,6 +303,15 @@ export function validarArgumentos(h: Herramienta, crudos: unknown): Valor[] | st
       }
       case 'objeto': {
         if (typeof v !== 'object' || Array.isArray(v)) return `${a.nombre} tiene que ser un objeto.`;
+        const json = JSON.stringify(v);
+        if (a.maximo !== undefined && json.length > a.maximo) return `${a.nombre} pasa el tamaño máximo.`;
+        valores.push({ parametro: a.parametro, fragmento: sql`${json}::jsonb` });
+        break;
+      }
+      case 'lista_de_objetos': {
+        if (!Array.isArray(v) || v.some((x) => typeof x !== 'object' || x === null || Array.isArray(x))) {
+          return `${a.nombre} tiene que ser una lista de objetos.`;
+        }
         const json = JSON.stringify(v);
         if (a.maximo !== undefined && json.length > a.maximo) return `${a.nombre} pasa el tamaño máximo.`;
         valores.push({ parametro: a.parametro, fragmento: sql`${json}::jsonb` });

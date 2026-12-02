@@ -64,11 +64,23 @@ async function j(sql: string, params: unknown[] = []): Promise<Record<string, an
   return r.rows[0]!.r;
 }
 
+/** El orden de apertura de las corridas del ensayo: cada una, un segundo después de la anterior. */
+let ordenDeApertura = 0;
+
 /** Lo que hace el Triage cuando el lead todavía no está: abre, escribe el CRM, no puede guardar y falla. */
 async function triageSinLead(ghl: string, contenido: Record<string, unknown> | null, cerrar: 'fallar' | 'cancelar' | 'abierta' = 'fallar',
   agente = 'triage'): Promise<string> {
   const a = await j(`select agentes.abrir_corrida($1, $2, $3, $4) as r`, [agente, LOC, ghl, `${agente}:${ghl}:${randomUUID()}`]);
   const c = a.corrida_id as string;
+  /* Cada corrida con su propia hora de apertura. Todas se abren en la MISMA transacción del ensayo, donde `now()` es
+     fijo: con horas iguales, «la última» dependía del orden físico de las filas, y la prueba pasaba o fallaba según la
+     base (en la vida real cada corrida es su propia transacción y no empatan). */
+  await admin.query('reset role');
+  // Hacia atrás de `now()` (con la que se cierran), para no abrir después de terminar; la siguiente, un segundo más tarde.
+  ordenDeApertura += 1;
+  await admin.query(`update negocio.corridas_de_agente set abierta_el = now() - interval '1 hour' + make_interval(secs => $2) where id = $1`,
+    [c, ordenDeApertura]);
+  await admin.query('set local role mcp_simulado');
   if (contenido) {
     await j(`select agentes.registrar_accion_externa($1, 'campo_del_crm', 'contact.cuadrante_de_clasificacion', $2::jsonb) as r`,
       [c, JSON.stringify(contenido)]);

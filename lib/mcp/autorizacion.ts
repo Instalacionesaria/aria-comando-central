@@ -53,6 +53,12 @@ export async function registrarCliente(db: Trx, cuerpo: unknown): Promise<Record
     return error('invalid_client_metadata', 'token_endpoint_auth_method no soportado.');
   }
   const nombre = typeof c.client_name === 'string' && c.client_name.trim() ? c.client_name.trim().slice(0, 200) : 'Cliente MCP';
+  // La limpieza va en el camino y no en el cron: cada registro se lleva los clientes de más de 30 días que nunca
+  // conectaron nada (GoHighLevel registra uno por cada intento de conexión, y la mayoría queda huérfano).
+  await sql`delete from identidad.clientes_de_oauth k
+             where k.creado_el < now() - interval '30 days'
+               and coalesce(k.ultimo_uso_el, k.creado_el) < now() - interval '30 days'
+               and not exists (select 1 from identidad.conexiones_del_mcp c where c.client_id = k.client_id)`.execute(db);
   const clientId = `aria_cli_${randomBytes(18).toString('base64url')}`;
   const secreto = metodo === 'none' ? null : secretoNuevo('aria_cs_');
   await db
@@ -147,6 +153,8 @@ export async function abrirPedido(db: Trx, p: URLSearchParams): Promise<Resultad
     return alRetorno('invalid_target', 'El recurso pedido no es este servidor.');
   }
   if (state !== null && state.length > 2000) return alRetorno('invalid_request', 'El state es demasiado largo.');
+  // Cada pedido nuevo se lleva los vencidos hace más de un día: no sirven para nada (el código vive 60 segundos).
+  await db.deleteFrom('pedidos_de_autorizacion').where('vence_el', '<', new Date(Date.now() - 86_400_000)).execute();
   const fila = await db
     .insertInto('pedidos_de_autorizacion')
     .values({
@@ -238,6 +246,9 @@ export async function secretoDelSegundoFactor(db: Trx, usuarioId: string): Promi
 // ─── 3 · Los tokens ───────────────────────────────────────────────────────────────
 
 async function emitirTokens(db: Trx, conexionId: string, familia: string): Promise<Tokens> {
+  // Cada emisión se lleva los tokens vencidos de su conexión: uno de acceso por hora se acumularía para siempre. Los de
+  // refresco reemplazados se quedan hasta vencer, porque reusarlos fuera de la gracia es la señal de un robo.
+  await db.deleteFrom('tokens_del_mcp').where('conexion_id', '=', conexionId).where('vence_el', '<', new Date()).execute();
   const acceso = secretoNuevo('aria_at_');
   const refresco = secretoNuevo('aria_rt_');
   await db
@@ -444,6 +455,12 @@ export async function anotarLlamada(
     })
     .execute();
   await db.updateTable('conexiones_del_mcp').set({ ultimo_uso_el: new Date() }).where('id', '=', l.conexionId).execute();
+  // El registro guarda 30 días: cada llamada anotada se lleva las de su conexión más viejas que eso.
+  await db
+    .deleteFrom('llamadas_del_mcp')
+    .where('conexion_id', '=', l.conexionId)
+    .where('ocurrio_el', '<', new Date(Date.now() - 30 * 86_400_000))
+    .execute();
 }
 
 // ─── 5 · Las conexiones, en el panel ─────────────────────────────────────────────

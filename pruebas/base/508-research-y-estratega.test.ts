@@ -458,7 +458,11 @@ test('6 · leer_secciones: el Estratega lee las secciones del research de su lea
 const CREAR_FICHA_2 = `create table if not exists public.aria_cc_icp_oferta (
   id uuid default gen_random_uuid(), name text, email text, company_name text, telefono text, pais_ciudad text,
   website text, chat_history jsonb, html text, creado_el timestamptz not null default now(), org_id uuid,
-  created_at timestamptz, form_completo text)`;
+  created_at timestamptz, form_completo text);
+  -- Como en producción (medido el 2026-12-02): la RLS prendida y sin políticas, así que sólo su dueño la lee.
+  alter table public.aria_cc_icp_oferta enable row level security;
+  -- Y el paso a mano de la 131: la función que la lee es de postgres (el dueño de la tabla).
+  alter function agentes._ficha_de_cliente_2(uuid, text) owner to postgres`;
 
 test('7 · leer_ficha_de_cliente_2: la más reciente del correo del lead con el Brief completo, nunca de otra organización', async () => {
   await enUnEnsayo(async () => {
@@ -522,6 +526,48 @@ test('7 · leer_ficha_de_cliente_2: la más reciente del correo del lead con el 
     const r2 = await leerFicha2(deOtra.corrida_id);
     assert.equal(r2.valor, null, 'otra organización leyó una ficha sin org_id (el Brief de un cliente de ARIA)');
     assert.ok(!JSON.stringify(r2).includes('NUEVA') && !JSON.stringify(r2).includes('VIEJA'));
+  });
+});
+
+test('7d · leer_ficha_de_cliente_2 como inquilino (el ARIA MCP): ARIA lee su ficha; otra organización, no', async () => {
+  await enUnEnsayo(async () => {
+    await comoAdmin(() => admin.query(CREAR_FICHA_2));
+    const correo = `ficha2-mcp-${randomUUID().slice(0, 8)}@ejemplo.pe`;
+    const a = await unLead('r', correo);
+    await comoAdmin(() => admin.query(
+      `insert into public.aria_cc_icp_oferta (name, email, html, org_id, created_at, form_completo)
+       values ('Lead r', $1, '<p>DE-ARIA-MCP</p>', null, now(), 'SI')`, [correo]));
+    const re = await abrir('research', a.ghl);
+    const comoInquilinoDe = async <T>(org: string, fn: () => Promise<T>): Promise<T> => {
+      await admin.query('reset role');
+      await admin.query('set local role app_inquilino');
+      await admin.query(`select set_config('app.org_id', $1, true), set_config('app.cuentas', '*', true),
+                                set_config('app.toda_la_organizacion', 'si', true)`, [org]);
+      try {
+        return await fn();
+      } finally {
+        await admin.query(`select set_config('app.org_id', '', true), set_config('app.cuentas', '', true),
+                                  set_config('app.toda_la_organizacion', '', true)`);
+        await admin.query('reset role');
+        await admin.query('set local role mcp_simulado');
+      }
+    };
+    const r = await comoInquilinoDe(aria.org, () => leerFicha2(re.corrida_id));
+    assert.equal(r.valor, '<p>DE-ARIA-MCP</p>', `el inquilino de ARIA no leyó su ficha: ${JSON.stringify(r)}`);
+    // Otra organización no la pide a nombre de ARIA, aunque llame a la función directo.
+    const otra = await comoAdmin(async () => (await unaFila<{ id: string }>(admin,
+      `insert into identidad.organizaciones (nombre, slug) values ('Otra 508 mcp', $1) returning id`, [`otra-508m-${randomUUID().slice(0, 8)}`]))!.id);
+    await comoInquilinoDe(otra, async () => {
+      await admin.query('savepoint s');
+      try {
+        await admin.query(`select * from agentes._ficha_de_cliente_2($1, $2)`, [aria.org, correo]);
+        assert.fail('otra organización leyó la ficha de ARIA llamando a la función directo');
+      } catch (e) {
+        assert.equal((e as { code?: string }).code, '42501');
+      } finally {
+        await admin.query('rollback to savepoint s');
+      }
+    });
   });
 });
 
