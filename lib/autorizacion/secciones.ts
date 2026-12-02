@@ -670,6 +670,14 @@ export const SIN_PANTALLA: readonly string[] = [
      Pide `contactos.ver`, la misma que esas cinco. La ESCRITURA no está acá: vive en
      `app/api/admin/enlaces-rapidos`, con `PANTALLA = 'credenciales'` y `credenciales.editar`. */
   'app/api/enlaces-rapidos/route.ts',
+  // El ARIA MCP (Paso 1): el endpoint y el servidor de autorización no tienen pantalla; los llama GoHighLevel.
+  'app/api/mcp/route.ts',
+  'app/.well-known/oauth-protected-resource/[[...resto]]/route.ts',
+  'app/.well-known/oauth-authorization-server/route.ts',
+  'app/api/oauth/registrar/route.ts',
+  'app/api/oauth/autorizar/route.ts',
+  'app/api/oauth/token/route.ts',
+  'app/api/oauth/revocar/route.ts',
 ];
 
 /**

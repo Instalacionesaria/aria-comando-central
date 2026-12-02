@@ -353,3 +353,42 @@ export function rechazo(codigo: CodigoRechazo, detalle?: string): Response {
     headers: cabeceras(),
   });
 }
+
+/* ── El protocolo del ARIA MCP (Paso 1) ────────────────────────────────────────
+ *
+ * OAuth y MCP fijan la forma de sus respuestas: el cuerpo de un error es `{ error, error_description }` y no
+ * `{ codigo }`, el retorno del login es una redirección, un 401 lleva `WWW-Authenticate`, y los metadatos y el token se
+ * piden desde otro origen (CORS). Se arman ACÁ y no en las rutas, para que `no-store` siga siendo estructural: estas
+ * respuestas llevan tokens y códigos, y ninguna puede quedar en un caché. */
+
+/** Las cabeceras de CORS de las rutas del ARIA MCP: sin credenciales (todo va por el token), cualquier origen. */
+const CORS_DEL_MCP: Readonly<Record<string, string>> = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id',
+  'access-control-expose-headers': 'www-authenticate, mcp-protocol-version',
+  'access-control-max-age': '600',
+};
+
+/** Una respuesta JSON del protocolo (OAuth o MCP), con `no-store`, CORS y las cabeceras extra que pida. */
+export function respuestaDelProtocolo(cuerpo: unknown, estado = 200, extra: Readonly<Record<string, string>> = {}): Response {
+  const h = cabeceras();
+  for (const [k, v] of Object.entries({ ...CORS_DEL_MCP, ...extra })) h.set(k, v);
+  return new Response(JSON.stringify(cuerpo), { status: estado, headers: h });
+}
+
+/** La respuesta a un `OPTIONS` (CORS) o a una notificación del MCP: sin cuerpo. */
+export function sinCuerpoDelProtocolo(estado = 204): Response {
+  const h = new Headers();
+  h.set('cache-control', 'no-store');
+  for (const [k, v] of Object.entries(CORS_DEL_MCP)) h.set(k, v);
+  return new Response(null, { status: estado, headers: h });
+}
+
+/** Una redirección (302) del login del ARIA MCP: al retorno de GoHighLevel con el código, o a la pantalla. */
+export function redireccion(url: string): Response {
+  const h = new Headers();
+  h.set('cache-control', 'no-store');
+  h.set('location', url);
+  return new Response(null, { status: 302, headers: h });
+}

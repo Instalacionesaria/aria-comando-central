@@ -1,12 +1,16 @@
 'use client';
 
-/* Los agentes de la empresa o del cliente (panel de ARIA MCP, F0): sólo el nombre y si están listos. Sin
- * instrucciones ni corridas. En F0 todos dicen «falta conectar»: el servidor llega con el Paso 1. */
+/* Los agentes de la empresa o del cliente (panel de ARIA MCP): sólo el nombre y su estado (activo, conectado sin
+ * actividad, o falta conectar). Sin instrucciones ni corridas. */
 
 import { useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 
-const TEXTO_DEL_ESTADO = { falta_conectar: 'Falta conectar' };
+const ESTADOS = {
+  activo: { clase: 'ok', texto: 'Activo' },
+  sin_actividad: { clase: 'dev', texto: 'Conectado, sin actividad' },
+  falta_conectar: { clase: 'warn', texto: 'Falta conectar' },
+};
 
 export default function Agentes() {
   const [agentes, setAgentes] = useState(null);
@@ -46,7 +50,7 @@ export default function Agentes() {
           {agentes.map((a) => (
             <li className="row-i mcp-fila" key={a.clave}>
               <span className="rn">{a.nombre}</span>
-              <span className="chip warn">{TEXTO_DEL_ESTADO[a.estado] ?? a.estado}</span>
+              <span className={`chip ${ESTADOS[a.estado]?.clase ?? 'warn'}`}>{ESTADOS[a.estado]?.texto ?? a.estado}</span>
             </li>
           ))}
         </ul>

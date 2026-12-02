@@ -1,0 +1,91 @@
+// El ARIA MCP (Paso 1): el endpoint al que se conectan los managed agents de GoHighLevel.
+//
+// No pasa por el portero: no hay sesión ni cookie, lo llama el servidor de GoHighLevel con un token Bearer, y el
+// chequeo de `Origin` de `exigir` rechazaría toda llamada de servidor a servidor. Autentica con su propio token
+// (`validarTokenDelMcp`), que dice la persona, la organización y la CUENTA: cada herramienta corre como `app_inquilino`
+// con el ámbito de esa cuenta (`lib/mcp/ejecutar.ts`). Sin token, el 401 dice dónde están los metadatos para conectar.
+//
+// Cada llamada queda anotada en `identidad.llamadas_del_mcp`, sin argumentos ni respuesta.
+
+import { respuestaDelProtocolo, sinCuerpoDelProtocolo } from '../../../lib/autorizacion/respuesta.ts';
+import { conIdentidad } from '../../../lib/datos/capa.ts';
+import { anotarLlamada, validarTokenDelMcp } from '../../../lib/mcp/autorizacion.ts';
+import { ejecutarHerramienta, type Resultado } from '../../../lib/mcp/ejecutar.ts';
+import { urlDeLosMetadatosDelRecurso } from '../../../lib/mcp/oauth.ts';
+import { ERROR_DE_PARSEO, procesarCuerpo, versionNegociada } from '../../../lib/mcp/protocolo.ts';
+
+/** Una herramienta larga (guardar un Research entero) puede tardar: el máximo de Vercel por omisión. */
+export const maxDuration = 300;
+
+function bearerDe(peticion: Request): string | null {
+  const h = peticion.headers.get('authorization');
+  const m = h ? /^Bearer\s+(\S+)$/i.exec(h) : null;
+  return m ? m[1]! : null;
+}
+
+function sinToken(): Response {
+  return respuestaDelProtocolo(
+    { error: 'invalid_token', error_description: 'Conecta el ARIA MCP con tu usuario de Comando Central.' },
+    401,
+    { 'www-authenticate': `Bearer resource_metadata="${urlDeLosMetadatosDelRecurso()}"` },
+  );
+}
+
+export async function OPTIONS(): Promise<Response> {
+  return sinCuerpoDelProtocolo();
+}
+
+/** Sin SSE: el servidor no abre un flujo de eventos. */
+export async function GET(): Promise<Response> {
+  return respuestaDelProtocolo({ error: 'method_not_allowed' }, 405, { allow: 'POST, OPTIONS' });
+}
+
+export async function POST(peticion: Request): Promise<Response> {
+  const bearer = bearerDe(peticion);
+  if (!bearer) return sinToken();
+  const inquilino = await conIdentidad((db) => validarTokenDelMcp(db, bearer));
+  if (!inquilino) return sinToken();
+
+  let cuerpo: unknown;
+  try {
+    cuerpo = await peticion.json();
+  } catch {
+    return respuestaDelProtocolo(ERROR_DE_PARSEO, 400);
+  }
+
+  const anotadas: Parameters<typeof anotarLlamada>[1][] = [];
+  const ejecutar = async (nombre: string, argumentos: unknown): Promise<Resultado> => {
+    const inicio = performance.now();
+    const r = await ejecutarHerramienta(nombre, argumentos, inquilino);
+    const args = (typeof argumentos === 'object' && argumentos !== null ? argumentos : {}) as Record<string, unknown>;
+    const valor = (r.ok && typeof r.valor === 'object' && r.valor !== null ? r.valor : {}) as Record<string, unknown>;
+    const corrida = [args.corrida_id, valor.corrida_id].find((x) => typeof x === 'string');
+    anotadas.push({
+      conexionId: inquilino.conexionId,
+      herramienta: nombre,
+      agente: typeof args.agente === 'string' ? args.agente : null,
+      ok: r.ok,
+      codigo: r.ok ? null : r.codigo,
+      ms: performance.now() - inicio,
+      bytes: r.ok ? JSON.stringify(r.valor ?? null).length : r.error.length,
+      corridaId: typeof corrida === 'string' && /^[0-9a-f-]{36}$/i.test(corrida) ? corrida : null,
+    });
+    return r;
+  };
+
+  const respuesta = await procesarCuerpo(cuerpo, { inquilino, ejecutar });
+
+  if (anotadas.length > 0) {
+    try {
+      await conIdentidad(async (db) => {
+        for (const a of anotadas) await anotarLlamada(db, a);
+      });
+    } catch {
+      // Anotar es de mejor esfuerzo: el agente ya tiene su respuesta, y perderla por el registro sería peor.
+    }
+  }
+
+  const version = versionNegociada(peticion.headers.get('mcp-protocol-version'));
+  if (respuesta === null) return sinCuerpoDelProtocolo(202);
+  return respuestaDelProtocolo(respuesta, 200, { 'mcp-protocol-version': version });
+}

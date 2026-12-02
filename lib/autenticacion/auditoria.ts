@@ -179,7 +179,10 @@ export type Accion =
   // lado** — que es exactamente el defecto que `ADR-0809` existe para atrapar: *"un cero en la
   // vigilancia es indistinguible de 'nadie cableó el punto de emisión'"*.
   | 'permiso_denegado'
-  | 'credencial_ilegible';
+  | 'credencial_ilegible'
+  // ── El ARIA MCP (Paso 1) · una subcuenta de GoHighLevel conectada o cortada. Llevan la conexión en el detalle. ──
+  | 'mcp_conexion_aprobada'
+  | 'mcp_conexion_revocada';
 
 /**
  * Lo único que puede ir en `detalle`. Campos todos opcionales y **todos nombrados**: la lista de abajo
@@ -190,6 +193,8 @@ export type Accion =
  * revisa.
  */
 export interface Detalle {
+  /** La conexión del ARIA MCP, en `mcp_conexion_*`: el pedido aprobado o la conexión cortada. Un id, nunca un token. */
+  conexion?: string;
   /** El correo que se intentó. Lo necesita la señal 4 del 10 § 2. NUNCA la contraseña. */
   email?: string;
   /** Por qué falló, para investigar. Las tres cadenas del 02 § 4. */

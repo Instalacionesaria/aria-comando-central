@@ -513,6 +513,23 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // Devuelve sólo el estado (`integracionDeLasCuentas`), nunca el token ni su vista previa, y sólo de las cuentas que la
   // sesión ve (el cliente final, las suyas), después del portero (`mcp.usar`).
   'app/api/panel-mcp/integracion/route.ts',
+  // ── El ARIA MCP (Paso 1): las cinco tablas de la 130 son de identidad ──
+  // El endpoint del MCP valida el token contra las conexiones y anota cada llamada; las herramientas corren aparte,
+  // como inquilino, en `lib/mcp/ejecutar.ts`.
+  'app/api/mcp/route.ts',
+  // El servidor de autorización: clientes, pedidos, canje de códigos y tokens, revocación.
+  'app/api/oauth/registrar/route.ts',
+  'app/api/oauth/autorizar/route.ts',
+  'app/api/oauth/token/route.ts',
+  'app/api/oauth/revocar/route.ts',
+  // La pantalla /conectar: lee el pedido y las cuentas conectables de la sesión (después del portero, `mcp.usar`), y
+  // aprueba con el código del segundo factor si la persona lo tiene.
+  'app/api/oauth/pedido/[id]/route.ts',
+  'app/api/oauth/aprobar/route.ts',
+  // El panel: las conexiones de las cuentas que ve la sesión (y desconectar), y los agentes con su estado.
+  'app/api/panel-mcp/conexiones/route.ts',
+  'app/api/panel-mcp/conexiones/[id]/route.ts',
+  'app/api/panel-mcp/agentes/route.ts',
 ];
 
 /**
@@ -1081,4 +1098,32 @@ export const RUTAS_CON_SECRETO_PROPIO: readonly string[] = [
 export const RUTAS_SIN_BASE: readonly string[] = [
   // El proxy del motor de scraping. Ver el bloque de arriba.
   'app/api/tools/scrape/route.ts',
+  // Los metadatos del ARIA MCP (RFC 9728 y 8414, Paso 1): documentos fijos y públicos, sin base.
+  'app/.well-known/oauth-protected-resource/[[...resto]]/route.ts',
+  'app/.well-known/oauth-authorization-server/route.ts',
 ];
+
+/**
+ * Las rutas del ARIA MCP que no pasan por el portero (Paso 1), y la llamada que cada una TIENE que hacer.
+ *
+ * Las llama el servidor de GoHighLevel, no una persona con sesión: el endpoint del MCP (con su token Bearer) y el
+ * servidor de autorización OAuth (metadatos, registro, pedido, canje, revocación). Ninguna puede pasar por `exigir`
+ * —no hay cookie, y el chequeo de `Origin` rechazaría toda llamada de servidor a servidor—, pero cada una autentica
+ * o valida a su manera, y la prueba exige que LLAME a esa función (mencionarla no alcanza), como con `timingSafeEqual`
+ * en `RUTAS_CON_SECRETO_PROPIO`. Una entrada que no existe, o que deja de llamar a lo suyo, rompe la prueba.
+ */
+export const RUTAS_DEL_ARIA_MCP: Readonly<Record<string, string>> = {
+  // El MCP: sin token válido no hay inquilino, y el 401 anuncia los metadatos.
+  'app/api/mcp/route.ts': 'validarTokenDelMcp',
+  // Los metadatos: documentos fijos.
+  'app/.well-known/oauth-protected-resource/[[...resto]]/route.ts': 'metadatosDelRecurso',
+  'app/.well-known/oauth-authorization-server/route.ts': 'metadatosDelServidor',
+  // El registro dinámico: sólo con retornos permitidos y con tope por hora.
+  'app/api/oauth/registrar/route.ts': 'registrarCliente',
+  // El pedido: valida cliente, retorno exacto y PKCE antes de llevar a la persona a /conectar.
+  'app/api/oauth/autorizar/route.ts': 'abrirPedido',
+  // El canje: el código de un solo uso con su verificador de PKCE, o el refresco.
+  'app/api/oauth/token/route.ts': 'canjearCodigo',
+  // La revocación: tener el token es la autorización para tirarlo.
+  'app/api/oauth/revocar/route.ts': 'revocarToken',
+};

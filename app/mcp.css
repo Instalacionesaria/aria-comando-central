@@ -135,3 +135,15 @@
   .mcp-main { padding: 20px 16px 40px; }
   .mcp-titulo { font-size: 22px; }
 }
+
+/* La aprobación de una conexión (`/conectar/<id>`, Paso 1): una caja centrada, sin barra. */
+.mcp-conectar {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--bg);
+  overflow-y: auto;
+}
+.mcp-conectar-caja { width: min(520px, 100%); }
+.mcp-conectar-caja .card-head { display: flex; align-items: center; gap: 10px; }

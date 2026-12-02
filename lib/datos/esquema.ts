@@ -2191,6 +2191,76 @@ export interface TablaEstadosDeOauth {
   vence_el: Date;
 }
 
+/** Quién pide tokens al servidor de autorización del ARIA MCP (130). */
+export interface TablaClientesDeOauth {
+  client_id: string;
+  nombre: string;
+  redirect_uris: string[];
+  origen: 'dcr' | 'manual';
+  secreto_hash: string | null;
+  creado_el: Generated<Date>;
+  ultimo_uso_el: Date | null;
+}
+
+/** Un pedido de autorización del ARIA MCP y su código de un solo uso (130). */
+export interface TablaPedidosDeAutorizacion {
+  id: Generated<string>;
+  client_id: string;
+  redirect_uri: string;
+  state: string | null;
+  code_challenge: string;
+  resource: string | null;
+  scope: string | null;
+  creado_el: Generated<Date>;
+  vence_el: Date;
+  usuario_id: string | null;
+  org_id: string | null;
+  cuenta_id: string | null;
+  codigo_hash: string | null;
+  codigo_vence_el: Date | null;
+  usado_el: Date | null;
+}
+
+/** Una subcuenta de GoHighLevel conectada al ARIA MCP (130). */
+export interface TablaConexionesDelMcp {
+  id: Generated<string>;
+  org_id: string;
+  cuenta_id: string;
+  usuario_id: string;
+  client_id: string;
+  por_la_plataforma: Generated<boolean>;
+  creada_el: Generated<Date>;
+  ultimo_uso_el: Date | null;
+  revocada_el: Date | null;
+  revocada_por: string | null;
+  motivo: string | null;
+}
+
+/** Los tokens del ARIA MCP, por su huella (130). */
+export interface TablaTokensDelMcp {
+  hash: string;
+  conexion_id: string;
+  tipo: 'acceso' | 'refresco';
+  familia: string;
+  creado_el: Generated<Date>;
+  vence_el: Date;
+  reemplazado_el: Date | null;
+}
+
+/** Cada llamada a una herramienta del ARIA MCP, sin argumentos ni respuesta (130). */
+export interface TablaLlamadasDelMcp {
+  id: Generated<string>;
+  conexion_id: string;
+  herramienta: string;
+  agente: string | null;
+  ok: boolean;
+  codigo: string | null;
+  ms: number;
+  bytes: number;
+  corrida_id: string | null;
+  ocurrio_el: Generated<Date>;
+}
+
 /** A qué clientes entra una persona limitada (080). */
 export interface TablaUsuariosCuentas {
   org_id: string;
@@ -2711,6 +2781,11 @@ export interface BaseDeDatos {
   conexiones_de_meta: TablaConexionesDeMeta;
   cuentas_publicitarias_de_meta: TablaCuentasPublicitariasDeMeta;
   estados_de_oauth: TablaEstadosDeOauth;
+  clientes_de_oauth: TablaClientesDeOauth;
+  pedidos_de_autorizacion: TablaPedidosDeAutorizacion;
+  conexiones_del_mcp: TablaConexionesDelMcp;
+  tokens_del_mcp: TablaTokensDelMcp;
+  llamadas_del_mcp: TablaLlamadasDelMcp;
   pedidos_de_borrado_de_meta: TablaPedidosDeBorradoDeMeta;
   acuerdos: TablaAcuerdos;
   participacion_en_benchmarks: VistaParticipacionEnBenchmarks;

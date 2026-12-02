@@ -164,6 +164,10 @@ test('nadie navega a un destino sin validarlo', () => {
       'app/meta/retorno/page.tsx',
       'components/MenuDeUsuario.jsx',
       'components/ajustes/ConectarConMeta.jsx',
+      // Y desde el ARIA MCP (Paso 1), la aprobación de una conexión: va al retorno de GoHighLevel con el código, con la
+      // URL que arma el SERVIDOR (`aprobarPedido`) sobre una dirección de retorno registrada, exacta y permitida
+      // (`retornoPermitido`). Ningún valor de la URL de la página llega al destino.
+      'components/mcp/ConectarPedido.jsx',
     ].sort(),
     'un archivo nuevo navega por su cuenta: si el destino viene de un parámetro, tiene que ' +
       'pasar por destinoSeguro()',

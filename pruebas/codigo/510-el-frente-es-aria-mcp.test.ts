@@ -41,8 +41,10 @@ test('el interruptor está prendido y el panel es /mcp', () => {
 });
 
 test('el panel es /mcp y lo que cuelga de él, nunca un nombre que sólo empieza igual', () => {
-  for (const camino of ['/mcp', '/mcp/', '/mcp/algo']) assert.equal(esDelPanel(camino), true, camino);
-  for (const camino of ['/mcpx', '/mcp-viejo', '/', '/brand', '/meta/retorno', '/ajustes', '/entrar']) {
+  for (const camino of ['/mcp', '/mcp/', '/mcp/algo', '/conectar/0b1c', '/conectar/no-valido']) {
+    assert.equal(esDelPanel(camino), true, camino);
+  }
+  for (const camino of ['/mcpx', '/mcp-viejo', '/conectarx', '/', '/brand', '/meta/retorno', '/ajustes', '/entrar']) {
     assert.equal(esDelPanel(camino), false, camino);
   }
 });
@@ -60,6 +62,8 @@ test('después de entrar se va al panel, salvo que el destino ya sea el panel', 
   assert.equal(destinoTrasEntrar('/?x=1#y'), '/mcp');
   assert.equal(destinoTrasEntrar('/mcp'), '/mcp');
   assert.equal(destinoTrasEntrar('/mcp/algo?x=1'), '/mcp/algo?x=1');
+  // La aprobación de una conexión del ARIA MCP (Paso 1): quien entra en medio del login de GoHighLevel vuelve a ella.
+  assert.equal(destinoTrasEntrar('/conectar/0b1c'), '/conectar/0b1c');
 });
 
 test('el proxy deja pasar la entrada y las públicas ANTES de mandar las pantallas viejas al panel', () => {

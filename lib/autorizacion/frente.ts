@@ -29,9 +29,15 @@ export const SECCION_MCP = 'mcp';
 /** La única pantalla de la aplicación mientras el interruptor esté prendido. */
 export const CAMINO_MCP = '/mcp';
 
-/** Si un camino es `/mcp` o algo debajo, nunca un nombre que sólo empieza igual (`/mcpx`). */
+/**
+ * La pantalla donde una persona aprueba la conexión de una subcuenta de GoHighLevel al ARIA MCP (Paso 1). Es del panel:
+ * GoHighLevel la abre en medio del login, y si el interruptor la apagara la conexión no se podría aprobar nunca.
+ */
+export const CAMINO_CONECTAR = '/conectar';
+
+/** Si un camino es del panel (`/mcp` o `/conectar`, o algo debajo), nunca un nombre que sólo empieza igual (`/mcpx`). */
 export function esDelPanel(camino: string): boolean {
-  return camino === CAMINO_MCP || camino.startsWith(`${CAMINO_MCP}/`);
+  return [CAMINO_MCP, CAMINO_CONECTAR].some((c) => camino === c || camino.startsWith(`${c}/`));
 }
 
 /**

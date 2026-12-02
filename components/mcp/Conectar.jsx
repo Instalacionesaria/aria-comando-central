@@ -5,8 +5,7 @@
  * La URL sale del navegador y no de una variable del servidor, como las del aviso del CRM (`AvisoDelCrm.jsx`): es el
  * dominio por el que quien mira llegó hasta acá, el que de verdad funciona.
  *
- * En F0 el servidor todavía no existe (llega con el Paso 1), y la tarjeta lo dice: mostrar la guía sin avisarlo
- * dejaría a alguien configurando una URL que no responde. */
+ * La guía sigue el formulario de GoHighLevel: Agent Studio → Apps → «+ Add custom MCP», con el método OAuth. */
 
 import { useCallback, useState } from 'react';
 
@@ -33,13 +32,8 @@ export default function Conectar() {
     <section className="card mcp-tarjeta" aria-labelledby="mcpConectar">
       <div className="card-head" id="mcpConectar">
         Conectar ARIA MCP en GoHighLevel
-        <span className="chip warn mcp-chip-derecha">próximamente</span>
       </div>
       <div className="card-body aj-cuerpo">
-        <div className="fd-aviso falta" role="status">
-          Estamos terminando el servidor. La dirección de abajo todavía no responde: te avisaremos cuando la conexión
-          esté lista.
-        </div>
         <div className="mcp-url">
           <code className="aj-valor">{url}</code>
           <button type="button" className="fd-btn sec" onClick={() => void copiar()}>

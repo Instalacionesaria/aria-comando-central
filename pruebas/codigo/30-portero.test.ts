@@ -34,6 +34,7 @@ import {
   GET_CON_CAPACIDAD_DISTINTA_DE_SU_SECCION,
   MUTACIONES_CON_CAPACIDAD_DE_LECTURA,
   RUTAS_CON_SECRETO_PROPIO,
+  RUTAS_DEL_ARIA_MCP,
   RUTAS_CON_SESION_OPCIONAL,
   RUTAS_PUBLICAS,
 } from '../apoyo/autorizados.ts';
@@ -95,6 +96,9 @@ test('ADR-0301 · TODO método de TODO manejador llama al portero', () => {
   for (const propia of RUTAS_CON_SECRETO_PROPIO) {
     assert.ok(rutas.includes(propia), `${propia} está en RUTAS_CON_SECRETO_PROPIO y no existe`);
   }
+  for (const delMcp of Object.keys(RUTAS_DEL_ARIA_MCP)) {
+    assert.ok(rutas.includes(delMcp), `${delMcp} está en RUTAS_DEL_ARIA_MCP y no existe`);
+  }
 
   const sinPortero: string[] = [];
   for (const ruta of rutas) {
@@ -102,6 +106,12 @@ test('ADR-0301 · TODO método de TODO manejador llama al portero', () => {
     // Las rutas con secreto propio no llaman al portero —no hay sesión— pero SÍ tienen que
     // autenticar. Se verifica que lo hagan, no que no verifiquen nada: es la misma forma que
     // `sesionOpcional`, y por eso está en su propia lista y no en `RUTAS_PUBLICAS`.
+    // Las del ARIA MCP (Paso 1) no tienen sesión: las llama GoHighLevel. Cada una tiene que LLAMAR a su validación.
+    const delMcp = RUTAS_DEL_ARIA_MCP[ruta];
+    if (delMcp !== undefined) {
+      assert.match(fuenteDe(ruta), new RegExp(`\\b${delMcp}\\s*\\(`), `${ruta} es del ARIA MCP y no LLAMA a ${delMcp}`);
+      continue;
+    }
     if (RUTAS_CON_SECRETO_PROPIO.includes(ruta)) {
       // ── SE EXIGE LA LLAMADA, NO LA MENCIÓN ─────────────────────────────────
       //

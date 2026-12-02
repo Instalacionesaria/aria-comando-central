@@ -682,21 +682,31 @@ test('toda tabla de identidad y negocio tiene RLS activada, forzada y con polít
   // ── Y DIECINUEVE, CON LA `104` (Meta directo, M6) ──────────────────────────
   //
   // Los pedidos de borrado de datos que reenvía Meta, con el hash de su código: sólo identidad, como las otras tres.
-  const DIECINUEVE_TABLAS_DE_IDENTIDAD = [
+  //
+  // ── Y VEINTICUATRO, CON LA `130` (el ARIA MCP) ─────────────────────────────
+  //
+  // Los clientes de OAuth, los pedidos de autorización, las conexiones, los tokens (por su huella) y las llamadas del
+  // ARIA MCP. Las cinco sólo para identidad: un token no se lee desde el inquilino.
+  const VEINTICUATRO_TABLAS_DE_IDENTIDAD = [
     'acuerdos',
     'auditoria_accesos',
+    'clientes_de_oauth',
     'conexiones_de_meta',
+    'conexiones_del_mcp',
     'cuentas',
     'cuentas_credenciales',
     'cuentas_publicitarias_de_meta',
     'estados_de_oauth',
+    'llamadas_del_mcp',
     'organizaciones',
     'organizaciones_credenciales',
+    'pedidos_de_autorizacion',
     'pedidos_de_borrado_de_meta',
     'permisos',
     'roles',
     'roles_permisos',
     'sesiones',
+    'tokens_del_mcp',
     'usuarios',
     'usuarios_cuentas',
     'usuarios_roles',
@@ -705,8 +715,8 @@ test('toda tabla de identidad y negocio tiene RLS activada, forzada y con polít
   ];
   assert.deepEqual(
     r.filter((t) => t.nspname === 'identidad').map((t) => t.relname).sort(),
-    DIECINUEVE_TABLAS_DE_IDENTIDAD,
-    'el conjunto de tablas de identidad cambió: son diecinueve y se otorgan a mano, una por una',
+    VEINTICUATRO_TABLAS_DE_IDENTIDAD,
+    'el conjunto de tablas de identidad cambió: son veinticuatro y se otorgan a mano, una por una',
   );
 
   for (const t of r) {
