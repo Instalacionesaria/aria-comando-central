@@ -2798,6 +2798,20 @@ export interface TablaInputsDeLosAgentes {
   cita_video_precall: string | null;
   /** La fecha y la hora de la cita, leídas del texto del workflow en hora de Lima. */
   cita_el: Date | null;
+  /** La atribución (133): de qué campaña, conjunto y anuncio vino (los custom fields contact.last_utm_* y compañía). */
+  atribucion_utm_source: string | null;
+  atribucion_utm_campaign: string | null;
+  atribucion_utm_medium_adset: string | null;
+  /** El nombre del anuncio. Puede traer la macro sin resolver «{{ad.name}}». */
+  atribucion_utm_content_anuncio: string | null;
+  atribucion_utm_medium_id: string | null;
+  atribucion_campaign_id: string | null;
+  atribucion_ad_id: string | null;
+  atribucion_click_id: string | null;
+  atribucion_landing_url: string | null;
+  atribucion_meta_lead_id: string | null;
+  atribucion_igsid: string | null;
+  atribucion_video_url: string | null;
   creado_el: Generated<Date>;
   actualizado_el: Generated<Date>;
 }

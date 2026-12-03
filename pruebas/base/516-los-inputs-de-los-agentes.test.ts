@@ -59,7 +59,7 @@ before(async () => {
   const cat = await filas<{ columna: string; clave_del_crm: string }>(admin,
     `select columna, clave_del_crm from catalogo.campos_de_los_inputs order by orden`);
   CATALOGO = new Map(cat.map((c) => [c.columna, c.clave_del_crm]));
-  assert.equal(CATALOGO.size, 24, 'el catálogo de los inputs no tiene sus 24 campos');
+  assert.equal(CATALOGO.size, 36, 'el catálogo de los inputs no tiene sus 36 campos (24 de la 132 y 12 de atribución de la 133)');
 });
 
 after(async () => {
@@ -198,15 +198,17 @@ test('1 · la forma: columnas, clave, RLS forzada, permisos y el catálogo uno a
   const formulario = delCatalogo.filter((c) => c.startsWith('formulario_'));
   const setter = delCatalogo.filter((c) => c.startsWith('setter_'));
   const cita = delCatalogo.filter((c) => c.startsWith('cita_'));
-  assert.deepEqual([formulario.length, setter.length, cita.length], [10, 5, 9]);
-  assert.deepEqual(delCatalogo, [...formulario, ...setter, ...cita], 'el catálogo no va formulario, setter y cita');
+  const atribucion = delCatalogo.filter((c) => c.startsWith('atribucion_'));
+  assert.deepEqual([formulario.length, setter.length, cita.length, atribucion.length], [10, 5, 9, 12]);
+  assert.deepEqual(delCatalogo, [...formulario, ...setter, ...cita, ...atribucion],
+    'el catálogo no va formulario, setter, cita y atribución');
 
   const columnas = (await filas<{ c: string }>(admin, `select column_name as c from information_schema.columns
     where table_schema = 'negocio' and table_name = 'inputs_de_los_agentes' order by ordinal_position`)).map((x) => x.c);
   assert.deepEqual(columnas, ['org_id', 'cuenta_id', 'contacto_id', ...formulario, ...setter, 'cuadrante_de_clasificacion',
-    ...cita, 'cita_el', 'creado_el', 'actualizado_el']);
+    ...cita, 'cita_el', 'creado_el', 'actualizado_el', ...atribucion]);
   // Uno a uno: toda columna de input tiene su fila en el catálogo y viceversa.
-  assert.deepEqual(columnas.filter((c) => /^(formulario|setter|cita)_/.test(c) && c !== 'cita_el'), delCatalogo);
+  assert.deepEqual(columnas.filter((c) => /^(formulario|setter|cita|atribucion)_/.test(c) && c !== 'cita_el'), delCatalogo);
 
   const cat = await filas<{ columna: string; clave_del_crm: string; grupo: string; vigente: boolean }>(admin,
     `select columna, clave_del_crm, grupo, vigente from catalogo.campos_de_los_inputs order by orden`);
@@ -221,6 +223,8 @@ test('1 · la forma: columnas, clave, RLS forzada, permisos y el catálogo uno a
   assert.equal(CATALOGO.get('setter_nombre_completo'), 'nombre_completo_ia');
   assert.equal(CATALOGO.get('cita_link_del_meet'), 'link_del_meets');
   assert.equal(CATALOGO.get('cita_link_reagenda'), '_link_reagenda');
+  assert.equal(CATALOGO.get('atribucion_utm_content_anuncio'), 'last_utm_content_anuncio');
+  assert.equal(CATALOGO.get('atribucion_meta_lead_id'), 'meta_lead_id');
 
   const forma = await unaFila<{ pk: string[]; rls: boolean; forzada: boolean; cascada: string }>(admin,
     `select (select array_agg(a.attname::text order by k.n) from pg_constraint c
@@ -565,6 +569,19 @@ test('9 · el Sales Assistant corre con lo que haya, y no sin nada', async () =>
     const r3 = await comoElMcp(() => guardar(s3.corrida_id, '<p>sólo la cita</p>'));
     assert.deepEqual([r3.ok, r3.estado], [false, 'fallida']);
     assert.equal((await corrida(s3.corrida_id))!.estado, 'fallida');
+
+    // Sólo la atribución (133): se guarda, pero tampoco cuenta.
+    const anuncio = await campoDe('atribucion_utm_content_anuncio');
+    const fuente = await campoDe('atribucion_utm_source');
+    const soloAnuncio = await unLead('anuncio', { [anuncio]: 'agendamiento - yaping', [fuente]: 'fb_ad' });
+    soloEstas(await inputs(soloAnuncio.id), { atribucion_utm_content_anuncio: 'agendamiento - yaping', atribucion_utm_source: 'fb_ad' });
+    const s3b = await comoElMcp(() => abrir('sales_assistant', soloAnuncio.ghl));
+    assert.ok(s3b.faltantes.includes('inputs_del_lead'), 'la atribución sola cuenta como input');
+    // Y con el setter, el anuncio viaja en el expediente.
+    await cambiar(soloAnuncio.id, { [anuncio]: 'agendamiento - yaping', [setter]: '1.500 al mes' });
+    const exp = await comoElMcp(() => unaFila<{ e: any }>(admin, `select agentes.expediente($1, '{inputs}') as e`, [s3b.corrida_id]));
+    assert.equal(exp!.e.inputs.atribucion_utm_content_anuncio, 'agendamiento - yaping');
+    assert.equal(exp!.e.inputs.atribucion_utm_source, null, 'la fuente que se borró del contacto quedó');
 
     // Los inputs que llegan después de abrir sí cuentan: guardar vuelve a mirar.
     const tarde = await unLead('tarde');
