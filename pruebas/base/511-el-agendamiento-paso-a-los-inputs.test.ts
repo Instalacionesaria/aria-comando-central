@@ -132,10 +132,11 @@ test('1 · el agendamiento se fue: la función, las columnas, su restricción, e
   const vista = (await filas<{ c: string }>(admin, `select column_name as c from information_schema.columns
     where table_schema = 'negocio' and table_name = 'respuestas_por_lead' order by ordinal_position`)).map((x) => x.c);
   for (const col of COLUMNAS_DE_LA_127) assert.ok(!vista.includes(col), `la vista todavía tiene ${col}`);
-  const i = vista.indexOf('triage_cuadrante_de_clasificacion');
-  assert.ok(i >= 0, 'la vista perdió la columna histórica del Triage');
-  assert.deepEqual(vista.slice(i, i + 2), ['triage_cuadrante_de_clasificacion', 'sales_assistant_ficha_de_lead_1'],
-    'la ficha 1 no va justo después del cuadrante');
+  // 134: tampoco está la columna del Triage; la ficha 1 va justo después de quién es el lead.
+  assert.ok(!vista.includes('triage_cuadrante_de_clasificacion'), 'la vista todavía tiene la columna del Triage');
+  const i = vista.indexOf('email');
+  assert.deepEqual(vista.slice(i, i + 2), ['email', 'sales_assistant_ficha_de_lead_1'],
+    'la ficha 1 no va justo después de quién es el lead');
 });
 
 test('2 · con inputs, la ficha 1 se guarda sin registrar la cita, también en una corrida nueva', async () => {

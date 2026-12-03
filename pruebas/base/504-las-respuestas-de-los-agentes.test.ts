@@ -43,8 +43,9 @@ import { cerrarClientes } from '../../lib/datos/capa.ts';
 let admin: Client;
 let aria: { org: string; cuenta: string };
 const LOC = 'loc-504';
-// La 132 sacó las dos del agendamiento (127): la cita está en negocio.inputs_de_los_agentes. La del Triage queda.
-const COLUMNAS = ['triage_cuadrante_de_clasificacion', 'sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2',
+// La 132 sacó las dos del agendamiento (127) y la 134 la del Triage: la cita y el cuadrante están en
+// negocio.inputs_de_los_agentes.
+const COLUMNAS = ['sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2',
   'brief_ficha_de_cliente_1', 'research_market_research', 'estratega_oferta'];
 
 before(async () => {
@@ -127,9 +128,6 @@ const guardar = async (corrida: string, html: string, columna: string | null = n
   return j(`select agentes.guardar_respuesta($1, $2, $3) as r`, [corrida, html, columna]);
 };
 
-const cuadrante = (corrida: string, valor: string, razon: string | null) =>
-  j(`select agentes.registrar_cuadrante($1, $2, $3) as r`, [corrida, valor, razon]);
-
 const leer = (corrida: string, columna: string) => j(`select agentes.leer_respuesta($1, $2) as r`, [corrida, columna]);
 
 /** Las fichas 1 y 2 se guardan con el estilo de la base (120 y 121): devuelve lo que mandó el agente y falla si no
@@ -167,14 +165,11 @@ test('1 y 2 · cada agente escribe sólo su columna de la fila del lead, y el si
   await enUnEnsayo(async () => {
     const a = await unLead('a');
 
-    // Sales Assistant: la ficha 1. No puede escribir la del Brief, ni registrar un cuadrante.
+    // Sales Assistant: la ficha 1. No puede escribir la del Brief (registrar un cuadrante ya no existe: 134).
     const sa = await abrir('sales_assistant', a.ghl);
     const ajena = await guardar(sa.corrida_id, '<h1>no es mía</h1>', 'brief_ficha_de_cliente_1');
     assert.equal(ajena.ok, false);
     assert.match(JSON.stringify(ajena.errores), /no guarda una ficha en «brief_ficha_de_cliente_1»/);
-    const noTriage = await cuadrante(sa.corrida_id, 'valida', 'por probar');
-    assert.equal(noTriage.ok, false);
-    assert.match(JSON.stringify(noTriage.errores), /sólo el Triage/);
     const rsa = await guardar(sa.corrida_id, '<section id="resumen"><h1>Ficha 1 de A</h1></section>');
     assert.equal(rsa.ok, true, JSON.stringify(rsa));
     assert.equal(rsa.columna, 'sales_assistant_ficha_de_lead_1');
@@ -214,8 +209,8 @@ test('1 y 2 · cada agente escribe sólo su columna de la fila del lead, y el si
     assert.equal(cuerpo(f!.sales_coach_ficha_de_lead_2, 2),
       '<section id="resumen"><h1>Ficha 1 de A</h1></section>\n<section id="analisis_de_llamada">Ficha 2 de A</section>');
     assert.match(f!.brief_ficha_de_cliente_1, /welcome\.ariaia\.com/);
-    // Las tres que este caso escribe; la del Triage (histórica, 132) y las del Research y el Estratega quedan vacías.
-    assert.equal(f!.triage_cuadrante_de_clasificacion, null, 'alguien escribió la columna del Triage retirado');
+    // Las tres que este caso escribe; las del Research y el Estratega quedan vacías (la del Triage ya no existe, 134).
+    assert.ok(!('triage_cuadrante_de_clasificacion' in f!), 'volvió la columna del Triage');
     assert.equal(f!.research_market_research, null, 'un rechazo escribió la columna del Research');
     assert.equal(f!.estratega_oferta, null, 'un rechazo escribió la columna del Estratega');
     assert.deepEqual(Object.keys(f!.procedencia).sort(), ['brief_ficha_de_cliente_1', 'sales_assistant_ficha_de_lead_1',
@@ -368,13 +363,15 @@ test('5b · el chequeo del HTML es de la tabla: un UPDATE o un INSERT directo po
 });
 
 test('6 y 7 · el Triage ya no abre, y sin lead en la base no se guarda nada', async () => {
-  // La 132 lo retira: el agente y su salida quedan en el catálogo sin vigencia, y ningún agente tiene un cuadrante
-  // vigente (así registrar_cuadrante rechaza a todos). La columna queda, histórica.
-  const triage = await unaFila<{ agente: boolean; salida: boolean; cuadrantes: number }>(admin,
+  // La 132 lo retira (el agente queda en el catálogo sin vigencia) y la 134 borra su salida, su columna y
+  // registrar_cuadrante: ningún agente guarda un cuadrante.
+  const triage = await unaFila<{ agente: boolean; salidas: number; cuadrantes: number; funcion: number }>(admin,
     `select (select vigente from catalogo.agentes where clave = 'triage') as agente,
-            (select vigente from catalogo.salidas_de_los_agentes where clave = 'triage_cuadrante_de_clasificacion') as salida,
-            (select count(*)::int from catalogo.salidas_de_los_agentes where tipo = 'cuadrante' and vigente) as cuadrantes`);
-  assert.deepEqual(triage, { agente: false, salida: false, cuadrantes: 0 }, 'el Triage sigue vigente en el catálogo');
+            (select count(*)::int from catalogo.salidas_de_los_agentes where agente = 'triage') as salidas,
+            (select count(*)::int from catalogo.salidas_de_los_agentes where tipo = 'cuadrante') as cuadrantes,
+            (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'agentes' and p.proname = 'registrar_cuadrante') as funcion`);
+  assert.deepEqual(triage, { agente: false, salidas: 0, cuadrantes: 0, funcion: 0 }, 'quedó algo del Triage');
 
   await enUnEnsayo(async () => {
     const a = await unLead('c');
@@ -383,17 +380,13 @@ test('6 y 7 · el Triage ya no abre, y sin lead en la base no se guarda nada', a
       (e: { code?: string; message?: string }) => e.code === '22023' && /«triage» no es un agente/.test(e.message ?? ''),
       'el Triage retirado todavía abre una corrida');
     await admin.query('rollback to savepoint s');
-    const sa = await abrir('sales_assistant', a.ghl);
-    const r = await cuadrante(sa.corrida_id, 'prioriza', 'factura bien');
-    assert.equal(r.ok, false);
-    assert.match(JSON.stringify(r.errores), /sólo el Triage/);
-    assert.equal(await fila(a.id), undefined, 'un cuadrante rechazado dejó una fila');
+    assert.equal(await fila(a.id), undefined, 'el Triage rechazado dejó una fila');
 
     // Un lead que todavía no llegó a la base (el formulario se acaba de enviar).
     const ghl = `ghl-504-nuevo-${randomUUID().slice(0, 8)}`;
     const s = await abrir('sales_assistant', ghl);
     assert.match(JSON.stringify((await guardar(s.corrida_id, '<p>x</p>')).errores), /todavía no está en la base/);
-    const l = await leer(s.corrida_id, 'triage_cuadrante_de_clasificacion');
+    const l = await leer(s.corrida_id, 'sales_assistant_ficha_de_lead_1');
     assert.equal(l.valor, null);
     assert.match(l.motivo, /todavía no está en la base/);
     // Una columna que no existe no se lee.
@@ -425,16 +418,16 @@ test('8 · nadie borra, y sólo se actualizan las columnas de las salidas', asyn
     assert.deepEqual(r!.columnas, salidas, `${rol} sólo actualiza las salidas`);
     assert.deepEqual(r!.insertables, ['contacto_id', 'cuenta_id', 'org_id'], `${rol} sólo inserta la fila vacía del lead`);
   }
-  // Se piden por nombre y se exige que estén las seis: si una no existiera, el filtro de los permisos pasaría en vacío.
+  // Se piden por nombre y se exige que estén las cinco: si una no existiera, el filtro de los permisos pasaría en vacío.
   const funciones = await filas<{ f: string; publica: boolean; mcp: boolean }>(admin,
     `select p.proname as f, has_function_privilege('public', p.oid, 'execute') as publica,
             has_function_privilege('agente_mcp', p.oid, 'execute') as mcp
        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'agentes' and p.proname in ('guardar_respuesta', 'registrar_cuadrante', 'leer_respuesta',
+      where n.nspname = 'agentes' and p.proname in ('guardar_respuesta', 'leer_respuesta',
                                                     'guardar_secciones', 'leer_secciones', 'leer_ficha_de_cliente_2')
       order by p.proname`);
   assert.deepEqual(funciones.map((x) => x.f), ['guardar_respuesta', 'guardar_secciones', 'leer_ficha_de_cliente_2',
-    'leer_respuesta', 'leer_secciones', 'registrar_cuadrante'], 'falta una de las funciones de guardar o leer (o tiene dos firmas)');
+    'leer_respuesta', 'leer_secciones'], 'falta una de las funciones de guardar o leer (o tiene dos firmas)');
   assert.deepEqual(funciones.filter((x) => x.publica || !x.mcp).map((x) => x.f), [],
     'las funciones nuevas: nada para PUBLIC y todo para el rol de los agentes');
 });

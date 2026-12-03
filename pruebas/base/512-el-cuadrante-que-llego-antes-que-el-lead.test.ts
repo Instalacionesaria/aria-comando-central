@@ -106,11 +106,11 @@ async function vinculos(corrida: string): Promise<{ corrida: string | null; fuen
   return f!;
 }
 
-/** La columna histórica del Triage y el cuadrante de los inputs del lead. */
+/** El cuadrante del Triage (la 134 borró su columna: siempre null) y el de los inputs del lead. */
 async function cuadrantes(contacto: string): Promise<{ triage: string | null; fila: boolean; inputs: string | null }> {
   await admin.query('reset role');
   const f = await unaFila<{ triage: string | null; fila: boolean; inputs: string | null }>(admin,
-    `select (select triage_cuadrante_de_clasificacion from negocio.respuestas_de_los_agentes where contacto_id = $1) as triage,
+    `select null::text as triage,
             exists (select 1 from negocio.respuestas_de_los_agentes where contacto_id = $1) as fila,
             (select cuadrante_de_clasificacion from negocio.inputs_de_los_agentes where contacto_id = $1) as inputs`, [contacto]);
   await admin.query('set local role mcp_simulado');

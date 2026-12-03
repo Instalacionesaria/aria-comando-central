@@ -2740,14 +2740,13 @@ export interface TablaRecepcionesDeFathom {
 /**
  * Lo que deja cada managed agent (118; 123 con Research y Estratega): una fila por lead y una columna por salida, en el
  * orden del flujo. La escriben sólo las funciones `agentes.guardar_respuesta` y `agentes.guardar_secciones` (hasta
- * la 132 también `agentes.registrar_cuadrante`, del Triage retirado); la aplicación sólo la lee.
+ * la 132 también `agentes.registrar_cuadrante`, del Triage retirado; la 134 borró su columna y la función); la
+ * aplicación sólo la lee.
  */
 export interface TablaRespuestasDeLosAgentes {
   org_id: ColumnaInquilino;
   cuenta_id: ColumnaCuenta;
   contacto_id: string;
-  /** Histórica: el cuadrante del Triage, retirado en la 132. El vigente está en `inputs_de_los_agentes`. */
-  triage_cuadrante_de_clasificacion: string | null;
   sales_assistant_ficha_de_lead_1: string | null;
   sales_coach_ficha_de_lead_2: string | null;
   brief_ficha_de_cliente_1: string | null;

@@ -278,8 +278,8 @@ test('6 · la envoltura es sólo de columnas HTML y pasa las reglas del HTML', a
       await admin.query('rollback');
     }
   };
-  assert.equal(await intentar(`update catalogo.salidas_de_los_agentes set envoltura = '<!DOCTYPE html><html><head></head><body>'
-    where clave = 'triage_cuadrante_de_clasificacion'`), '23514', 'el cuadrante aceptó una envoltura');
+  // (Hasta la 134 acá se probaba que la salida del cuadrante del Triage no aceptara una envoltura: esa salida ya no existe
+  // y hoy todas las salidas son HTML.)
   assert.equal(await intentar(`update catalogo.salidas_de_los_agentes
     set envoltura = '<!DOCTYPE html><html><head><script>alert(1)</script></head><body>'
     where clave = 'sales_assistant_ficha_de_lead_1'`), '23514', 'la envoltura aceptó un <script>');

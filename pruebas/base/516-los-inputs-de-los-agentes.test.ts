@@ -601,9 +601,10 @@ test('10 · el Triage retirado y el agendamiento de la 127 fuera', async () => {
     `select clave, vigente, disparadores from catalogo.agentes where clave in ('triage', 'sales_assistant') order by clave`);
   assert.deepEqual(agentes.map((a) => [a.clave, a.vigente]), [['sales_assistant', true], ['triage', false]]);
   assert.deepEqual(agentes[0]!.disparadores, ['cita_agendada'], 'el Sales Assistant tiene otro disparador que la cita');
-  const salida = await unaFila<{ vigente: boolean }>(admin,
-    `select vigente from catalogo.salidas_de_los_agentes where clave = 'triage_cuadrante_de_clasificacion'`);
-  assert.equal(salida!.vigente, false, 'la salida del Triage sigue vigente');
+  // 134: la salida del Triage, su columna y registrar_cuadrante ya no existen; el cuadrante vive en los inputs.
+  const salida = await unaFila<{ n: number }>(admin,
+    `select count(*)::int as n from catalogo.salidas_de_los_agentes where clave = 'triage_cuadrante_de_clasificacion'`);
+  assert.equal(salida!.n, 0, 'quedó la salida del Triage');
   const restos = await unaFila<{ columnas: number; salidas: number; funciones: number; triage: number }>(admin,
     `select (select count(*)::int from information_schema.columns where table_schema = 'negocio'
                and table_name in ('respuestas_de_los_agentes', 'respuestas_por_lead') and column_name like '%agendamiento%') as columnas,
@@ -614,7 +615,7 @@ test('10 · el Triage retirado y el agendamiento de la 127 fuera', async () => {
                and table_name in ('respuestas_de_los_agentes', 'respuestas_por_lead')
                and column_name = 'triage_cuadrante_de_clasificacion') as triage`);
   assert.deepEqual([restos!.columnas, restos!.salidas, restos!.funciones], [0, 0, 0], 'quedó algo del agendamiento');
-  assert.equal(restos!.triage, 2, 'la columna histórica del Triage se perdió (en la tabla o en la vista)');
+  assert.equal(restos!.triage, 0, 'quedó la columna del Triage (en la tabla o en la vista)');
 
   await enUnEnsayo(async () => {
     const a = await unLead('a', {}, { cuadrante: 'prioriza' });
@@ -628,9 +629,6 @@ test('10 · el Triage retirado y el agendamiento de la 127 fuera', async () => {
 test('11 · consultar_cuadrante lee contactos.cuadrante, con la organización de la sesión', async () => {
   await enUnEnsayo(async () => {
     const a = await unLead('a', {}, { cuadrante: 'prioriza' });
-    // La columna histórica del Triage dice otra cosa: no se mira.
-    await admin.query(`insert into negocio.respuestas_de_los_agentes (org_id, cuenta_id, contacto_id, triage_cuadrante_de_clasificacion)
-                       values ($1, $2, $3, 'descarta')`, [aria.org, aria.cuenta, a.id]);
     const b = await unLead('b');
     const consultar = (org: string, ghl: string) => comoInquilino(org, () => j(`select agentes.consultar_cuadrante($1) as r`, [ghl]));
 
