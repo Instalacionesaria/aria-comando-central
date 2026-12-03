@@ -28,7 +28,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, unaFila } from '../apoyo/conexiones.ts';
-import { conCita } from '../apoyo/agendamiento.ts';
+import { conInputs } from '../apoyo/inputs.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 
 let admin: Client;
@@ -100,9 +100,9 @@ const abrir = (agente: string, ghl: string, sujeto: object = {}) =>
   j(`select agentes.abrir_corrida($1, $2, $3, $4, '{}'::jsonb, null, $5) as r`,
     [agente, LOC, ghl, `${agente}:${ghl}:${randomUUID()}`, sujeto]);
 
-/** Con la cita de prueba antes, si es del Sales Assistant (127). */
+/** Con el input de prueba antes, si es del Sales Assistant (132). Como superusuario: el MCP no escribe los inputs. */
 const guardar = async (corrida: string, html: string) => {
-  await conCita(admin, corrida);
+  await comoAdmin(() => conInputs(admin, corrida));
   return j(`select agentes.guardar_respuesta($1, $2) as r`, [corrida, html]);
 };
 
@@ -156,8 +156,9 @@ test('2 · un contenido con <!DOCTYPE>, <head>, <body>, <title> o <style> se rec
     ];
     for (const html of malos) {
       const c = await abrir('sales_assistant', a.ghl);
-      // Sin la cita de prueba: el rechazo del HTML viene antes y no tiene que dejar fila.
-      const r = await j(`select agentes.guardar_respuesta($1, $2) as r`, [c.corrida_id, html]);
+      // Con el input de prueba: sin él, la 132 falla la corrida por sin_inputs antes de mirar el HTML. El rechazo del
+      // HTML no tiene que dejar fila.
+      const r = await guardar(c.corrida_id, html);
       assert.equal(r.ok, false, `debió rechazar: ${html.slice(0, 40)}`);
       assert.match(JSON.stringify(r.errores), /sólo lo que va dentro de <body>/);
     }

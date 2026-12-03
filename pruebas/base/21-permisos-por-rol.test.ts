@@ -290,6 +290,9 @@ test('toda tabla de negocio es accesible para el inquilino, con las cuatro opera
     // 118: se inserta sólo la fila vacía del lead y se actualizan sólo las salidas (los dos, de columna, no de tabla);
     // no se borra. La 123 suma las columnas del Research y del Estratega.
     respuestas_de_los_agentes: ['SELECT'],
+    // 132: lo que el lead respondió, en columnas; lo escribe el disparador de contactos con INSERT y UPDATE de columna
+    // (sólo los inputs), no de tabla. No se borra: se va en cascada con el contacto.
+    inputs_de_los_agentes: ['SELECT'],
   };
 
   for (const { relname } of tablas) {

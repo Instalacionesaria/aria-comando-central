@@ -238,7 +238,7 @@ test('sin token el MCP anuncia los metadatos; con token corre las herramientas e
   for (const h of lista.cuerpo.result.tools) assert.ok(!('location_id' in h.inputSchema.properties), `${h.name} pide la location`);
 
   const abierta = await leerRespuesta<{ result: { content: { text: string }[]; isError: boolean } }>(
-    await mcp(aMcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'abrir_corrida', arguments: { agente: 'triage', ghl_contact_id: 'lead-515', clave_de_idempotencia: 'triage:515' } } }, t.access_token)),
+    await mcp(aMcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'abrir_corrida', arguments: { agente: 'sales_assistant', ghl_contact_id: 'lead-515', clave_de_idempotencia: 'sales_assistant:515' } } }, t.access_token)),
   );
   assert.equal(abierta.cuerpo.result.isError, false, abierta.cuerpo.result.content[0]!.text);
   const corrida = JSON.parse(abierta.cuerpo.result.content[0]!.text) as { cuenta_id: string };
@@ -246,7 +246,7 @@ test('sin token el MCP anuncia los metadatos; con token corre las herramientas e
   const anotada = await unaFila<{ n: string }>(
     admin,
     `select count(*) n from identidad.llamadas_del_mcp l join identidad.conexiones_del_mcp c on c.id = l.conexion_id
-      where c.org_id = $1 and l.herramienta = 'abrir_corrida' and l.agente = 'triage' and l.ok`,
+      where c.org_id = $1 and l.herramienta = 'abrir_corrida' and l.agente = 'sales_assistant' and l.ok`,
     [org],
   );
   assert.equal(Number(anotada?.n), 1);

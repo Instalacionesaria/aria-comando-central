@@ -47,7 +47,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, filas, unaFila } from '../apoyo/conexiones.ts';
-import { conCita } from '../apoyo/agendamiento.ts';
+import { conInputs } from '../apoyo/inputs.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 
 let admin: Client;
@@ -361,7 +361,8 @@ test('5 · una segunda corrida del Research reemplaza la columna; la primera que
   await enUnEnsayo(async () => {
     const a = await unLead('e');
     const sa = await abrir('sales_assistant', a.ghl);
-    await conCita(admin, sa.corrida_id);
+    // El input del lead (132) lo pone el superusuario: el MCP sólo lee negocio.inputs_de_los_agentes.
+    await comoAdmin(() => conInputs(admin, sa.corrida_id));
     assert.equal((await guardar(sa.corrida_id, '<p>ficha 1</p>')).ok, true);
     const r1 = await abrir('research', a.ghl);
     const v1: Seccion[] = [{ id: 'resumen', html: '<p>versión 1</p>' }];
@@ -432,7 +433,7 @@ test('6 · leer_secciones: el Estratega lee las secciones del research de su lea
 
     // Una columna guardada entera (guardar_respuesta) no tiene secciones: lo dice y apunta a leer_respuesta.
     const sa = await abrir('sales_assistant', a.ghl);
-    await conCita(admin, sa.corrida_id);
+    await comoAdmin(() => conInputs(admin, sa.corrida_id));
     assert.equal((await guardar(sa.corrida_id, '<p>ficha 1</p>')).ok, true);
     const lf = await leerSecciones(ea.corrida_id, 'sales_assistant_ficha_de_lead_1');
     assert.equal(lf.secciones, null);

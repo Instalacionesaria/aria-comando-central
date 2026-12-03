@@ -773,6 +773,19 @@ export async function recalcularLosCuadrantes(): Promise<number> {
 }
 
 /**
+ * Recalcula `negocio.inputs_de_los_agentes` (132) de los contactos a la vista, desde lo ya guardado en `campos_del_crm`:
+ * después de releer el catálogo, un campo que antes no tenía fieldKey puede tenerlo ahora, y su columna estaba vacía.
+ * Cero llamadas al CRM; la base sólo reescribe las filas que cambian. Devuelve cuántas cambiaron.
+ *
+ * El cambio de cuadrante que hace `recalcularLosCuadrantes` ya lo sigue el disparador de `contactos`: esto es para los
+ * demás campos. Va después de ella. No toca `visto_el`.
+ */
+export async function recalcularLosInputs(): Promise<number> {
+  const r = await sql<{ n: number }>`select negocio.recalcular_los_inputs() as n`.execute(datos());
+  return Number(r.rows[0]?.n ?? 0);
+}
+
+/**
  * Elige el grupo del Perfil de unas carpetas de un cliente (`null` = no se muestra) y las marca elegidas. Devuelve las
  * que cambiaron: una ya elegida con el mismo grupo no se toca. No toca `visto_el`: si lo tocara, el catálogo parecería
  * recién leído y no se releería.

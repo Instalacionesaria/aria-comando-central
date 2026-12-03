@@ -1,4 +1,5 @@
-// EL EXPEDIENTE DEL LEAD (la migración 115; la 119 y la 124 le quitan secciones). Tipo: Base.
+// EL EXPEDIENTE DEL LEAD (la migración 115; la 119 y la 124 le quitan secciones; la 132 le suma inputs y retira el
+// Triage). Tipo: Base.
 //
 // ═══════════════════════════════════════════════════════════════════════════════
 // QUÉ DEFIENDE ESTE ARCHIVO (MANAGED-AGENTS-CORRECCION-DATOS-POR-LEAD.md § 6, decisiones del usuario del 2026-11-11 y
@@ -10,15 +11,16 @@
 //   (1, 2, 3, 6, 6b, 7 y 9 · los entregables, el Brief estructurado, el Research, el Estratega y el Funnel Builder viejos
 //    y el kickoff: se borraron en la 124. 4, 5 y 8 · el conocimiento de la cuenta: se borró en la 119.)
 //  10 · el expediente de A es UNA fila con las secciones que quedan (identidad, formulario, comportamiento, atribución,
-//       conversación, agenda, llamadas, triaje, resultado, evidencia pública, corridas y respuestas de los agentes) y
-//       ninguna de las borradas (brief, research, kickoff, icp_del_lead, categoria_y_oferta, precio_y_process_map,
-//       embudo); trae lo que dejaron los agentes de la fase 1 (la llamada, el Triage con su fuente pública, las fichas 1
-//       y 2) sin el HTML de las fichas, y nada de B (tampoco lo que B trae de GHL: el mensaje y la cita), ni por la vista
-//       ni por agentes.expediente — mutaciones: quitar el filtro por contacto en una sección de expediente_del_lead (las
-//       llamadas, la evidencia pública o el comportamiento, que sólo cuenta), y volver a crear la vista con una sección
-//       borrada;
-//  11 · el Triage sin el contacto todavía se vincula al llegar, con su fuente pública y su acción externa (también en
-//       la 505); el Brief no abre sin el lead en la base;
+//       conversación, agenda, llamadas, triaje, resultado, evidencia pública, corridas, respuestas de los agentes e
+//       inputs) y ninguna de las borradas (brief, research, kickoff, icp_del_lead, categoria_y_oferta,
+//       precio_y_process_map, embudo); trae lo que dejaron los agentes de la fase 1 (la llamada, la fuente pública del
+//       Sales Assistant, las fichas 1 y 2) sin el HTML de las fichas, el cuadrante del CRM en sus inputs (132: ya no lo
+//       pone el Triage), y nada de B (tampoco lo que B trae de GHL: el mensaje y la cita, ni su input del setter), ni por
+//       la vista ni por agentes.expediente — mutaciones: quitar el filtro por contacto en una sección de
+//       expediente_del_lead (las llamadas, la evidencia pública, los inputs o el comportamiento, que sólo cuenta), y
+//       volver a crear la vista con una sección borrada;
+//  11 · una corrida del Sales Assistant sin el contacto todavía se vincula al llegar, con su fuente pública y su acción
+//       externa (también en la 505); el Brief no abre sin el lead en la base;
 //   y agentes.buscar_contacto: una coincidencia, ninguna, varias; la corrida guarda identificado_por;
 //  12 · lo del barrido: la transcripción no se cuelga de otro lead, y el Sales Coach lee sólo la llamada del suyo.
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -27,17 +29,17 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, unaFila } from '../apoyo/conexiones.ts';
-import { conCita } from '../apoyo/agendamiento.ts';
+import { conInputs, INPUT_DE_PRUEBA } from '../apoyo/inputs.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 
 let admin: Client;
 let aria: { org: string; cuenta: string };
 const LOC = 'loc-501';
 
-/** Las columnas de negocio.expediente_del_lead desde la 124: las claves del lead y una por sección. */
+/** Las columnas de negocio.expediente_del_lead desde la 132: las claves del lead y una por sección (inputs, al final). */
 const CLAVES = ['org_id', 'cuenta_id', 'contacto_id', 'ghl_contact_id'];
 const SECCIONES = ['identidad', 'formulario', 'comportamiento', 'atribucion', 'conversacion', 'agenda', 'llamadas', 'triaje',
-  'resultado', 'evidencia_publica', 'corridas', 'respuestas_de_los_agentes'];
+  'resultado', 'evidencia_publica', 'corridas', 'respuestas_de_los_agentes', 'inputs'];
 /** Las que se borraron en la 124 (sus salidas están ahora en respuestas_de_los_agentes). */
 const BORRADAS = ['brief', 'research', 'kickoff', 'icp_del_lead', 'categoria_y_oferta', 'precio_y_process_map', 'embudo'];
 
@@ -109,10 +111,11 @@ async function unLead(ghl: string, correo: string): Promise<string> {
   return c!.id;
 }
 
-/** Lo que dejan sobre un lead los agentes de la fase 1, como el MCP (118 a 121): una llamada de venta con su
- *  transcripción, el Triage (una fuente pública y su cuadrante), la ficha 1 del Sales Assistant y la ficha 2 del Sales
- *  Coach. La marca va en cada texto para buscarla después. */
-async function armarExpediente(ghl: string, marca: string): Promise<{ lead: string; triage: string }> {
+/** Lo que dejan sobre un lead los agentes de la fase 1, como el MCP (118 a 121; 132 sin el Triage): una llamada de
+ *  venta con su transcripción, la ficha 1 del Sales Assistant (con una fuente pública) y la ficha 2 del Sales Coach. Si
+ *  el lead no tiene inputs (el cuadrante del CRM lo puso la preparación), le da el del setter de prueba. La marca va en
+ *  cada texto para buscarla después. */
+async function armarExpediente(ghl: string, marca: string): Promise<{ lead: string; sa: string }> {
   const lead = (await unaFila<{ id: string }>(admin, `select id from negocio.contactos where ghl_contact_id = $1`, [ghl]))!.id;
   const abrir = (agente: string, clave: string, sujeto: object = {}) =>
     j(`select agentes.abrir_corrida($1, $2, $3, $4, '{}', null, $5) as r`, [agente, LOC, ghl, `${clave}-${ghl}`, sujeto]);
@@ -121,15 +124,14 @@ async function armarExpediente(ghl: string, marca: string): Promise<{ lead: stri
     [LOC, ghl, `llamada-${marca}`, `Lead ${marca}: me interesa, pero lo pienso.`]);
   assert.ok(l.llamada_id && l.transcripcion_id, JSON.stringify(l));
 
-  // El Triage: lo que investigó afuera (mientras la corrida está abierta) y su cuadrante, en su columna.
-  const t = await abrir('triage', 't');
-  const fp = await j(`select agentes.registrar_fuente_publica($1, 'web', $2) as r`, [t.corrida_id, `Su web dice que factura 8 mil ${marca}`]);
-  assert.equal(fp.ok, true, JSON.stringify(fp));
-  const tr = await j(`select agentes.registrar_cuadrante($1, 'valida', $2) as r`, [t.corrida_id, `factura 8 mil ${marca}`]);
-  assert.equal(tr.ok, true, JSON.stringify(tr));
-
+  // El Sales Assistant: lo que investigó afuera (mientras la corrida está abierta) y su ficha.
   const sa = await abrir('sales_assistant', 'sa');
-  await conCita(admin, sa.corrida_id);
+  const fp = await j(`select agentes.registrar_fuente_publica($1, 'web', $2) as r`, [sa.corrida_id, `Su web dice que factura 8 mil ${marca}`]);
+  assert.equal(fp.ok, true, JSON.stringify(fp));
+  // Los inputs los escribe la sincronización (el inquilino), no el MCP.
+  await admin.query('reset role');
+  await conInputs(admin, sa.corrida_id);
+  await admin.query('set local role mcp_simulado');
   const f1 = await j(`select agentes.guardar_respuesta($1, $2) as r`, [sa.corrida_id, `<section id="resumen"><p>Ficha 1 ${marca}</p></section>`]);
   assert.equal(f1.ok, true, JSON.stringify(f1));
 
@@ -138,7 +140,7 @@ async function armarExpediente(ghl: string, marca: string): Promise<{ lead: stri
   assert.equal(ll.llamada_id, l.llamada_id, JSON.stringify(ll));
   const f2 = await j(`select agentes.guardar_respuesta($1, $2) as r`, [sc.corrida_id, `<p>Ficha 2 ${marca}: llamar de nuevo</p>`]);
   assert.equal(f2.ok, true, JSON.stringify(f2));
-  return { lead, triage: t.corrida_id };
+  return { lead, sa: sa.corrida_id };
 }
 
 /** Los ids y marcas de un lead: lo que no puede aparecer en lo que se lee del otro. El ghl_contact_id también va en su
@@ -172,37 +174,47 @@ async function mensajeYCita(lead: string, marca: string): Promise<void> {
 test('10 · el expediente: una fila del lead con las secciones que quedan, lo que llenaron los agentes, nada de B, y null en lo que falta', async () => {
   await enUnEnsayo(
     async () => {
-      await mensajeYCita(await unLead('ghl-501-a', 'a@501.test'), 'MARCA_A');
+      const leadA = await unLead('ghl-501-a', 'a@501.test');
+      await mensajeYCita(leadA, 'MARCA_A');
       await mensajeYCita(await unLead('ghl-501-b', 'b@501.test'), 'MARCA_B');
+      // 132: el cuadrante lo pone el workflow calificador de GHL en el contacto (ya no el Triage); el disparador lo
+      // copia a los inputs. B no tiene: su input es el del setter de prueba.
+      await admin.query(`update negocio.contactos set cuadrante = 'valida' where id = $1`, [leadA]);
     },
     async () => {
       const b = await armarExpediente('ghl-501-b', 'MARCA_B');
       const a = await armarExpediente('ghl-501-a', 'MARCA_A');
-      const deB = await huellasDe(b.lead, 'MARCA_B', 'ghl-501-b');
-      // El lead, la marca y el ghl, y al menos las 3 corridas, la fuente pública, la llamada, su transcripción, el mensaje
-      // y la cita: si faltaran, que no estén en el expediente de A no probaría nada.
+      const deB = [...await huellasDe(b.lead, 'MARCA_B', 'ghl-501-b'), INPUT_DE_PRUEBA];
+      // El lead, la marca, el ghl y su input, y al menos las 2 corridas, la fuente pública, la llamada, su transcripción,
+      // el mensaje y la cita: si faltaran, que no estén en el expediente de A no probaría nada.
       assert.ok(deB.length >= 11, `faltan huellas de B (${deB.length})`);
 
       const r = await admin.query(`select * from negocio.expediente_del_lead where contacto_id = $1`, [a.lead]);
       assert.equal(r.rows.length, 1);
       const fila = r.rows[0] as Record<string, any>;
-      assert.deepEqual(Object.keys(fila).sort(), [...CLAVES, ...SECCIONES].sort(), 'las secciones del expediente desde la 124');
+      assert.deepEqual(Object.keys(fila).sort(), [...CLAVES, ...SECCIONES].sort(), 'las secciones del expediente desde la 132');
       for (const c of BORRADAS) assert.ok(!(c in fila), `la sección ${c} se borró en la 124`);
-      for (const c of ['identidad', 'formulario', 'conversacion', 'agenda', 'llamadas', 'evidencia_publica', 'corridas', 'respuestas_de_los_agentes']) {
+      for (const c of ['identidad', 'formulario', 'conversacion', 'agenda', 'llamadas', 'triaje', 'evidencia_publica', 'corridas',
+        'respuestas_de_los_agentes', 'inputs']) {
         assert.ok(fila[c] !== null, `la sección ${c} está vacía`);
       }
       assert.equal(fila.resultado, null, 'la sección resultado debería ser null');
       // El comportamiento sólo cuenta eventos (no lleva ids): la transcripción de B (fuente ghl) también sería un
       // transcripcion_lista, así que un 2 delata que la sección no filtra por contacto.
       assert.equal(fila.comportamiento?.transcripcion_lista, 1, JSON.stringify(fila.comportamiento));
-      assert.equal(fila.respuestas_de_los_agentes.triage_cuadrante_de_clasificacion, 'valida');
+      // 132: el cuadrante es el del CRM (identidad y los inputs, con los nulos y sin las claves); la columna del Triage es
+      // histórica y nadie la escribe.
+      assert.equal(fila.identidad.cuadrante_del_crm, 'valida', JSON.stringify(fila.identidad));
+      assert.equal(fila.inputs.cuadrante_de_clasificacion, 'valida', JSON.stringify(fila.inputs));
+      assert.equal(fila.inputs.setter_tipo_de_negocio, null, 'el input del setter es de B');
+      for (const c of ['org_id', 'cuenta_id', 'contacto_id']) assert.ok(!(c in fila.inputs), `los inputs no llevan ${c}`);
+      assert.ok(!('triage_cuadrante_de_clasificacion' in fila.respuestas_de_los_agentes), JSON.stringify(fila.respuestas_de_los_agentes));
       assert.deepEqual(Object.keys(fila.respuestas_de_los_agentes.procedencia).sort(),
-        ['sales_assistant_estado_del_agendamiento', 'sales_assistant_fecha_del_agendamiento', 'sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2',
-         'triage_cuadrante_de_clasificacion']);
-      assert.deepEqual(fila.corridas.map((c: { agente: string }) => c.agente).sort(), ['sales_assistant', 'sales_coach', 'triage']);
+        ['sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2']);
+      assert.deepEqual(fila.corridas.map((c: { agente: string }) => c.agente).sort(), ['sales_assistant', 'sales_coach']);
 
       // Lo mismo por la vista y por agentes.expediente (lo que leen los agentes): lo de A sí, lo de B no.
-      const exp = await j(`select agentes.expediente($1) as r`, [a.triage]);
+      const exp = await j(`select agentes.expediente($1) as r`, [a.sa]);
       for (const [como, leido] of [['la vista', fila], ['agentes.expediente', exp]] as const) {
         const texto = JSON.stringify(leido);
         for (const h of deB) assert.ok(!texto.includes(h), `el expediente de A (${como}) contiene «${h}» de B`);
@@ -219,7 +231,7 @@ test('10 · el expediente: una fila del lead con las secciones que quedan, lo qu
   );
 });
 
-test('11 y buscar_contacto · el Triage se vincula al llegar el lead; identificar por correo: una, ninguna o varias coincidencias', async () => {
+test('11 y buscar_contacto · el Sales Assistant se vincula al llegar el lead; identificar por correo: una, ninguna o varias coincidencias', async () => {
   await enUnEnsayo(
     async () => {
       await unLead('ghl-501-a', 'a@501.test');
@@ -242,9 +254,10 @@ test('11 y buscar_contacto · el Triage se vincula al llegar el lead; identifica
       assert.equal(g!.identificado_por, 'correo');
       // El Brief no abre sin el lead en la base.
       await fallaCon('P0002', `select agentes.abrir_corrida('brief', $1, 'ghl-que-no-llego', 'y')`, [LOC]);
-      // 11 · el Triage sí, y se vincula cuando el contacto llega.
-      const t = await j(`select agentes.abrir_corrida('triage', $1, 'ghl-501-tarde', 'z') as r`, [LOC]);
+      // 11 · el Sales Assistant sí (132: el Triage está retirado), y se vincula cuando el contacto llega.
+      const t = await j(`select agentes.abrir_corrida('sales_assistant', $1, 'ghl-501-tarde', 'z') as r`, [LOC]);
       assert.equal(t.contacto_id, null);
+      assert.deepEqual(t.faltantes, ['contacto_en_la_base'], JSON.stringify(t));
       // Lo que el agente investigó y lo que hizo afuera antes de que llegara el lead también se vincula.
       const fp = await j(`select agentes.registrar_fuente_publica($1, 'web', 'Su web dice que factura 8 mil') as r`, [t.corrida_id]);
       const ax = await j(`select agentes.registrar_accion_externa($1, 'nota', 'ghl') as r`, [t.corrida_id]);

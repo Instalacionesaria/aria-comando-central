@@ -7,8 +7,9 @@
 // La 501 prueba el centro: lo que producen los agentes es del lead. Éste prueba las orillas, donde un lead todavía se
 // puede colar en el de otro: la clave de idempotencia, la cita y la llamada del sujeto, las fuentes citables, el
 // comportamiento, el lead que llega tarde, el borrado y la llamada con el id de otro. (El modo sombra, la venta, el
-// closer y las rutas se borraron en la 119; los entregables, el Brief estructurado, el kickoff y las piezas, en la 124.)
-// Con dos leads A y B en la cuenta de ARIA, y lo que dejan los agentes de la fase 1 (118 a 124):
+// closer y las rutas se borraron en la 119; los entregables, el Brief estructurado, el kickoff y las piezas, en la 124;
+// el Triage se retiró en la 132: el cuadrante es el del contacto, que pone el workflow calificador de GHL.)
+// Con dos leads A y B en la cuenta de ARIA, y lo que dejan los agentes de la fase 1 (118 a 124, y 132):
 //
 //   1 · la clave de idempotencia es de UN lead: con otro lead (o con un lead que no estaba y ahora sí) es 42501, y con
 //       el mismo se reutiliza — mutación: volver a la condición vieja (sólo contacto_id distinto y no nulo);
@@ -24,8 +25,8 @@
 //   9 · vincular_lo_del_agente como el inquilino: el lead que llega vincula su corrida, su evidencia y su acción, y no
 //       las de otro lead pendiente; el inquilino lee el expediente — mutaciones: la versión de la 111 (sin evidencia ni
 //       acciones), y la evidencia sin el filtro `corrida_id = any (v_corridas)`;
-//  10 · borrar un lead se lleva todo lo suyo de cada tabla de los agentes (transcripciones, fuentes públicas, corridas y
-//       respuestas), y nada de B — mutación: quitar la clave foránea respuestas_misma_cuenta_que_el_contacto;
+//  10 · borrar un lead se lleva todo lo suyo de cada tabla de los agentes (transcripciones, fuentes públicas, corridas,
+//       respuestas e inputs), y nada de B — mutación: quitar la clave foránea respuestas_misma_cuenta_que_el_contacto;
 //  (10b · el referente que cita una evidencia pública: se borró en la 124, con los referentes.)
 //  10c · las corridas del lead borrado no quedan huérfanas con lo que leyeron y escribieron de él — mutación: la clave
 //       de la corrida al contacto con ON DELETE SET NULL (contacto_id), como en la 110;
@@ -40,7 +41,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, unaFila } from '../apoyo/conexiones.ts';
-import { conCita } from '../apoyo/agendamiento.ts';
+import { conInputs } from '../apoyo/inputs.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 import { unResearchCompleto } from '../apoyo/research.ts';
 
@@ -131,22 +132,21 @@ const abrir = (agente: string, ghl: string, clave: string, sujeto: object = {}, 
 
 const idDe = async (ghl: string) => (await unaFila<{ id: string }>(admin, `select id from negocio.contactos where ghl_contact_id = $1`, [ghl]))!.id;
 
-/** Un Triage de la fase 1 (118/119): su cuadrante y la razón, en su columna. */
-async function unTriage(ghl: string, clave: string, cuadrante = 'prioriza'): Promise<Record<string, any>> {
-  const c = await j(`select agentes.abrir_corrida('triage', $1, $2, $3) as r`, [LOC, ghl, clave]);
-  const t = await j(`select agentes.registrar_cuadrante($1, $2, 'factura 8 mil') as r`, [c.corrida_id, cuadrante]);
-  assert.equal(t.ok, true, JSON.stringify(t));
-  return { ...t, corrida_id: c.corrida_id };
-}
+/** El cuadrante del lead, como lo deja el workflow calificador de GHL (132: el Triage se retiró): en el contacto, que
+ *  el disparador copia a negocio.inputs_de_los_agentes. Como el superusuario: el MCP no escribe contactos. */
+const conCuadrante = (lead: string, cuadrante = 'prioriza') =>
+  comoAdmin(() => admin.query(`update negocio.contactos set cuadrante = $2 where id = $1`, [lead, cuadrante]));
 
-/** Todo lo que los agentes de la fase 1 dejan de un lead, de punta a punta y como el MCP: el cuadrante del Triage, la
- *  ficha del Sales Assistant con una evidencia pública, una llamada de venta con su transcripción, la ficha del Sales
- *  Coach y el market research del Research por secciones (124). La marca va en cada texto. Devuelve el id del lead. */
+/** Todo lo que el lead y los agentes de la fase 1 dejan de un lead, de punta a punta y como el MCP: el cuadrante del
+ *  contacto, la ficha del Sales Assistant con una evidencia pública, una llamada de venta con su transcripción, la ficha
+ *  del Sales Coach y el market research del Research por secciones (124). La marca va en cada texto. Devuelve el id del
+ *  lead. */
 async function expedienteCompleto(ghl: string, marca: string): Promise<string> {
   const lead = await idDe(ghl);
-  await unTriage(ghl, `tr-${ghl}`);
+  await conCuadrante(lead);
   const sa = await abrir('sales_assistant', ghl, `sa-${ghl}`);
-  await conCita(admin, sa.corrida_id);
+  // Con el cuadrante el lead ya tiene inputs; conInputs no pisa una fila que existe.
+  await comoAdmin(() => conInputs(admin, sa.corrida_id));
   const pub = await j(`select agentes.registrar_fuente_publica($1, 'web', $2) as r`, [sa.corrida_id, `Su web ${marca}`]);
   assert.equal(pub.ok, true, JSON.stringify(pub));
   const f1 = await j(`select agentes.guardar_respuesta($1, $2) as r`,
@@ -172,18 +172,18 @@ test('1 · la clave de idempotencia es de un lead: con otro (o con uno que antes
       await unLead('ghl-502-b', 'b@502.test');
     },
     async () => {
-      // (a) La misma clave, el mismo agente, otro lead.
-      const k = await j(`select agentes.abrir_corrida('triage', $1, 'ghl-502-a', 'k') as r`, [LOC]);
+      // (a) La misma clave, el mismo agente, otro lead. (El Sales Assistant: desde la 132 el Triage no se abre.)
+      const k = await j(`select agentes.abrir_corrida('sales_assistant', $1, 'ghl-502-a', 'k') as r`, [LOC]);
       assert.ok(k.contacto_id);
-      await fallaCon('42501', `select agentes.abrir_corrida('triage', $1, 'ghl-502-b', 'k')`, [LOC]);
+      await fallaCon('42501', `select agentes.abrir_corrida('sales_assistant', $1, 'ghl-502-b', 'k')`, [LOC]);
       // (b) Una corrida sin lead (el contacto todavía no llegó) y la misma clave para un lead que sí está.
-      const z = await j(`select agentes.abrir_corrida('triage', $1, 'ghl-502-nadie', 'z') as r`, [LOC]);
+      const z = await j(`select agentes.abrir_corrida('sales_assistant', $1, 'ghl-502-nadie', 'z') as r`, [LOC]);
       assert.equal(z.contacto_id, null);
-      await fallaCon('42501', `select agentes.abrir_corrida('triage', $1, 'ghl-502-a', 'z')`, [LOC]);
+      await fallaCon('42501', `select agentes.abrir_corrida('sales_assistant', $1, 'ghl-502-a', 'z')`, [LOC]);
       // (c) La misma clave y el mismo lead: la misma corrida.
-      const otra = await j(`select agentes.abrir_corrida('triage', $1, 'ghl-502-a', 'k') as r`, [LOC]);
+      const otra = await j(`select agentes.abrir_corrida('sales_assistant', $1, 'ghl-502-a', 'k') as r`, [LOC]);
       assert.deepEqual([otra.reutilizada, otra.corrida_id], [true, k.corrida_id]);
-      const sin = await j(`select agentes.abrir_corrida('triage', $1, 'ghl-502-nadie', 'z') as r`, [LOC]);
+      const sin = await j(`select agentes.abrir_corrida('sales_assistant', $1, 'ghl-502-nadie', 'z') as r`, [LOC]);
       assert.deepEqual([sin.reutilizada, sin.corrida_id], [true, z.corrida_id]);
     },
   );
@@ -226,7 +226,7 @@ test('3 · las claves que arma la base no se inventan en la entrada: gana lo le�
       const la = await j(`select agentes.registrar_llamada($1, 'ghl-502-a', 'llamada-502-a', 'venta', 'ghl', 'Lead A: lo pienso, no tengo tiempo ahora.') as r`, [LOC]);
       const kLlamada = `llamada_venta:${la.llamada_id}`;
       const kPublica = `publica:${randomUUID()}`;
-      const t = await j(`select agentes.abrir_corrida('triage', $1, 'ghl-502-a', 'fuentes') as r`, [LOC]);
+      const t = await j(`select agentes.abrir_corrida('sales_assistant', $1, 'ghl-502-a', 'fuentes') as r`, [LOC]);
       const textos = await comoAdmin(async () => {
         await admin.query(`update negocio.corridas_de_agente set entrada = $2, leido = $3 where id = $1`, [t.corrida_id,
           { fuentes: { [kLlamada]: 'inventado', [kPublica]: 'inventado', 'ghl:notas': 'propio' } },
@@ -283,9 +283,9 @@ test('9 · vincular_lo_del_agente como el inquilino: el lead que llega vincula l
     },
     async () => {
       const a = await expedienteCompleto('ghl-502-a', 'MARCA_A');
-      // Dos Triage pendientes (sin contacto), con su evidencia y lo que hicieron afuera.
+      // Dos Sales Assistant pendientes (sin contacto), con su evidencia y lo que hicieron afuera.
       const pendiente = async (ghl: string) => {
-        const t = await j(`select agentes.abrir_corrida('triage', $1, $2, $3) as r`, [LOC, ghl, `p-${ghl}`]);
+        const t = await j(`select agentes.abrir_corrida('sales_assistant', $1, $2, $3) as r`, [LOC, ghl, `p-${ghl}`]);
         assert.equal(t.contacto_id, null);
         await j(`select agentes.registrar_fuente_publica($1, 'web', $2) as r`, [t.corrida_id, `Su web (${ghl})`]);
         await j(`select agentes.registrar_accion_externa($1, 'nota', 'ghl') as r`, [t.corrida_id]);
@@ -319,13 +319,14 @@ test('9 · vincular_lo_del_agente como el inquilino: el lead que llega vincula l
       const fila = ex.rows[0] as Record<string, any>;
       assert.match(JSON.stringify(fila.formulario), /factura 8 mil \(ghl-502-a\)/);
       assert.match(JSON.stringify(fila.evidencia_publica), /Su web MARCA_A/);
-      assert.equal(fila.respuestas_de_los_agentes?.triage_cuadrante_de_clasificacion, 'prioriza');
+      assert.equal(fila.inputs?.cuadrante_de_clasificacion, 'prioriza');
     },
   );
 });
 
 /** Las filas de un lead en cada tabla de los agentes. */
-const TABLAS_DEL_LEAD = ['transcripciones', 'fuentes_publicas', 'corridas_de_agente', 'respuestas_de_los_agentes'];
+const TABLAS_DEL_LEAD = ['transcripciones', 'fuentes_publicas', 'corridas_de_agente', 'respuestas_de_los_agentes',
+  'inputs_de_los_agentes'];
 async function filasDe(lead: string): Promise<Record<string, number>> {
   const r = await unaFila<Record<string, string>>(admin,
     `select ${TABLAS_DEL_LEAD.map((t) => `(select count(*) from negocio.${t} where contacto_id = $1) as ${t}`).join(', ')}`, [lead]);

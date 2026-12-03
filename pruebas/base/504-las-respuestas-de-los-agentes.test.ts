@@ -1,15 +1,17 @@
-// LAS RESPUESTAS DE LOS AGENTES (la migración 118, fase 1; la 124 suma Research y Estratega). Tipo: Base.
+// LAS RESPUESTAS DE LOS AGENTES (la migración 118, fase 1; la 124 suma Research y Estratega; la 132 retira el Triage
+// y saca el agendamiento). Tipo: Base.
 //
 // ═══════════════════════════════════════════════════════════════════════════════
-// QUÉ DEFIENDE ESTE ARCHIVO (decisiones del usuario del 2026-11-20 y del 2026-11-24)
+// QUÉ DEFIENDE ESTE ARCHIVO (decisiones del usuario del 2026-11-20, del 2026-11-24 y del 2026-12-03)
 //
 // Cada managed agent deja UN output en negocio.respuestas_de_los_agentes: una fila por lead y una columna por
-// agente, en el orden del flujo (Triage, Sales Assistant, Sales Coach, Brief, Research, Estratega).
+// agente, en el orden del flujo (Triage, Sales Assistant, Sales Coach, Brief, Research, Estratega). Desde la 132 la
+// columna del Triage es histórica: el agente está retirado y nadie la escribe.
 //
 //   1 · cada agente escribe sólo su columna, y ninguno la de otro: el Sales Assistant no escribe la del Brief, el
-//       Research no escribe la del Brief ni el Estratega la del Research, el Triage no guarda documentos y el Sales
-//       Assistant no registra cuadrantes — mutación: _salida_del_agente sin mirar el agente. (Cómo guardan el Research
-//       y el Estratega su propia columna, por secciones, lo defiende la 508.);
+//       Research no escribe la del Brief ni el Estratega la del Research, y el Sales Assistant no registra
+//       cuadrantes — mutación: _salida_del_agente sin mirar el agente. (Cómo guardan el Research y el Estratega su
+//       propia columna, por secciones, lo defiende la 508.);
 //   2 · el Sales Coach lee la ficha 1 y el Brief la ficha 2 (leer_respuesta), y la lectura queda en lo leído;
 //   3 · una corrida nueva del mismo agente reemplaza su columna, la anterior queda en la salida de su corrida y las
 //       demás columnas no cambian;
@@ -20,7 +22,8 @@
 //       _reglas_del_html que no rechaza nada, y la regla vieja que buscaba la palabra «javascript:»; 5b · la regla es un
 //       CHECK de la tabla, en todas las columnas HTML (la 124 lo rehízo con las del Research y el Estratega): un UPDATE
 //       directo por el MCP tampoco la saltea, y un INSERT sólo crea la fila vacía — mutación: el CHECK sin una de ellas;
-//   6 · registrar_cuadrante valida el cuadrante y la razón, y no toca contactos.cuadrante;
+//   6 · el Triage ya no abre (132): abrir_corrida('triage', …) da 22023, nadie registra un cuadrante y su columna
+//       queda en la tabla y en el catálogo, sin salida vigente;
 //   7 · sin lead en la base, guardar rechaza y leer devuelve vacío;
 //   8 · nadie borra, y sólo se actualizan las columnas de las salidas (las seis, con las dos de la 124); las funciones
 //       de guardar y leer (con guardar_secciones, leer_secciones y leer_ficha_de_cliente_2) existen, no son de PUBLIC
@@ -34,15 +37,14 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, filas, unaFila } from '../apoyo/conexiones.ts';
-import { conCita } from '../apoyo/agendamiento.ts';
+import { conInputs } from '../apoyo/inputs.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 
 let admin: Client;
 let aria: { org: string; cuenta: string };
 const LOC = 'loc-504';
-// Desde la 127, el agendamiento (estado y fecha) va entre el cuadrante y la ficha 1.
-const COLUMNAS = ['triage_cuadrante_de_clasificacion', 'sales_assistant_estado_del_agendamiento',
-  'sales_assistant_fecha_del_agendamiento', 'sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2',
+// La 132 sacó las dos del agendamiento (127): la cita está en negocio.inputs_de_los_agentes. La del Triage queda.
+const COLUMNAS = ['triage_cuadrante_de_clasificacion', 'sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2',
   'brief_ficha_de_cliente_1', 'research_market_research', 'estratega_oferta'];
 
 before(async () => {
@@ -114,13 +116,14 @@ const abrir = (agente: string, ghl: string, sujeto: object = {}) =>
   j(`select agentes.abrir_corrida($1, $2, $3, $4, '{}'::jsonb, null, $5) as r`,
     [agente, LOC, ghl, `${agente}:${ghl}:${randomUUID()}`, sujeto]);
 
-/** Sin la cita: para probar los rechazos del HTML sin que la cita de prueba deje una fila. */
-const guardarSinCita = (corrida: string, html: string) =>
+/** Tal cual, sin darle inputs al lead: para guardar como el inquilino (conInputs va como superusuario y cambiaría el
+ *  rol), con los inputs puestos antes. */
+const guardarTalCual = (corrida: string, html: string) =>
   j(`select agentes.guardar_respuesta($1, $2) as r`, [corrida, html]);
 
-/** Sin columna (la ficha de su agente), con la cita de prueba antes si es del Sales Assistant (127). */
+/** Sin columna (la ficha de su agente), con un input de prueba antes si es del Sales Assistant (132). */
 const guardar = async (corrida: string, html: string, columna: string | null = null) => {
-  if (columna === null) await conCita(admin, corrida);
+  if (columna === null) await comoAdmin(() => conInputs(admin, corrida));
   return j(`select agentes.guardar_respuesta($1, $2, $3) as r`, [corrida, html, columna]);
 };
 
@@ -164,13 +167,6 @@ test('1 y 2 · cada agente escribe sólo su columna de la fila del lead, y el si
   await enUnEnsayo(async () => {
     const a = await unLead('a');
 
-    // Triage: el cuadrante y su razón, en la primera columna.
-    const t = await abrir('triage', a.ghl);
-    const rt = await cuadrante(t.corrida_id, ' Prioriza ', 'factura 8 mil al mes y quiere empezar ya');
-    assert.equal(rt.ok, true, JSON.stringify(rt));
-    assert.equal(rt.cuadrante, 'prioriza');
-    assert.equal((await estado(t.corrida_id))!.estado, 'lista');
-
     // Sales Assistant: la ficha 1. No puede escribir la del Brief, ni registrar un cuadrante.
     const sa = await abrir('sales_assistant', a.ghl);
     const ajena = await guardar(sa.corrida_id, '<h1>no es mía</h1>', 'brief_ficha_de_cliente_1');
@@ -185,16 +181,8 @@ test('1 y 2 · cada agente escribe sólo su columna de la fila del lead, y el si
     assert.equal(rsa.version, 1);
     assert.equal((await estado(sa.corrida_id))!.estado, 'lista', 'en la fase 1 no espera aprobación');
 
-    // El Triage no guarda documentos (ni con guardar_respuesta ni con guardar_secciones); el Research no escribe la
-    // columna del Brief, ni el Estratega la del Research. Su propia columna, por secciones, la defiende la 508.
-    const t2 = await abrir('triage', a.ghl);
-    const tFicha = await guardar(t2.corrida_id, '<p>ficha</p>');
-    assert.equal(tFicha.ok, false);
-    assert.match(JSON.stringify(tFicha.errores), /el agente triage no guarda una ficha/);
-    const tSecciones = await j(`select agentes.guardar_secciones($1, $2::jsonb) as r`,
-      [t2.corrida_id, JSON.stringify([{ id: 'resumen', html: '<p>ficha</p>' }])]);
-    assert.equal(tSecciones.ok, false);
-    assert.match(JSON.stringify(tSecciones.errores), /el agente triage no guarda un documento/);
+    // El Research no escribe la columna del Brief, ni el Estratega la del Research. Su propia columna, por secciones,
+    // la defiende la 508.
     const re = await abrir('research', a.ghl);
     const rre = await guardar(re.corrida_id, '<p>research</p>', 'brief_ficha_de_cliente_1');
     assert.equal(rre.ok, false);
@@ -222,31 +210,25 @@ test('1 y 2 · cada agente escribe sólo su columna de la fila del lead, y el si
     assert.equal((await guardar(br.corrida_id, '<section id="enlace_brief"><a href="https://welcome.ariaia.com">Brief</a></section>')).ok, true);
 
     const f = await fila(a.id);
-    assert.equal(f!.triage_cuadrante_de_clasificacion, 'prioriza');
     assert.equal(cuerpo(f!.sales_assistant_ficha_de_lead_1), '<section id="resumen"><h1>Ficha 1 de A</h1></section>');
     assert.equal(cuerpo(f!.sales_coach_ficha_de_lead_2, 2),
       '<section id="resumen"><h1>Ficha 1 de A</h1></section>\n<section id="analisis_de_llamada">Ficha 2 de A</section>');
     assert.match(f!.brief_ficha_de_cliente_1, /welcome\.ariaia\.com/);
-    // Las cuatro que este caso escribe; las del Research y el Estratega quedan vacías (sus intentos se rechazaron).
+    // Las tres que este caso escribe; la del Triage (histórica, 132) y las del Research y el Estratega quedan vacías.
+    assert.equal(f!.triage_cuadrante_de_clasificacion, null, 'alguien escribió la columna del Triage retirado');
     assert.equal(f!.research_market_research, null, 'un rechazo escribió la columna del Research');
     assert.equal(f!.estratega_oferta, null, 'un rechazo escribió la columna del Estratega');
-    assert.deepEqual(Object.keys(f!.procedencia).sort(), ['brief_ficha_de_cliente_1', 'sales_assistant_estado_del_agendamiento', 'sales_assistant_fecha_del_agendamiento', 'sales_assistant_ficha_de_lead_1',
-      'sales_coach_ficha_de_lead_2', 'triage_cuadrante_de_clasificacion']);
-    assert.equal(f!.procedencia.triage_cuadrante_de_clasificacion.razon, 'factura 8 mil al mes y quiere empezar ya');
+    assert.deepEqual(Object.keys(f!.procedencia).sort(), ['brief_ficha_de_cliente_1', 'sales_assistant_ficha_de_lead_1',
+      'sales_coach_ficha_de_lead_2']);
     assert.equal(f!.procedencia.sales_coach_ficha_de_lead_2.corrida_id, sc);
-
-    // El cuadrante del Triage NO es contactos.cuadrante: ése lo trae la sincronización desde GHL.
-    const k = await comoAdmin(() => unaFila<{ cuadrante: string | null }>(admin,
-      `select cuadrante from negocio.contactos where id = $1`, [a.id]));
-    assert.equal(k!.cuadrante, null, 'registrar_cuadrante tocó contactos.cuadrante');
   });
 });
 
 test('3 · una corrida nueva reemplaza su columna, la anterior queda en su corrida y las demás no cambian', async () => {
   await enUnEnsayo(async () => {
     const a = await unLead('v');
-    const t = await abrir('triage', a.ghl);
-    assert.equal((await cuadrante(t.corrida_id, 'valida', 'no dijo cuánto factura')).ok, true);
+    const br = await abrir('brief', a.ghl);
+    assert.equal((await guardar(br.corrida_id, '<p>la del Brief</p>')).ok, true);
     const s1 = await abrir('sales_assistant', a.ghl);
     assert.equal((await guardar(s1.corrida_id, '<p>versión 1</p>')).ok, true);
     const s2 = await abrir('sales_assistant', a.ghl);
@@ -258,7 +240,8 @@ test('3 · una corrida nueva reemplaza su columna, la anterior queda en su corri
     assert.equal(cuerpo(f!.sales_assistant_ficha_de_lead_1), '<p>versión 2 (reagendó)</p>');
     assert.equal(f!.procedencia.sales_assistant_ficha_de_lead_1.version, 2);
     assert.equal(f!.procedencia.sales_assistant_ficha_de_lead_1.corrida_id, s2.corrida_id);
-    assert.equal(f!.triage_cuadrante_de_clasificacion, 'valida', 'la ficha nueva pisó la columna del Triage');
+    assert.match(f!.brief_ficha_de_cliente_1, /<p>la del Brief<\/p>/, 'la ficha nueva pisó la columna del Brief');
+    assert.equal(f!.procedencia.brief_ficha_de_cliente_1.corrida_id, br.corrida_id);
     assert.equal(cuerpo((await estado(s1.corrida_id))!.salida.html), '<p>versión 1</p>', 'la versión anterior se perdió');
   });
 });
@@ -299,13 +282,12 @@ test('4b · por el camino del inquilino (el futuro ARIA MCP) se guarda y se lee 
   await enUnEnsayo(async () => {
     const a = await unLead('i');
     const sa = await abrir('sales_assistant', a.ghl);
-    const r = await comoInquilino(aria.org, () => guardar(sa.corrida_id, '<p>guardada por el inquilino</p>'));
+    await comoAdmin(() => conInputs(admin, sa.corrida_id));
+    const r = await comoInquilino(aria.org, () => guardarTalCual(sa.corrida_id, '<p>guardada por el inquilino</p>'));
     assert.equal(r.ok, true, JSON.stringify(r));
     const sc = await unSalesCoach(a.ghl);
     const l = await comoInquilino(aria.org, () => leer(sc, 'sales_assistant_ficha_de_lead_1'));
     assert.equal(cuerpo(l.valor), '<p>guardada por el inquilino</p>');
-    const t = await abrir('triage', a.ghl);
-    assert.equal((await comoInquilino(aria.org, () => cuadrante(t.corrida_id, 'prioriza', 'factura bien'))).ok, true);
   });
 });
 
@@ -320,11 +302,11 @@ test('5 · el HTML con contenido activo se rechaza diciendo qué falló, y al qu
     ];
     const c = await abrir('sales_assistant', a.ghl);
     for (const [html, error] of malos) {
-      const r = await guardarSinCita(c.corrida_id, html);
+      const r = await guardar(c.corrida_id, html);
       assert.equal(r.ok, false, `debió rechazar: ${html}`);
       assert.match(JSON.stringify(r.errores), error);
     }
-    const quinto = await guardarSinCita(c.corrida_id, '   ');
+    const quinto = await guardar(c.corrida_id, '   ');
     assert.equal(quinto.ok, false);
     assert.match(JSON.stringify(quinto.errores), /vacío/);
     assert.equal((await estado(c.corrida_id))!.estado, 'fallida', 'al quinto rechazo la corrida tiene que fallar');
@@ -385,22 +367,30 @@ test('5b · el chequeo del HTML es de la tabla: un UPDATE o un INSERT directo po
   });
 });
 
-test('6 y 7 · registrar_cuadrante valida, y sin lead en la base no se guarda nada', async () => {
+test('6 y 7 · el Triage ya no abre, y sin lead en la base no se guarda nada', async () => {
+  // La 132 lo retira: el agente y su salida quedan en el catálogo sin vigencia, y ningún agente tiene un cuadrante
+  // vigente (así registrar_cuadrante rechaza a todos). La columna queda, histórica.
+  const triage = await unaFila<{ agente: boolean; salida: boolean; cuadrantes: number }>(admin,
+    `select (select vigente from catalogo.agentes where clave = 'triage') as agente,
+            (select vigente from catalogo.salidas_de_los_agentes where clave = 'triage_cuadrante_de_clasificacion') as salida,
+            (select count(*)::int from catalogo.salidas_de_los_agentes where tipo = 'cuadrante' and vigente) as cuadrantes`);
+  assert.deepEqual(triage, { agente: false, salida: false, cuadrantes: 0 }, 'el Triage sigue vigente en el catálogo');
+
   await enUnEnsayo(async () => {
     const a = await unLead('c');
-    const t = await abrir('triage', a.ghl);
-    const malo = await cuadrante(t.corrida_id, 'urgente', '');
-    assert.equal(malo.ok, false);
-    assert.match(JSON.stringify(malo.errores), /«urgente» no es uno de prioriza/);
-    assert.match(JSON.stringify(malo.errores), /razon: por qué ese cuadrante/);
-    assert.equal(await fila(a.id), undefined);
+    await admin.query('savepoint s');
+    await assert.rejects(abrir('triage', a.ghl),
+      (e: { code?: string; message?: string }) => e.code === '22023' && /«triage» no es un agente/.test(e.message ?? ''),
+      'el Triage retirado todavía abre una corrida');
+    await admin.query('rollback to savepoint s');
+    const sa = await abrir('sales_assistant', a.ghl);
+    const r = await cuadrante(sa.corrida_id, 'prioriza', 'factura bien');
+    assert.equal(r.ok, false);
+    assert.match(JSON.stringify(r.errores), /sólo el Triage/);
+    assert.equal(await fila(a.id), undefined, 'un cuadrante rechazado dejó una fila');
 
     // Un lead que todavía no llegó a la base (el formulario se acaba de enviar).
     const ghl = `ghl-504-nuevo-${randomUUID().slice(0, 8)}`;
-    const t2 = await abrir('triage', ghl);
-    const r2 = await cuadrante(t2.corrida_id, 'prioriza', 'factura bien');
-    assert.equal(r2.ok, false);
-    assert.match(JSON.stringify(r2.errores), /todavía no está en la base/);
     const s = await abrir('sales_assistant', ghl);
     assert.match(JSON.stringify((await guardar(s.corrida_id, '<p>x</p>')).errores), /todavía no está en la base/);
     const l = await leer(s.corrida_id, 'triage_cuadrante_de_clasificacion');
@@ -460,17 +450,13 @@ test('9 · el expediente trae la sección sin el HTML, y la vista para mirar va 
 
   await enUnEnsayo(async () => {
     const a = await unLead('e');
-    const t = await abrir('triage', a.ghl);
-    assert.equal((await cuadrante(t.corrida_id, 'financia', 'quiere pero necesita financiamiento')).ok, true);
     const sa = await abrir('sales_assistant', a.ghl);
     assert.equal((await guardar(sa.corrida_id, '<section id="resumen">SECRETO-DEL-HTML</section>')).ok, true);
 
     const ex = await comoInquilino(aria.org, () => unaFila<{ s: any }>(admin,
       `select respuestas_de_los_agentes as s from negocio.expediente_del_lead where contacto_id = $1`, [a.id]));
     assert.ok(ex, 'el inquilino no ve el expediente: ¿la vista perdió security_invoker?');
-    assert.equal(ex!.s.triage_cuadrante_de_clasificacion, 'financia');
-    assert.deepEqual(Object.keys(ex!.s.procedencia).sort(), ['sales_assistant_estado_del_agendamiento', 'sales_assistant_fecha_del_agendamiento', 'sales_assistant_ficha_de_lead_1',
-      'triage_cuadrante_de_clasificacion']);
+    assert.deepEqual(Object.keys(ex!.s.procedencia).sort(), ['sales_assistant_ficha_de_lead_1']);
     assert.ok(!JSON.stringify(ex!.s).includes('SECRETO-DEL-HTML'), 'el expediente trae el HTML entero');
     const porLead = await comoInquilino(aria.org, () => unaFila<Record<string, any>>(admin,
       `select * from negocio.respuestas_por_lead where contacto_id = $1`, [a.id]));

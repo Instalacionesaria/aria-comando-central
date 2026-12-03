@@ -7,7 +7,8 @@
 // acá sólo estaba probado el camino del Supabase MCP (`postgres` saltando la RLS) y, como inquilino, guardar y leer
 // (la 504, caso 4b). Esto cierra el resto, entrando por `ejecutarHerramienta`, que es lo que llama el servidor:
 //
-//   · la empresa abre una corrida, guarda el cuadrante y lo consulta — mutación: el ámbito sin la cuenta;
+//   · la empresa abre una corrida del Sales Assistant, guarda la ficha y consulta el cuadrante (desde la 132, el del
+//     CRM: contactos.cuadrante, sin razón) — mutación: el ámbito sin la cuenta;
 //   · el cliente final hace lo mismo con el ámbito estrecho (sin la organización entera) — mutación: `limitado` que
 //     abra con `todaLaOrganizacion: true`;
 //   · otra organización no lee ni abre nada de ésta, aunque tenga el id de la corrida o del contacto — mutación: el
@@ -46,8 +47,16 @@ async function limpiar(): Promise<void> {
   }
 }
 
-/** Una organización con una cuenta conectada a una subcuenta de GoHighLevel, un lead y una persona. */
-async function montar(slug: string, location: string, limitado: boolean): Promise<InquilinoDelMcp & { personaLimitada: string }> {
+/**
+ * Una organización con una cuenta conectada a una subcuenta de GoHighLevel, un lead y una persona. El cuadrante del lead
+ * es el del CRM (lo pone el workflow calificador): con él, el lead tiene inputs y el Sales Assistant puede guardar la ficha.
+ */
+async function montar(
+  slug: string,
+  location: string,
+  limitado: boolean,
+  cuadrante: string | null,
+): Promise<InquilinoDelMcp & { personaLimitada: string }> {
   const o = await unaFila<{ id: string }>(
     admin,
     `insert into identidad.organizaciones (nombre, slug, zona_horaria) values ($1, $1, 'America/Lima') returning id`,
@@ -62,9 +71,9 @@ async function montar(slug: string, location: string, limitado: boolean): Promis
   );
   assert.ok(c);
   await admin.query(
-    `insert into negocio.contactos (org_id, cuenta_id, ghl_contact_id, nombre, email, alta_en_el_crm)
-     values ($1, $2, $3, 'Lead 514', 'lead-514@ejemplo.test', now() - interval '1 day')`,
-    [o.id, c.id, GHL],
+    `insert into negocio.contactos (org_id, cuenta_id, ghl_contact_id, nombre, email, alta_en_el_crm, cuadrante)
+     values ($1, $2, $3, 'Lead 514', 'lead-514@ejemplo.test', now() - interval '1 day', $4)`,
+    [o.id, c.id, GHL, cuadrante],
   );
   const u = await unaFila<{ id: string }>(
     admin,
@@ -87,9 +96,10 @@ async function montar(slug: string, location: string, limitado: boolean): Promis
 before(async () => {
   admin = await conectar('admin');
   await limpiar();
-  empresa = await montar('gamma-514', 'loc-514-gamma', false);
+  empresa = await montar('gamma-514', 'loc-514-gamma', false, 'valida');
   clienteFinal = { ...empresa, limitado: true };
-  otra = await montar('delta-514', 'loc-514-delta', false);
+  // El lead de la otra organización tiene el mismo id de GoHighLevel, pero sin cuadrante.
+  otra = await montar('delta-514', 'loc-514-delta', false, null);
 });
 
 after(async () => {
@@ -106,34 +116,49 @@ const valor = (r: Awaited<ReturnType<typeof ejecutarHerramienta>>): Record<strin
   return r.valor as Record<string, any>;
 };
 
-test('la empresa abre una corrida del Triage, guarda el cuadrante y lo consulta', async () => {
+test('la empresa abre una corrida del Sales Assistant, guarda la ficha y consulta el cuadrante del CRM', async () => {
   const abierta = valor(
-    await ejecutarHerramienta('abrir_corrida', { agente: 'triage', ghl_contact_id: GHL, clave_de_idempotencia: 'triage:514:empresa' }, empresa),
+    await ejecutarHerramienta(
+      'abrir_corrida',
+      { agente: 'sales_assistant', ghl_contact_id: GHL, clave_de_idempotencia: 'sales_assistant:514:empresa' },
+      empresa,
+    ),
   );
   assert.ok(abierta.corrida_id, JSON.stringify(abierta));
   assert.equal(abierta.cuenta_id, empresa.cuentaId);
+  // El cuadrante del CRM ya es un input: no falta nada.
+  assert.deepEqual(abierta.faltantes, [], JSON.stringify(abierta));
   const guardado = valor(
-    await ejecutarHerramienta('registrar_cuadrante', { corrida_id: abierta.corrida_id, cuadrante: 'valida', razon: 'prueba 514' }, empresa),
+    await ejecutarHerramienta('guardar_respuesta', { corrida_id: abierta.corrida_id, html: '<p>FICHA-514-EMPRESA</p>' }, empresa),
   );
   assert.equal(guardado.ok, true, JSON.stringify(guardado));
+  // El cuadrante vigente es el del CRM (contactos.cuadrante): sin la razón que dejaba el Triage.
   const consulta = valor(await ejecutarHerramienta('consultar_cuadrante', { ghl_contact_id: GHL }, empresa));
-  assert.equal(consulta.cuadrante, 'valida');
-  assert.equal(consulta.razon, 'prueba 514');
+  assert.equal(consulta.cuadrante, 'valida', JSON.stringify(consulta));
+  assert.equal(consulta.origen, 'crm');
+  assert.ok(consulta.clasificado_el, JSON.stringify(consulta));
+  assert.equal('razon' in consulta, false, JSON.stringify(consulta));
   const leida = valor(
-    await ejecutarHerramienta('leer_respuesta', { corrida_id: abierta.corrida_id, columna: 'triage_cuadrante_de_clasificacion' }, empresa),
+    await ejecutarHerramienta('leer_respuesta', { corrida_id: abierta.corrida_id, columna: 'sales_assistant_ficha_de_lead_1' }, empresa),
   );
-  assert.equal(leida.valor, 'valida');
+  assert.match(String(leida.valor), /FICHA-514-EMPRESA/);
 });
 
 test('el cliente final hace lo mismo con el ámbito estrecho', async () => {
   const abierta = valor(
-    await ejecutarHerramienta('abrir_corrida', { agente: 'triage', ghl_contact_id: GHL, clave_de_idempotencia: 'triage:514:cliente' }, clienteFinal),
+    await ejecutarHerramienta(
+      'abrir_corrida',
+      { agente: 'sales_assistant', ghl_contact_id: GHL, clave_de_idempotencia: 'sales_assistant:514:cliente' },
+      clienteFinal,
+    ),
   );
   assert.ok(abierta.corrida_id, JSON.stringify(abierta));
   const guardado = valor(
-    await ejecutarHerramienta('registrar_cuadrante', { corrida_id: abierta.corrida_id, cuadrante: 'prioriza', razon: 'cliente final' }, clienteFinal),
+    await ejecutarHerramienta('guardar_respuesta', { corrida_id: abierta.corrida_id, html: '<p>FICHA-514-CLIENTE</p>' }, clienteFinal),
   );
   assert.equal(guardado.ok, true, JSON.stringify(guardado));
+  const consulta = valor(await ejecutarHerramienta('consultar_cuadrante', { ghl_contact_id: GHL }, clienteFinal));
+  assert.equal(consulta.cuadrante, 'valida', JSON.stringify(consulta));
   const expediente = valor(await ejecutarHerramienta('expediente', { corrida_id: abierta.corrida_id, secciones: ['identidad'] }, clienteFinal));
   assert.ok(expediente, 'el cliente final no leyó el expediente de su lead');
   const busqueda = valor(await ejecutarHerramienta('buscar_contacto', { correo: 'lead-514@ejemplo.test' }, clienteFinal));
@@ -142,15 +167,19 @@ test('el cliente final hace lo mismo con el ámbito estrecho', async () => {
 
 test('otra organización no lee ni escribe una corrida ajena, ni consulta su lead', async () => {
   const abierta = valor(
-    await ejecutarHerramienta('abrir_corrida', { agente: 'triage', ghl_contact_id: GHL, clave_de_idempotencia: 'triage:514:ajena' }, empresa),
+    await ejecutarHerramienta(
+      'abrir_corrida',
+      { agente: 'sales_assistant', ghl_contact_id: GHL, clave_de_idempotencia: 'sales_assistant:514:ajena' },
+      empresa,
+    ),
   );
-  const leer = await ejecutarHerramienta('leer_respuesta', { corrida_id: abierta.corrida_id, columna: 'triage_cuadrante_de_clasificacion' }, otra);
+  const leer = await ejecutarHerramienta('leer_respuesta', { corrida_id: abierta.corrida_id, columna: 'sales_assistant_ficha_de_lead_1' }, otra);
   assert.equal(leer.ok, false, 'otra organización leyó una corrida ajena');
-  const escribir = await ejecutarHerramienta('registrar_cuadrante', { corrida_id: abierta.corrida_id, cuadrante: 'descarta', razon: 'ajena' }, otra);
+  const escribir = await ejecutarHerramienta('guardar_respuesta', { corrida_id: abierta.corrida_id, html: '<p>ajena</p>' }, otra);
   assert.equal(escribir.ok, false, 'otra organización escribió en una corrida ajena');
   const fallar = await ejecutarHerramienta('fallar_corrida', { corrida_id: abierta.corrida_id, error: 'ajena' }, otra);
   assert.equal(fallar.ok, false, 'otra organización cerró una corrida ajena');
-  // Su propio lead con el mismo id de GoHighLevel no tiene cuadrante: no ve el de gamma.
+  // Su propio lead con el mismo id de GoHighLevel no tiene cuadrante en el CRM: no ve el de gamma.
   const consulta = valor(await ejecutarHerramienta('consultar_cuadrante', { ghl_contact_id: GHL }, otra));
   assert.equal(consulta.cuadrante, null, 'otra organización vio el cuadrante de un lead ajeno');
   const estado = await unaFila<{ estado: string }>(admin, `select estado from negocio.corridas_de_agente where id = $1`, [abierta.corrida_id]);
@@ -160,7 +189,7 @@ test('otra organización no lee ni escribe una corrida ajena, ni consulta su lea
 test('la location la pone el servidor: un agente que la manda es rechazado', async () => {
   const r = await ejecutarHerramienta(
     'abrir_corrida',
-    { agente: 'triage', ghl_contact_id: GHL, clave_de_idempotencia: 'triage:514:loc', location_id: 'loc-514-delta' },
+    { agente: 'sales_assistant', ghl_contact_id: GHL, clave_de_idempotencia: 'sales_assistant:514:loc', location_id: 'loc-514-delta' },
     empresa,
   );
   assert.equal(r.ok, false);
@@ -170,7 +199,9 @@ test('la location la pone el servidor: un agente que la manda es rechazado', asy
 });
 
 test('fuera de la lista no hay herramientas, y la de la principal no la ve otra organización', async () => {
-  for (const nombre of ['registrar_llamada', 'ver_corrida', 'cancelar_corrida', '_escribir_respuesta', 'pg_sleep']) {
+  // registrar_cuadrante y registrar_agendamiento salieron de la lista en la 132 (el Triage se retiró; la cita está en los inputs).
+  for (const nombre of ['registrar_llamada', 'ver_corrida', 'cancelar_corrida', '_escribir_respuesta', 'pg_sleep',
+    'registrar_cuadrante', 'registrar_agendamiento']) {
     const r = await ejecutarHerramienta(nombre, {}, empresa);
     assert.equal(r.ok, false, `${nombre} se pudo llamar`);
   }

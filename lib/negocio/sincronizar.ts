@@ -77,6 +77,7 @@ import {
   camposDelPuntaje,
   puntajeDeUnValor,
   recalcularLosCuadrantes,
+  recalcularLosInputs,
   refrescarCatalogoDeCampos,
   type ResumenDelCatalogo,
 } from './camposDelCrm.ts';
@@ -249,7 +250,11 @@ export async function sincronizarContactos(acceso: {
   /* El cuadrante, desde lo guardado, cada vez que el catálogo se releyó: la pasada de arriba escribió los contactos con
      los ids del campo de ANTES de releer, y la primera después de la `105` no los conocía (el catálogo no tenía
      claves). Cero llamadas al CRM. Ver `recalcularLosCuadrantes`. */
-  if (resumen.catalogoDeCampos !== null && !resumen.catalogoDeCampos.saltado) await recalcularLosCuadrantes();
+  if (resumen.catalogoDeCampos !== null && !resumen.catalogoDeCampos.saltado) {
+    await recalcularLosCuadrantes();
+    // 132: los inputs de los agentes, por si el catálogo trajo el fieldKey de un campo que ya estaba guardado.
+    await recalcularLosInputs();
+  }
 
   // Si no vino NI UN contacto, la pregunta siguiente siempre es la misma: ¿estarán mal los
   // nombres de las etiquetas? Se contesta antes de que alguien la haga.

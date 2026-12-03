@@ -86,7 +86,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
       'Abre la corrida de un agente sobre un lead de tu subcuenta. Siempre es el primer paso: devuelve el corrida_id que piden las demás herramientas.',
     delInquilino: ['p_location_id'],
     argumentos: [
-      { nombre: 'agente', parametro: 'p_agente', tipo: 'texto', requerido: true, maximo: 60, descripcion: 'La clave del agente: triage, sales_assistant, sales_coach, brief, research o estratega.' },
+      { nombre: 'agente', parametro: 'p_agente', tipo: 'texto', requerido: true, maximo: 60, descripcion: 'La clave del agente: sales_assistant, sales_coach, brief, research o estratega.' },
       { nombre: 'ghl_contact_id', parametro: 'p_ghl_contact_id', tipo: 'texto', requerido: true, maximo: CORTO, descripcion: 'El id del contacto en GoHighLevel.' },
       { nombre: 'clave_de_idempotencia', parametro: 'p_clave_de_idempotencia', tipo: 'texto', requerido: true, maximo: 300, descripcion: 'La clave que hace que repetir el mismo disparo no abra otra corrida.' },
       { nombre: 'entrada', parametro: 'p_entrada', tipo: 'objeto', requerido: false, maximo: LARGO, descripcion: 'Lo que llegó con el disparo, como objeto.' },
@@ -103,7 +103,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   {
     nombre: 'expediente',
     funcion: 'expediente',
-    descripcion: 'Lee el expediente del lead de la corrida: identidad, formulario, agenda, conversación, llamadas y respuestas de los agentes.',
+    descripcion: 'Lee el expediente del lead de la corrida: identidad, inputs (el formulario, el setter, el cuadrante y la cita, en columnas), formulario, agenda, conversación, llamadas y respuestas de los agentes.',
     argumentos: [
       corrida,
       { nombre: 'secciones', parametro: 'p_secciones', tipo: 'lista_de_textos', requerido: false, maximo: 20, descripcion: 'Qué secciones traer. Sin esto, todas.' },
@@ -146,31 +146,9 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   {
     nombre: 'consultar_cuadrante',
     funcion: 'consultar_cuadrante',
-    descripcion: 'Consulta el cuadrante que el Triage guardó para un lead de tu subcuenta, sin abrir una corrida.',
+    descripcion: 'Consulta el cuadrante vigente de un lead de tu subcuenta (el que pone el workflow calificador de GoHighLevel), sin abrir una corrida.',
     argumentos: [
       { nombre: 'ghl_contact_id', parametro: 'p_ghl_contact_id', tipo: 'texto', requerido: true, maximo: CORTO, descripcion: 'El id del contacto en GoHighLevel.' },
-    ],
-  },
-  {
-    nombre: 'registrar_cuadrante',
-    funcion: 'registrar_cuadrante',
-    descripcion: 'Guarda el cuadrante del Triage (prioriza, valida, financia o descarta) y cierra la corrida.',
-    argumentos: [
-      corrida,
-      { nombre: 'cuadrante', parametro: 'p_cuadrante', tipo: 'texto', requerido: true, maximo: 30, descripcion: 'prioriza, valida, financia o descarta.' },
-      { nombre: 'razon', parametro: 'p_razon', tipo: 'texto', requerido: true, maximo: MEDIO, descripcion: 'Por qué.' },
-    ],
-  },
-  {
-    nombre: 'registrar_agendamiento',
-    funcion: 'registrar_agendamiento',
-    descripcion: 'Guarda el estado y la fecha del agendamiento del lead (Sales Assistant). Cancelado o sin cita cierra la corrida.',
-    argumentos: [
-      corrida,
-      { nombre: 'estado', parametro: 'p_estado', tipo: 'texto', requerido: true, maximo: 30, descripcion: 'agendado, reagendado, cancelado o sin_cita.' },
-      { nombre: 'fecha', parametro: 'p_fecha', tipo: 'texto', requerido: false, maximo: 60, descripcion: 'La fecha y hora de la cita, con su zona (por ejemplo 2026-12-03T10:00:00-05:00).' },
-      { nombre: 'ghl_cita_id', parametro: 'p_ghl_cita_id', tipo: 'texto', requerido: false, maximo: CORTO, descripcion: 'El id de la cita en GoHighLevel.' },
-      { nombre: 'ghl_calendario_id', parametro: 'p_ghl_calendario_id', tipo: 'texto', requerido: false, maximo: CORTO, descripcion: 'El id del calendario en GoHighLevel.' },
     ],
   },
   {

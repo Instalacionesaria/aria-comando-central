@@ -2739,13 +2739,14 @@ export interface TablaRecepcionesDeFathom {
 
 /**
  * Lo que deja cada managed agent (118; 123 con Research y Estratega): una fila por lead y una columna por salida, en el
- * orden del flujo. La escriben sólo las funciones `agentes.guardar_respuesta`, `agentes.guardar_secciones` y
- * `agentes.registrar_cuadrante`; la aplicación sólo la lee.
+ * orden del flujo. La escriben sólo las funciones `agentes.guardar_respuesta` y `agentes.guardar_secciones` (hasta
+ * la 132 también `agentes.registrar_cuadrante`, del Triage retirado); la aplicación sólo la lee.
  */
 export interface TablaRespuestasDeLosAgentes {
   org_id: ColumnaInquilino;
   cuenta_id: ColumnaCuenta;
   contacto_id: string;
+  /** Histórica: el cuadrante del Triage, retirado en la 132. El vigente está en `inputs_de_los_agentes`. */
   triage_cuadrante_de_clasificacion: string | null;
   sales_assistant_ficha_de_lead_1: string | null;
   sales_coach_ficha_de_lead_2: string | null;
@@ -2756,6 +2757,47 @@ export interface TablaRespuestasDeLosAgentes {
   estratega_oferta: string | null;
   /** Por columna: `{corrida_id, agente, guardado_el, version, bytes}` y, en el Triage, la razón. */
   procedencia: Generated<Record<string, unknown>>;
+  creado_el: Generated<Date>;
+  actualizado_el: Generated<Date>;
+}
+
+/**
+ * Lo que el lead respondió, en columnas (132): el formulario, el setter de DM, el cuadrante y la cita. Una fila por
+ * lead, al lado de `respuestas_de_los_agentes`. La escribe sólo el disparador de `contactos` (con el último valor de
+ * cada campo del CRM, por `catalogo.campos_de_los_inputs`) y `negocio.recalcular_los_inputs`; la aplicación sólo la lee.
+ */
+export interface TablaInputsDeLosAgentes {
+  org_id: ColumnaInquilino;
+  cuenta_id: ColumnaCuenta;
+  contacto_id: string;
+  formulario_tipo_de_negocio: string | null;
+  formulario_a_quien_ayuda: string | null;
+  formulario_clientes_activos: string | null;
+  formulario_ticket_promedio: string | null;
+  formulario_freno_principal: string | null;
+  formulario_ejemplo_real: string | null;
+  formulario_meta_a_6_meses: string | null;
+  formulario_inversion_mayor_a_2000: string | null;
+  formulario_confirmacion_por_whatsapp: string | null;
+  formulario_instagram_o_web: string | null;
+  setter_tipo_de_negocio: string | null;
+  setter_cuanto_paga_el_cliente: string | null;
+  setter_clientes_activos: string | null;
+  setter_nombre_completo: string | null;
+  setter_sondeo_de_inversion: string | null;
+  /** El cuadrante vigente (`contactos.cuadrante`), que pone el workflow calificador de GHL. */
+  cuadrante_de_clasificacion: string | null;
+  cita_fecha_de_reunion: string | null;
+  cita_hora_de_reunion: string | null;
+  cita_dia_de_reunion: string | null;
+  cita_dia_de_la_semana: string | null;
+  cita_link_del_meet: string | null;
+  cita_link_reagenda: string | null;
+  cita_fuente_de_lead: string | null;
+  cita_respuesta_del_video_precall: string | null;
+  cita_video_precall: string | null;
+  /** La fecha y la hora de la cita, leídas del texto del workflow en hora de Lima. */
+  cita_el: Date | null;
   creado_el: Generated<Date>;
   actualizado_el: Generated<Date>;
 }
@@ -2867,6 +2909,8 @@ export interface BaseDeDatos {
   transcripciones: TablaTranscripciones;
   recepciones_de_fathom: TablaRecepcionesDeFathom;
   respuestas_de_los_agentes: TablaRespuestasDeLosAgentes;
+  // 132: lo que el lead respondió, en columnas.
+  inputs_de_los_agentes: TablaInputsDeLosAgentes;
 
   // El catálogo común (079): lo leen todos los roles y no lo escribe ninguno de la aplicación. Calificado, porque
   // `catalogo` no está en la ruta de búsqueda de ningún rol.

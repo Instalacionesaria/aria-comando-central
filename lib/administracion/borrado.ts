@@ -234,6 +234,8 @@ export const QUE_LO_IMPIDE: Readonly<Record<string, string>> = {
   /* Lo que deja cada managed agent (la 118; la 123 suma el market research y la oferta): el cuadrante, las fichas y
      los documentos de sus leads. */
   respuestas_de_los_agentes_org_id_fkey: 'tiene fichas y cuadrantes guardados por sus agentes',
+  /* Lo que respondieron sus leads, en columnas (la 132). */
+  inputs_de_los_agentes_org_id_fkey: 'tiene respuestas de sus leads guardadas para los agentes',
   transcripciones_org_id_fkey: 'tiene transcripciones de llamadas',
 };
 

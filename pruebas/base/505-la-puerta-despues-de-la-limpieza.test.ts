@@ -10,20 +10,23 @@
 // Kickoff y el Brief estructurado: este archivo sigue cuidando la puerta con eso también borrado.
 //
 //   1 · abrir_corrida: la misma clave reutiliza la corrida, la misma clave para otro lead es 42501, una corrida nueva
-//       del mismo sujeto reemplaza a la abierta; el modo sombra ya no existe; «siguiente» apunta a lo de la fase 1
-//       (registrar_cuadrante, guardar_respuesta) y, en Research y Estratega, a guardar_secciones (124); el Funnel
-//       Builder, sin salida, no abre — mutaciones: la sombra permitida de nuevo, el «siguiente» viejo (leer_research)
-//       y abrir_corrida sin el rechazo del agente sin salida;
+//       del mismo sujeto reemplaza a la abierta; el modo sombra ya no existe; el Triage, retirado en la 132, no abre;
+//       «siguiente» apunta a lo de la fase 1 (el Sales Assistant, al expediente con los inputs y a guardar_respuesta)
+//       y, en Research y Estratega, a guardar_secciones (124); el Funnel Builder, sin salida, no abre — mutaciones: la
+//       sombra permitida de nuevo, el «siguiente» viejo (leer_research) y abrir_corrida sin el rechazo del agente sin
+//       salida;
 //   2 · leer_llamada: la llamada de venta más reciente del lead con su transcripción ENTERA, y nunca la de otro lead,
 //       ni pidiéndola por su id; sin llamada, lo dice; lo leído queda en la corrida — mutación: sin el filtro por lead;
 //   3 · el lead que llega después vincula su corrida, su evidencia y su acción (el disparador sin triajes: un alta de
-//       contacto no falla) — mutación: el disparador sin vincular la evidencia;
+//       contacto no falla), y el Sales Assistant guarda su ficha sobre el lead que llegó — mutación: el disparador
+//       sin vincular la evidencia;
 //   4 · lo borrado no existe: las 10 tablas de la 119, sus vistas, sus funciones, las columnas del comprador y los
 //       catálogos huérfanos; y lo de la 124 (entregables, el Brief estructurado, el mercado, la Kickoff, las piezas, sus
 //       vistas, sus catálogos, sus funciones y las restricciones que sólo servían a sus FK), con negocio.citas (la agenda)
 //       viva; ninguna función que queda lo nombra y ninguna función de la puerta es de PUBLIC — mutación: una función
 //       que sigue llamando a lo borrado (fallaría recién al llamarla);
-//   5 · el expediente sigue dando su fila al inquilino, con las secciones que quedan y sin las borradas (119 y 124) —
+//   5 · el expediente sigue dando su fila al inquilino, con las secciones que quedan, sin las borradas (119 y 124) y
+//       con la sección inputs al final (132) —
 //       mutación: el expediente de la 115 con brief, research, kickoff y embudo.
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -32,6 +35,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { cerrarTodo, conectar, filas, unaFila } from '../apoyo/conexiones.ts';
+import { conInputs } from '../apoyo/inputs.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 
 let admin: Client;
@@ -121,12 +125,16 @@ test('1 · abrir_corrida: reutiliza, rechaza la clave de otro lead, reemplaza la
     // Una corrida nueva del mismo sujeto reemplaza a la abierta.
     const c2 = await abrir('sales_assistant', a.ghl, 'clave-a-2');
     assert.deepEqual(c2.reemplazo_a, [c1.corrida_id]);
-    // El modo sombra era del Triage estructurado: ya no existe.
-    const m = await fallaCon('22023', `select agentes.abrir_corrida('triage', $1, $2, 'sombra', '{}', null, '{}', null, null, 'sombra')`, [LOC, a.ghl]);
+    // El modo sombra era del Triage estructurado: ya no existe para ningún agente.
+    const m = await fallaCon('22023', `select agentes.abrir_corrida('sales_assistant', $1, $2, 'sombra', '{}', null, '{}', null, null, 'sombra')`, [LOC, a.ghl]);
     assert.match(m, /ningún agente corre en modo sombra/);
-    // «Siguiente»: los de la fase 1 apuntan a su función de guardar; Research y Estratega, a guardar_secciones (124).
-    const t = await abrir('triage', a.ghl, 'sig-t');
-    assert.match(t.siguiente, /registrar_cuadrante/);
+    // El Triage se retiró (132): ya no abre (el cuadrante lo pone el workflow de GHL).
+    const tr = await fallaCon('22023', `select agentes.abrir_corrida('triage', $1, $2, 'sig-t')`, [LOC, a.ghl]);
+    assert.match(tr, /no es un agente/);
+    // «Siguiente»: los de la fase 1 apuntan a su función de guardar; Research y Estratega, a guardar_secciones (124);
+    // el Sales Assistant lee el expediente con la sección inputs (132).
+    assert.match(c2.siguiente, /agentes\.expediente\(/);
+    assert.match(c2.siguiente, /inputs/);
     assert.match(c2.siguiente, /guardar_respuesta/);
     const br = await abrir('brief', a.ghl, 'sig-b');
     assert.match(br.siguiente, /guardar_respuesta/);
@@ -181,7 +189,7 @@ test('2 · leer_llamada: la de venta más reciente del lead, entera; nunca la de
 test('3 · el lead que llega después vincula su corrida, su evidencia y su acción (el alta de contacto no falla)', async () => {
   await enUnEnsayo(async () => {
     const ghl = `ghl-505-tarde-${randomUUID().slice(0, 8)}`;
-    const t = await abrir('triage', ghl, 'tarde');
+    const t = await abrir('sales_assistant', ghl, 'tarde');
     assert.equal(t.contacto_id, null);
     await j(`select agentes.registrar_fuente_publica($1, 'web', 'Su web') as r`, [t.corrida_id]);
     await j(`select agentes.registrar_accion_externa($1, 'campo_del_crm', 'contact.cuadrante_de_clasificacion') as r`, [t.corrida_id]);
@@ -193,9 +201,12 @@ test('3 · el lead que llega después vincula su corrida, su evidencia y su acci
               (select contacto_id from negocio.fuentes_publicas where corrida_id = $1)::text as fuente,
               (select contacto_id from negocio.acciones_externas where corrida_id = $1)::text as accion`, [t.corrida_id]);
     assert.deepEqual(v, { corrida: nuevo!.id, fuente: nuevo!.id, accion: nuevo!.id });
-    // Y ahora el Triage guarda su cuadrante sobre el lead que llegó.
-    const t2 = await abrir('triage', ghl, 'tarde-2');
-    assert.equal((await j(`select agentes.registrar_cuadrante($1, 'valida', 'llegó') as r`, [t2.corrida_id])).ok, true);
+    // Y ahora el Sales Assistant guarda su ficha sobre el lead que llegó (con un input: sin nada del lead no hay ficha, 132).
+    const t2 = await abrir('sales_assistant', ghl, 'tarde-2');
+    assert.equal(t2.contacto_id, nuevo!.id);
+    await comoAdmin(() => conInputs(admin, t2.corrida_id));
+    const f = await j(`select agentes.guardar_respuesta($1, '<p>Ficha del lead que llegó.</p>') as r`, [t2.corrida_id]);
+    assert.equal(f.ok, true, JSON.stringify(f));
   });
 });
 
@@ -295,7 +306,7 @@ test('5 · el expediente sigue dando su fila al inquilino, con las secciones que
       }
       assert.deepEqual(columnas, ['org_id', 'cuenta_id', 'contacto_id', 'ghl_contact_id', 'identidad', 'formulario',
         'comportamiento', 'atribucion', 'conversacion', 'agenda', 'llamadas', 'triaje', 'resultado', 'evidencia_publica',
-        'corridas', 'respuestas_de_los_agentes'], 'el expediente no tiene las secciones que quedan, en su orden');
+        'corridas', 'respuestas_de_los_agentes', 'inputs'], 'el expediente no tiene las secciones que quedan, en su orden');
     });
   });
 });

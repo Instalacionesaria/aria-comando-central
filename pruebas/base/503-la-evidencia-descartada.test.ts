@@ -140,7 +140,8 @@ async function preparar(): Promise<{ ghl: string; contacto: string; f: Record<st
   // esperando aprobación, rechazada y aprobada: estados que hoy ninguna función de la fase 1 deja, pero que la tabla
   // acepta; su evidencia sigue valiendo (el rechazo es del contenido, no de la evidencia).
   const terminar = async (marca: string, estado: string) => {
-    const x = await abrir('triage', ghl, `t:${ghl}:${marca}`);
+    // (El Triage se retiró en la 132: el Sales Coach, que no reemplaza la corrida abierta del Sales Assistant.)
+    const x = await abrir('sales_coach', ghl, `t:${ghl}:${marca}`);
     const fu = await fuente(x.corrida_id, `MARCA-${marca.toUpperCase()} evidencia de una corrida ${estado}`);
     await comoAdmin(() => admin.query(`update negocio.corridas_de_agente set estado = $2, terminada_el = now() where id = $1`,
       [x.corrida_id, estado]));

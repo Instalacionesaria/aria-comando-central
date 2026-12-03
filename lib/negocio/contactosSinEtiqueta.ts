@@ -32,6 +32,7 @@ import {
   camposDelCuadrante,
   camposDelPuntaje,
   recalcularLosCuadrantes,
+  recalcularLosInputs,
   refrescarCatalogoDeCampos,
   type ResumenDelCatalogo,
 } from './camposDelCrm.ts';
@@ -169,7 +170,10 @@ export async function sincronizarLosNuevos(
       resumen.catalogoDeCampos = await conOrganizacion(ambito, () => refrescarCatalogoDeCampos(acceso));
       llamadas += resumen.catalogoDeCampos?.llamadas ?? 1;
       if (resumen.catalogoDeCampos !== null && !resumen.catalogoDeCampos.saltado) {
-        await conOrganizacion(ambito, () => recalcularLosCuadrantes());
+        await conOrganizacion(ambito, async () => {
+          await recalcularLosCuadrantes();
+          await recalcularLosInputs(); // 132
+        });
       }
     }
 

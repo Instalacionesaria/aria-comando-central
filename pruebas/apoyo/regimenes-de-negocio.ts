@@ -32,6 +32,8 @@ export const AGENTES_GESTIONADOS = [
   // el Research y el Estratega guardan su documento en una columna de respuestas_de_los_agentes.)
   // 118: lo que deja cada agente, una fila por lead y una columna por salida (123: con el research y la oferta).
   'respuestas_de_los_agentes',
+  // 132: lo que el lead respondió, en columnas, al lado de lo que dejan los agentes.
+  'inputs_de_los_agentes',
 ] as const;
 
 /**

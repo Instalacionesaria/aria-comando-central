@@ -164,12 +164,14 @@ test('los agentes del panel son los del catálogo con salida, en el orden del fl
       where a.vigente and exists (select 1 from catalogo.salidas_de_los_agentes s where s.agente = a.clave and s.vigente)
       order by a.orden, a.clave`,
   );
-  assert.ok(esperados.length >= 6, 'el catálogo no tiene los agentes con salida');
+  // 132: el Triage se retiró (no vigente): quedan cinco, del Sales Assistant al Estratega.
+  assert.ok(esperados.length >= 5, 'el catálogo no tiene los agentes con salida');
   assert.deepEqual(
     r.cuerpo.agentes.map((x) => x.clave),
     esperados.map((x) => x.clave),
   );
   assert.ok(!r.cuerpo.agentes.some((x) => x.clave === 'funnel_builder'), 'apareció un agente sin salida');
+  assert.ok(!r.cuerpo.agentes.some((x) => x.clave === 'triage'), 'apareció el Triage, retirado en la 132');
   assert.ok(r.cuerpo.agentes.every((x) => x.estado === 'falta_conectar'));
 });
 
