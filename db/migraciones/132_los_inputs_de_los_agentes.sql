@@ -864,12 +864,14 @@ revoke all on negocio.expediente_del_lead from public, app_inquilino;
 grant select on negocio.expediente_del_lead to app_inquilino, agente_mcp;
 
 -- ─── 9 · Permisos ────────────────────────────────────────────────────────────────
+-- Sólo las funciones de quien migra: en producción agentes._ficha_de_cliente_2 (131) es de postgres (security definer,
+-- paso a mano) y el migrador no puede tocar sus permisos; los suyos ya quedaron puestos en la 131.
 do $$
 declare
   f record;
 begin
   for f in select p.oid::regprocedure as firma from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'agentes' loop
+            where n.nspname = 'agentes' and p.proowner = (select r.oid from pg_roles r where r.rolname = current_user) loop
     execute format('revoke all on function %s from public', f.firma);
     execute format('grant execute on function %s to app_inquilino, agente_mcp', f.firma);
   end loop;
