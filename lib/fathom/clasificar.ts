@@ -44,17 +44,57 @@ export function tituloDeVenta(titulo: string | null | undefined): boolean {
   return PLANTILLA_DE_VENTA.test(t);
 }
 
+/**
+ * El nombre del lead que trae un título de venta: lo que va antes de « - ARIA» («{{contact.name}}»), normalizado como
+ * `normalizarTitulo` (mayúsculas, sin tildes). `null` si el título no es de venta.
+ */
+export function nombreDelTitulo(titulo: string | null | undefined): string | null {
+  if (!tituloDeVenta(titulo)) return null;
+  const m = PLANTILLA_DE_VENTA.exec(normalizarTitulo(titulo as string));
+  const nombre = m?.[1]?.trim() ?? '';
+  return nombre === '' ? null : nombre;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// EL NOMBRE COMO DESEMPATE (decisión del usuario del 2026-12-03)
+//
+// GHL escribe en el título el nombre del contacto tal como lo tiene. Cuando varios contactos casan por correo o por cita,
+// gana el que se llama IGUAL que el título. «Igual» quiere decir: las mismas palabras, sin importar mayúsculas, tildes,
+// puntuación ni el orden («Pérez, Juan» = «juan perez»). No vale «parecido»: «Juan Pérez» no es «Juan Carlos Pérez».
+// Si el nombre no alcanza para elegir uno solo, la llamada NO se guarda (queda `ambiguo`): guardarla en el lead
+// equivocado es peor que no guardarla.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** Las palabras del nombre, sin tildes, en mayúsculas, sin puntuación y ordenadas. Vacío si no hay ninguna letra. */
+export function claveDelNombre(nombre: string | null | undefined): string {
+  if (typeof nombre !== 'string') return '';
+  const palabras = normalizarTitulo(nombre)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .split(' ')
+    .filter((p) => p !== '');
+  if (!palabras.some((p) => /\p{L}/u.test(p))) return '';
+  return palabras.sort().join(' ');
+}
+
+/** ¿Los dos nombres son el mismo (mismas palabras)? Dos nombres vacíos NO son el mismo. */
+export function mismoNombre(a: string | null | undefined, b: string | null | undefined): boolean {
+  const ca = claveDelNombre(a);
+  return ca !== '' && ca === claveDelNombre(b);
+}
+
 export type CualTitulo = 'calendario' | 'grabacion';
 
 export interface Clasificacion {
   esVenta: boolean;
   /** Cuál de los dos títulos lo decidió. `null` si ninguno era de venta. */
   porTitulo: CualTitulo | null;
+  /** El nombre del lead que trae ese título (ver `nombreDelTitulo`). `null` si no es venta. */
+  nombre: string | null;
 }
 
 /** La llamada es de venta si el título del calendario lo es; si no, si lo es el de la grabación. */
 export function esVentaPorTitulo(tituloDelCalendario: string | null | undefined, tituloDeLaGrabacion: string | null | undefined): Clasificacion {
-  if (tituloDeVenta(tituloDelCalendario)) return { esVenta: true, porTitulo: 'calendario' };
-  if (tituloDeVenta(tituloDeLaGrabacion)) return { esVenta: true, porTitulo: 'grabacion' };
-  return { esVenta: false, porTitulo: null };
+  if (tituloDeVenta(tituloDelCalendario)) return { esVenta: true, porTitulo: 'calendario', nombre: nombreDelTitulo(tituloDelCalendario) };
+  if (tituloDeVenta(tituloDeLaGrabacion)) return { esVenta: true, porTitulo: 'grabacion', nombre: nombreDelTitulo(tituloDeLaGrabacion) };
+  return { esVenta: false, porTitulo: null, nombre: null };
 }

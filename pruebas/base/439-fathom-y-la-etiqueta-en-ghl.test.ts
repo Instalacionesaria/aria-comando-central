@@ -8,6 +8,8 @@
 //
 //   · una llamada de venta guardada le pone «asistio» al contacto en GHL, y queda anotado;
 //   · si el lead no estaba en la base, se busca su correo en GHL, se trae, y la llamada se guarda y se etiqueta;
+//   · con varios correos en GHL, se trae sólo el que se llama como el título; si no queda uno, no se trae nada (135);
+//   · el correo en GHL va ANTES que la cita: la cita entra sólo si GHL no lo tiene, y con el nombre del título (135);
 //   · si tampoco está en GHL, sigue «sin_lead» y no se etiqueta nada;
 //   · una falla de GHL al etiquetar no tumba el webhook (200) y queda anotada;
 //   · sin token de GHL, se guarda igual y queda «sin_acceso»;
@@ -142,24 +144,39 @@ async function ponerToken(): Promise<void> {
 
 async function barrer(): Promise<void> {
   await admin.query(`delete from negocio.recepciones_de_fathom where recording_id between $1 and $2`, [BASE_DE_IDS, BASE_DE_IDS + 999]);
+  await admin.query(`delete from negocio.citas where ghl_evento_id like $1`, [`${MARCA}%`]);
   await admin.query(`delete from negocio.contactos where ghl_contact_id like $1`, [`${MARCA}%`]);
 }
 
-async function contacto(email: string): Promise<{ id: string; ghl: string }> {
+async function contacto(email: string, nombre = 'Lead 439'): Promise<{ id: string; ghl: string }> {
   const ghlId = `${MARCA}${randomUUID()}`;
   const fila = await unaFila<{ id: string }>(
     admin,
     `insert into negocio.contactos (org_id, cuenta_id, ghl_contact_id, nombre, email, alta_en_el_crm)
-     values ($1, $2, $3, 'Lead 439', $4, now() - interval '1 day') returning id`,
-    [principal, cuentaAria, ghlId, email],
+     values ($1, $2, $3, $5, $4, now() - interval '1 day') returning id`,
+    [principal, cuentaAria, ghlId, email, nombre],
   );
   assert.ok(fila);
   return { id: fila.id, ghl: ghlId };
 }
 
+/** El momento de la grabación `n`: `n` veces tres días atrás, a las 15 UTC. */
+function dia(n: number): Date {
+  const d = new Date(Date.now() - n * 3 * 24 * 3600 * 1000);
+  d.setUTCHours(15, 0, 0, 0);
+  return d;
+}
+
+async function cita(contactoId: string, inicio: Date): Promise<void> {
+  await admin.query(
+    `insert into negocio.citas (org_id, cuenta_id, contacto_id, ghl_evento_id, ghl_calendario_id, inicio_el, fin_el, estado_ghl)
+     values ($1, $2, $3, $4, 'cal-439', $5, $5::timestamptz + interval '45 minutes', 'confirmed')`,
+    [principal, cuentaAria, contactoId, `${MARCA}${randomUUID()}`, inicio],
+  );
+}
+
 function grabacion(n: number, correo: string, parcial: Partial<FathomMeeting> = {}): FathomMeeting {
-  const inicio = new Date(Date.now() - n * 3 * 24 * 3600 * 1000);
-  inicio.setUTCHours(15, 0, 0, 0);
+  const inicio = dia(n);
   const fin = new Date(inicio.getTime() + 30 * 60 * 1000);
   return {
     title: 'Lead de Prueba - ARIA',
@@ -284,4 +301,94 @@ test('lo que no es venta no toca GHL', async () => {
   assert.equal((await enviar(g)).cuerpo.estado, 'no_es_venta');
   assert.equal(ghl.pedidos.length, 0);
   assert.equal((await recepcion(g.recording_id!))?.resultado_en_ghl, null);
+});
+
+// ─── Varios correos, el nombre del título y la cita (135) ─────────────────────
+
+/** Dos clientes invitados: el lead y su socio. */
+function conSocio(n: number, lead: string, socio: string): FathomMeeting {
+  return grabacion(n, lead, {
+    calendar_invitees: [
+      { name: 'Closer', email: usuario.email, is_external: false },
+      { name: 'Socio', email: socio, is_external: true },
+      { name: 'Lead', email: lead, is_external: true },
+    ],
+  });
+}
+
+test('dos correos en GHL: se trae sólo el que se llama como el título, y la llamada es suya', async () => {
+  const lead = 'lead-f-439@ejemplo.test';
+  const socio = 'socio-f-439@ejemplo.test';
+  const idLead = `${MARCA}${randomUUID()}`;
+  const idSocio = `${MARCA}${randomUUID()}`;
+  const fichas: Record<string, unknown> = {
+    [idLead]: { id: idLead, email: lead, firstName: 'Lead', lastName: 'de Prueba', tags: [] },
+    [idSocio]: { id: idSocio, email: socio, firstName: 'Socio', lastName: 'Cualquiera', tags: [] },
+  };
+  ghl.buscar = (c) => (c === lead ? [fichas[idLead]] : c === socio ? [fichas[idSocio]] : []);
+  ghl.contacto = (id) => fichas[id] ?? null;
+  const g = conSocio(7, lead, socio);
+  assert.deepEqual((await enviar(g)).cuerpo, { recibido: true, estado: 'guardada', ya_estaba: false });
+
+  // Se preguntaron los DOS correos, y sólo se trajo el del lead.
+  assert.equal(ghl.pedidos.filter((p) => p.ruta === '/contacts/search').length, 2);
+  const traidos = await admin.query<{ ghl_contact_id: string; id: string }>(
+    `select ghl_contact_id, id from negocio.contactos where ghl_contact_id = any($1::text[])`,
+    [[idLead, idSocio]],
+  );
+  assert.deepEqual(traidos.rows.map((f) => f.ghl_contact_id), [idLead]);
+  const rec = await recepcion(g.recording_id!);
+  assert.equal(rec?.contacto_id, traidos.rows[0]!.id);
+  assert.equal(rec?.resultado_en_ghl, `traido_de_ghl: ${lead} · etiqueta_puesta: asistio`);
+});
+
+test('dos correos en GHL y ninguno se llama como el título: no se trae nada ni se guarda', async () => {
+  const a = 'cliente-g1-439@ejemplo.test';
+  const b = 'cliente-g2-439@ejemplo.test';
+  const idA = `${MARCA}${randomUUID()}`;
+  const idB = `${MARCA}${randomUUID()}`;
+  ghl.buscar = (c) =>
+    c === a ? [{ id: idA, email: a, firstName: 'Ana', lastName: 'Uno' }] : c === b ? [{ id: idB, email: b, firstName: 'Beto', lastName: 'Dos' }] : [];
+  const g = conSocio(8, a, b);
+  assert.deepEqual((await enviar(g)).cuerpo, { recibido: true, estado: 'sin_lead', ya_estaba: false });
+  const rec = await recepcion(g.recording_id!);
+  assert.equal(rec?.llamada_id, null);
+  assert.match(rec?.resultado_en_ghl ?? '', /^ambiguo_en_ghl: 2 contactos en GHL .* ninguno se llama como el título «LEAD DE PRUEBA»$/);
+  const traidos = await admin.query(`select 1 from negocio.contactos where ghl_contact_id = any($1::text[])`, [[idA, idB]]);
+  assert.equal(traidos.rowCount, 0);
+  assert.equal(etiquetados().length, 0);
+});
+
+test('el correo en GHL le gana a la cita: la llamada va al contacto del correo, no al citado', async () => {
+  // Un contacto de la base con cita a esa hora y el nombre del título, pero con OTRO correo.
+  const citado = await contacto('citado-h-439@ejemplo.test', 'Lead de Prueba');
+  await cita(citado.id, dia(9));
+  // El invitado no está en la base, pero GHL sí lo tiene.
+  const correo = 'lead-h-439@ejemplo.test';
+  const ghlId = `${MARCA}${randomUUID()}`;
+  ghl.buscar = (c) => (c === correo ? [{ id: ghlId, email: correo, firstName: 'Lead', lastName: 'H' }] : []);
+  ghl.contacto = (id) => (id === ghlId ? { id: ghlId, email: correo, firstName: 'Lead', lastName: 'H', tags: [] } : null);
+  const g = grabacion(9, correo);
+  assert.deepEqual((await enviar(g)).cuerpo, { recibido: true, estado: 'guardada', ya_estaba: false });
+  const traido = await unaFila<{ id: string }>(admin, `select id from negocio.contactos where ghl_contact_id = $1`, [ghlId]);
+  assert.ok(traido);
+  const rec = await recepcion(g.recording_id!);
+  assert.equal(rec?.contacto_id, traido.id);
+  assert.notEqual(rec?.contacto_id, citado.id);
+});
+
+test('si GHL no lo tiene, entra la cita del que se llama como el título', async () => {
+  const citado = await contacto('citado-i-439@ejemplo.test', 'Lead de Prueba');
+  await cita(citado.id, dia(10));
+  const g = grabacion(10, 'nadie-i-439@ejemplo.test');
+  assert.deepEqual((await enviar(g)).cuerpo, { recibido: true, estado: 'guardada', ya_estaba: false });
+  const rec = await recepcion(g.recording_id!);
+  assert.equal(rec?.contacto_id, citado.id);
+  assert.equal(rec?.resultado_en_ghl, 'no_esta_en_ghl · etiqueta_puesta: asistio');
+  const vinculo = await unaFila<{ vinculada_por: string }>(
+    admin,
+    `select vinculada_por from negocio.recepciones_de_fathom where recording_id = $1`,
+    [g.recording_id],
+  );
+  assert.equal(vinculo?.vinculada_por, 'cita');
 });

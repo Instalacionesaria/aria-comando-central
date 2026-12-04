@@ -175,7 +175,10 @@ export async function POST(peticion: Request): Promise<Response> {
     const acceso = await conIdentidad((db) => resolverAccesoAGhl(db, orgId, { id: ambito.cuentas[0], esPorOmision: true }));
 
     try {
-      let r = await conOrganizacion(ambito, () => guardarReunionDeFathom(entrada));
+      // Con acceso a GHL, la primera pasada deja la cita para después: si ningún correo casa en la base, se buscan en
+      // GHL antes (un correo es más seguro que una cita), y la cita entra recién al volver a procesar.
+      const primera = { ...entrada, dejarLaCitaParaDespues: acceso.tipo === 'listo' };
+      let r = await conOrganizacion(ambito, () => guardarReunionDeFathom(primera));
       // ── 6 · GoHighLevel (la 123): traer al lead que falta y poner la etiqueta ──
       r = await pasoEnGhl(ambito, acceso, entrada, r);
       return ok({ recibido: true, estado: r.estado, ya_estaba: r.yaEstaba });
@@ -202,8 +205,9 @@ export async function POST(peticion: Request): Promise<Response> {
  * El paso en GoHighLevel. Nunca lanza por GHL: lo que pasa queda en `resultado_en_ghl` y la respuesta sigue siendo 200.
  * Sí deja pasar una falla de NUESTRA base al volver a procesar (la ruta decide qué hacer con ella).
  *
- *   · `sin_lead` (era venta, había correo y ningún contacto casó): busca los correos en GHL; si uno existe, lo trae y
- *     vuelve a procesar la grabación, que ahora sí tiene lead.
+ *   · `sin_lead` (era venta, había correo y ningún contacto casó): busca todos los correos en GHL; si queda UN lead
+ *     (uno solo en GHL, o uno solo con el nombre del título), lo trae. Haya traído o no, vuelve a procesar la
+ *     grabación, ahora con la cita permitida: con el lead traído casa por correo; si no, puede casar por cita y nombre.
  *   · `guardada` (y no repetida): le pone «asistio» al contacto en GHL.
  */
 async function pasoEnGhl(
@@ -225,17 +229,20 @@ async function pasoEnGhl(
   if (actual.estado === 'sin_lead' && actual.candidatos.length > 0) {
     let traido;
     try {
-      traido = await traerElLeadDeGhl(listo, ambito, actual.candidatos);
+      traido = await traerElLeadDeGhl(listo, ambito, actual.candidatos, actual.nombreDelTitulo);
     } catch (e) {
       traido = { tipo: 'fallo' as const, texto: e instanceof Error ? e.message : String(e) };
     }
-    if (traido.tipo === 'traido') {
-      actual = await conOrganizacion(ambito, () => guardarReunionDeFathom({ ...entrada, reprocesarSinLead: true }));
-      await anotarResultadoEnGhl(ambito, recordingId, `traido_de_ghl: ${traido.correo}`);
-    } else {
-      await anotarResultadoEnGhl(ambito, recordingId, traido.tipo === 'no_esta' ? 'no_esta_en_ghl' : `busqueda_fallo: ${traido.texto}`);
-      return actual;
-    }
+    const nota =
+      traido.tipo === 'traido'
+        ? `traido_de_ghl: ${traido.correo}`
+        : traido.tipo === 'no_esta'
+          ? 'no_esta_en_ghl'
+          : traido.tipo === 'ambiguo'
+            ? `ambiguo_en_ghl: ${traido.texto}`
+            : `busqueda_fallo: ${traido.texto}`;
+    actual = await conOrganizacion(ambito, () => guardarReunionDeFathom({ ...entrada, reprocesarSinLead: true }));
+    await anotarResultadoEnGhl(ambito, recordingId, nota);
   }
 
   if (actual.estado === 'guardada' && actual.contactoId) {

@@ -10,18 +10,26 @@
 // recibe y la RLS lo rechazaría) y con `cuenta_id` explícito. No emite eventos (la 332) ni toca el analizador de tl;dv.
 //
 // ═══════════════════════════════════════════════════════════════════════════════
-// CÓMO SE ENCUENTRA AL LEAD (decisiones del usuario, 2026-11-13)
+// CÓMO SE ENCUENTRA AL LEAD (decisiones del usuario del 2026-11-13; el nombre y el «no adivinar», del 2026-12-03)
+//
+// La regla de oro: NUNCA se adivina. Si no queda UN solo contacto, la llamada no se guarda (`ambiguo`, con los
+// candidatos en el motivo): guardarla en el lead equivocado es peor que no guardarla, porque los agentes la leen como
+// de ese lead.
 //
 //   1. POR CORREO: cada candidato (un invitado con correo que no es del equipo; primero los externos) contra
 //      `contactos.email` de la subcuenta, sin mayúsculas ni espacios, sin los que el CRM dio de baja (108). Si casa
 //      algún externo, sólo cuentan los externos.
 //        · uno → ése;
 //        · varios (el correo no es único en `contactos`, o el lead vino con su socio) → si exactamente uno tiene una
-//          cita a ±12 h, ése; si no, el de alta más reciente, marcado `ambiguo`.
-//   2. POR CITA, si ningún correo casó: si exactamente UN contacto de la subcuenta tiene una cita a ±12 h de la
-//      llamada, ése (es la misma regla que `lib/negocio/vinculoDeLlamadas.ts`). Cubre el caso de que el calendario no
-//      traiga al lead como invitado.
-//   3. Si no: `sin_lead` (había un correo y no casó) o `sin_correo_externo` (no había ninguno).
+//          cita a ±12 h, ése; si no, entre los que tienen cita (o entre todos, si ninguno la tiene), el único que se
+//          llama como el título («{{contact.name}} - ARIA», `mismoNombre`); si no queda uno → `ambiguo`.
+//   2. EN GHL (lo hace la ruta, `lib/fathom/ghl.ts`): si ningún correo casó en la base, se buscan en GHL antes que la
+//      cita, porque un correo es más seguro que una cita. Para eso la ruta pide la primera pasada con
+//      `dejarLaCitaParaDespues` y, después de GHL, la vuelve a pedir sin él.
+//   3. POR CITA, si ningún correo casó (ni en la base ni en GHL): entre los contactos con una cita a ±12 h de la
+//      llamada, el único que se llama como el título. Sin nombre en el título (no debería pasar: la plantilla lo
+//      trae), sólo si hay UN contacto con cita. Varios con el mismo nombre → `ambiguo`.
+//   4. Si no: `sin_lead` (había un correo y no casó) o `sin_correo_externo` (no había ninguno).
 //
 // Las citas que cuentan son las vigentes: ni dadas de baja en el CRM ni canceladas.
 //
@@ -30,7 +38,8 @@
 //
 // Fathom reintenta lo que no recibe un 2xx, con el mismo `webhook-id`. La recepción es única por grabación: un envío
 // repetido no hace nada («ya estaba»). La excepción es una recepción que quedó en `error` (la escribe
-// `registrarErrorDeFathom` en otra transacción): ésa se reprocesa entera.
+// `registrarErrorDeFathom` en otra transacción): ésa se reprocesa entera. Y la ruta reprocesa una `sin_lead` después de
+// ir a GHL (`reprocesarSinLead`).
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { sql, type Insertable } from 'kysely';
@@ -39,11 +48,18 @@ import { HORAS_DEL_VINCULO_POR_CITA } from '../negocio/vinculoDeLlamadas.ts';
 import { cancelada } from '../negocio/citasAlcanzables.ts';
 import type { FathomMeeting } from '../analizadores/nucleo/fathom.ts';
 import type { TablaRecepcionesDeFathom } from '../datos/esquema.ts';
-import { esVentaPorTitulo } from './clasificar.ts';
+import { esVentaPorTitulo, mismoNombre } from './clasificar.ts';
 import { correoComparable, participantesDe, type Participante } from './participantes.ts';
 import { duracionDe, transcripcionDe } from './transcripcion.ts';
 
-export type EstadoDeFathom = 'guardada' | 'no_es_venta' | 'sin_correo_externo' | 'sin_lead' | 'sin_transcripcion' | 'error';
+export type EstadoDeFathom =
+  | 'guardada'
+  | 'no_es_venta'
+  | 'sin_correo_externo'
+  | 'sin_lead'
+  | 'ambiguo'
+  | 'sin_transcripcion'
+  | 'error';
 
 /** Los usuarios de la organización: su correo y su id. Los lee la ruta en identidad. */
 export interface MiembroDelEquipo {
@@ -62,6 +78,11 @@ export interface EntradaDeFathom {
    * tiene a quién pertenecer. Sin esto, una recepción que no está en `error` no se vuelve a procesar.
    */
   reprocesarSinLead?: boolean;
+  /**
+   * Si ningún correo casa en la base, NO probar todavía la cita: la ruta va a buscar esos correos en GHL primero (un
+   * correo es más seguro que una cita) y después vuelve a procesar sin esto. Sin acceso a GHL, la ruta no lo pide.
+   */
+  dejarLaCitaParaDespues?: boolean;
 }
 
 export interface ResultadoDeFathom {
@@ -74,12 +95,15 @@ export interface ResultadoDeFathom {
   contactoId: string | null;
   /** Los correos candidatos a lead, en orden (los externos primero): la ruta los busca en GHL si quedó `sin_lead`. */
   candidatos: string[];
+  /** El nombre del lead que trae el título de venta (para desempatar en GHL). `null` si no es venta. */
+  nombreDelTitulo: string | null;
 }
 
 interface Vinculo {
   contactoId: string | null;
   citaId: string | null;
   por: 'correo' | 'cita' | null;
+  /** Quedó más de un contacto posible y no se eligió ninguno (`contactoId` es null). */
   ambiguo: boolean;
   correo: string | null;
   motivo: string | null;
@@ -128,15 +152,54 @@ function citaUnica(citas: Map<string, string[]>, contactoId: string): string | n
   return suyas.length === 1 ? (suyas[0] ?? null) : null;
 }
 
-async function buscarLead(cuentaId: string, candidatos: string[], externos: string[], fecha: Date | null): Promise<Vinculo> {
+interface Posible {
+  id: string;
+  email: string | null;
+  nombre: string;
+}
+
+/** Los nombres de los contactos (vigentes) con esos ids. */
+async function contactosPorId(cuentaId: string, ids: string[]): Promise<Posible[]> {
+  if (ids.length === 0) return [];
+  return (
+    await sql<Posible>`
+      select k.id, lower(btrim(k.email)) as email, k.nombre
+        from negocio.contactos k
+       where k.cuenta_id = ${cuentaId}
+         and k.baja_en_el_crm is null
+         and k.id = any(${ids}::uuid[])
+       order by k.id`.execute(datos())
+  ).rows;
+}
+
+function sinElegir(motivo: string, correo: string | null): Vinculo {
+  return { contactoId: null, citaId: null, por: null, ambiguo: true, correo, motivo };
+}
+
+function lista(posibles: Posible[]): string {
+  return posibles
+    .slice(0, 5)
+    .map((k) => `${k.nombre || 'sin nombre'}${k.email ? ` <${k.email}>` : ''}`)
+    .join(', ');
+}
+
+async function buscarLead(
+  cuentaId: string,
+  candidatos: string[],
+  externos: string[],
+  fecha: Date | null,
+  nombreDelTitulo: string | null,
+  dejarLaCitaParaDespues: boolean,
+): Promise<Vinculo> {
   const citas = await citasCercanas(cuentaId, fecha);
+  const delTitulo = nombreDelTitulo ? `«${nombreDelTitulo}»` : '(el título no trae nombre)';
 
   const todosPorCorreo =
     candidatos.length === 0
       ? []
       : (
-          await sql<{ id: string; email: string }>`
-            select k.id, lower(btrim(k.email)) as email
+          await sql<Posible>`
+            select k.id, lower(btrim(k.email)) as email, k.nombre
               from negocio.contactos k
              where k.cuenta_id = ${cuentaId}
                and k.baja_en_el_crm is null
@@ -144,7 +207,7 @@ async function buscarLead(cuentaId: string, candidatos: string[], externos: stri
              order by k.alta_en_el_crm desc nulls last, k.id`.execute(datos())
         ).rows;
   // Si casó algún invitado externo, el lead está entre ellos: un interno que también es contacto no compite.
-  const deExternos = todosPorCorreo.filter((k) => externos.includes(k.email));
+  const deExternos = todosPorCorreo.filter((k) => k.email !== null && externos.includes(k.email));
   const porCorreo = deExternos.length > 0 ? deExternos : todosPorCorreo;
 
   const primero = porCorreo[0];
@@ -152,46 +215,93 @@ async function buscarLead(cuentaId: string, candidatos: string[], externos: stri
     const k = primero;
     return { contactoId: k.id, citaId: citaUnica(citas, k.id), por: 'correo', ambiguo: false, correo: k.email, motivo: null };
   }
-  if (porCorreo.length > 1 && primero) {
+  if (porCorreo.length > 1) {
+    // 1º la cita: el único con una cita a ±12 h.
     const conCita = porCorreo.filter((k) => citas.has(k.id));
     const unico = conCita[0];
     if (conCita.length === 1 && unico) {
-      const k = unico;
       return {
-        contactoId: k.id,
-        citaId: citaUnica(citas, k.id),
+        contactoId: unico.id,
+        citaId: citaUnica(citas, unico.id),
         por: 'correo',
         ambiguo: false,
-        correo: k.email,
+        correo: unico.email,
         motivo: `${porCorreo.length} contactos con esos correos; desempató la cita.`,
       };
     }
-    // Ya vienen por alta más reciente.
-    const k = primero;
+    // 2º el nombre del título, entre los que tienen cita (o entre todos, si ninguno la tiene).
+    const entre = conCita.length > 1 ? conCita : porCorreo;
+    const porNombre = entre.filter((k) => mismoNombre(k.nombre, nombreDelTitulo));
+    const elDelNombre = porNombre[0];
+    if (porNombre.length === 1 && elDelNombre) {
+      return {
+        contactoId: elDelNombre.id,
+        citaId: citaUnica(citas, elDelNombre.id),
+        por: 'correo',
+        ambiguo: false,
+        correo: elDelNombre.email,
+        motivo: `${porCorreo.length} contactos con esos correos${conCita.length > 1 ? `, ${conCita.length} con cita` : ''}; desempató el nombre del título ${delTitulo}.`,
+      };
+    }
+    return sinElegir(
+      `${porCorreo.length} contactos con esos correos (${lista(porCorreo)})` +
+        `${conCita.length > 1 ? `, ${conCita.length} con cita a ±12 h` : ', ninguno con cita a ±12 h'}, y ` +
+        `${porNombre.length === 0 ? 'ninguno' : porNombre.length} se llama como el título ${delTitulo}: no se elige.`,
+      primero?.email ?? candidatos[0] ?? null,
+    );
+  }
+
+  // Ningún correo casó. Si la ruta va a buscar los correos en GHL, la cita espera.
+  if (candidatos.length > 0 && dejarLaCitaParaDespues) {
     return {
-      contactoId: k.id,
-      citaId: citaUnica(citas, k.id),
-      por: 'correo',
-      ambiguo: true,
-      correo: k.email,
-      motivo: `${porCorreo.length} contactos con esos correos y ninguna cita única: se eligió el de alta más reciente.`,
+      contactoId: null,
+      citaId: null,
+      por: null,
+      ambiguo: false,
+      correo: candidatos[0] ?? null,
+      motivo: `Ningún contacto de la subcuenta con ${candidatos.length === 1 ? 'el correo' : 'los correos'} ${candidatos.join(', ')}: se buscan en GHL antes que la cita.`,
     };
   }
 
-  // Ningún correo casó: la cita, si es de UN solo contacto.
-  const citados = [...citas.keys()];
-  const contactoId = citados[0];
-  if (citados.length === 1 && contactoId) {
-    return {
-      contactoId,
-      citaId: citaUnica(citas, contactoId),
-      por: 'cita',
-      ambiguo: false,
-      correo: candidatos[0] ?? null,
-      motivo: candidatos.length > 0 ? 'Ningún correo casó; lo encontró la única cita a ±12 h.' : 'Sin correo de invitados; lo encontró la única cita a ±12 h.',
-    };
+  // La cita: entre los contactos con cita a ±12 h, el único que se llama como el título.
+  const citados = await contactosPorId(cuentaId, [...citas.keys()]);
+  const sinCorreo = candidatos.length > 0 ? 'Ningún correo casó' : 'Sin correo de invitados';
+  if (nombreDelTitulo) {
+    const porNombre = citados.filter((k) => mismoNombre(k.nombre, nombreDelTitulo));
+    const k = porNombre[0];
+    if (porNombre.length === 1 && k) {
+      return {
+        contactoId: k.id,
+        citaId: citaUnica(citas, k.id),
+        por: 'cita',
+        ambiguo: false,
+        correo: candidatos[0] ?? null,
+        motivo: `${sinCorreo}; lo encontró su cita a ±12 h y su nombre ${delTitulo}.`,
+      };
+    }
+    if (porNombre.length > 1) {
+      return sinElegir(
+        `${sinCorreo}; ${porNombre.length} contactos con cita a ±12 h se llaman ${delTitulo} (${lista(porNombre)}): no se elige.`,
+        candidatos[0] ?? null,
+      );
+    }
+  } else {
+    const k = citados[0];
+    if (citados.length === 1 && k) {
+      return {
+        contactoId: k.id,
+        citaId: citaUnica(citas, k.id),
+        por: 'cita',
+        ambiguo: false,
+        correo: candidatos[0] ?? null,
+        motivo: `${sinCorreo}; el título no trae nombre y lo encontró la única cita a ±12 h.`,
+      };
+    }
   }
-  const deCitas = citados.length > 1 ? ` ${citados.length} contactos con cita a ±12 h: no se elige.` : ' Ninguna cita a ±12 h.';
+  const deCitas =
+    citados.length === 0
+      ? ' Ninguna cita a ±12 h.'
+      : ` ${citados.length} ${citados.length === 1 ? 'contacto' : 'contactos'} con cita a ±12 h y ninguno se llama ${delTitulo}.`;
   return {
     contactoId: null,
     citaId: null,
@@ -269,7 +379,14 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
   const r = e.reunion;
   const clasificacion = esVentaPorTitulo(r.meeting_title, r.title);
   const { participantes, candidatos, externos } = participantesDe(r, e.equipo.map((m) => m.email));
-  const vinculo = await buscarLead(e.cuentaId, candidatos, externos, fechaDe(r));
+  const vinculo = await buscarLead(
+    e.cuentaId,
+    candidatos,
+    externos,
+    fechaDe(r),
+    clasificacion.nombre,
+    e.dejarLaCitaParaDespues === true,
+  );
   const transcripcion = transcripcionDe(r);
 
   let estado: EstadoDeFathom;
@@ -278,7 +395,7 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
     estado = 'no_es_venta';
     motivo = `Ningún título tiene la forma «<nombre> - ARIA» (calendario: ${JSON.stringify(r.meeting_title ?? null)}, grabación: ${JSON.stringify(r.title ?? null)}).`;
   } else if (!vinculo.contactoId) {
-    estado = candidatos.length > 0 ? 'sin_lead' : 'sin_correo_externo';
+    estado = vinculo.ambiguo ? 'ambiguo' : candidatos.length > 0 ? 'sin_lead' : 'sin_correo_externo';
   } else if (!transcripcion) {
     estado = 'sin_transcripcion';
     motivo = 'Fathom mandó la grabación sin transcripción.';
@@ -297,7 +414,7 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
     estado,
     motivo: motivo ? motivo.slice(0, 2000) : null,
   }, e.reprocesarSinLead === true);
-  const base = { contactoId: vinculo.contactoId, candidatos };
+  const base = { contactoId: vinculo.contactoId, candidatos, nombreDelTitulo: clasificacion.nombre };
   if (!recepcionId) return { estado, yaEstaba: true, recepcionId: null, llamadaId: null, ...base };
   if (estado !== 'guardada' || !vinculo.contactoId || !transcripcion) {
     return { estado, yaEstaba: false, recepcionId, llamadaId: null, ...base };

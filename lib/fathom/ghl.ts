@@ -4,9 +4,9 @@
 // LAS DOS COSAS QUE HACE
 //
 //   1. TRAER AL LEAD QUE FALTA. Si el correo del lead no está todavía en nuestra base (la llamada quedó «sin_lead»),
-//      lo busca en GHL por correo, en el orden de los candidatos (los externos primero, como decide `participantes.ts`).
-//      El primero que GHL tenga se trae a negocio.contactos con `refrescarUnContacto` (la misma lectura que usa la
-//      ficha), y la ruta vuelve a procesar la grabación: ahora el lead ya está y la llamada se guarda.
+//      busca en GHL todos los correos candidatos. Si GHL tiene uno solo, o varios y uno solo se llama como el título,
+//      ése se trae a negocio.contactos con `refrescarUnContacto` (la misma lectura que usa la ficha), y la ruta vuelve a
+//      procesar la grabación: ahora el lead ya está y la llamada se guarda. Si no queda uno, no se trae nada.
 //   2. PONER LA ETIQUETA. Cuando la transcripción quedó guardada, le pone al contacto, en GHL, la etiqueta «asistio»,
 //      para que el equipo sepa desde GHL que ese lead tiene su transcripción en Supabase. `ponerEtiquetas` SUMA: no
 //      borra las que el contacto ya tiene.
@@ -22,7 +22,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { conOrganizacion, datos } from '../datos/contexto.ts';
-import { contactoPorCorreo, ponerEtiquetas, type FalloDeGhl } from '../ghl/cliente.ts';
+import { contactoPorCorreo, nombreDe, ponerEtiquetas, type FalloDeGhl } from '../ghl/cliente.ts';
+import { mismoNombre } from './clasificar.ts';
 import type { AmbitoDeUnCliente } from '../negocio/ambitoDelCliente.ts';
 import { refrescarUnContacto } from '../negocio/sincronizar.ts';
 
@@ -45,28 +46,61 @@ export function textoDelFallo(f: FalloDeGhl): string {
 export type LeadTraido =
   | { tipo: 'traido'; correo: string; ghlContactId: string }
   | { tipo: 'no_esta' }
+  | { tipo: 'ambiguo'; texto: string }
   | { tipo: 'fallo'; texto: string };
 
+/** Cuántos correos se preguntan a GHL como mucho (uno por pedido). Una reunión de venta tiene dos o tres. */
+const MAXIMO_DE_CORREOS = 5;
+
 /**
- * Busca en GHL, por correo y en orden, al primer candidato que exista, y lo trae a negocio.contactos.
+ * Busca en GHL, por correo, TODOS los candidatos (hasta `MAXIMO_DE_CORREOS`) y trae a negocio.contactos al lead, sólo si
+ * queda UNO (decisión del usuario del 2026-12-03: no adivinar):
+ *
+ *   · ninguno en GHL → `no_esta`;
+ *   · uno → ése;
+ *   · varios → el único que se llama como el título («{{contact.name}} - ARIA», `mismoNombre`); si no queda uno →
+ *     `ambiguo`, y no se trae nada.
+ *
  * Un fallo de GHL corta la búsqueda: no se sigue probando correos con un GHL que no responde.
  */
 export async function traerElLeadDeGhl(
   acceso: AccesoListo,
   ambito: AmbitoDeUnCliente,
   candidatos: readonly string[],
+  nombreDelTitulo: string | null,
 ): Promise<LeadTraido> {
-  for (const correo of candidatos) {
+  const encontrados: { correo: string; id: string; nombre: string | null }[] = [];
+  for (const correo of candidatos.slice(0, MAXIMO_DE_CORREOS)) {
     const r = await contactoPorCorreo(acceso, correo);
     if (r.tipo === 'fallo') return { tipo: 'fallo', texto: textoDelFallo(r.fallo) };
-    const id = r.datos?.id;
-    if (!id) continue;
-    const refresco = await conOrganizacion(ambito, () => refrescarUnContacto(acceso, id));
-    if (refresco.tipo === 'listo') return { tipo: 'traido', correo, ghlContactId: id };
-    if (refresco.tipo === 'fallo') return { tipo: 'fallo', texto: textoDelFallo(refresco.fallo) };
-    if (refresco.tipo === 'salteado') return { tipo: 'fallo', texto: `GHL lo tiene pero no se pudo guardar: ${refresco.motivo}` };
-    // 'no_esta_en_el_crm': lo borraron entre la búsqueda y la lectura. Se sigue con el siguiente correo.
+    const contacto = r.datos;
+    const id = contacto?.id;
+    if (!contacto || !id || encontrados.some((e) => e.id === id)) continue;
+    encontrados.push({ correo, id, nombre: nombreDe(contacto) });
   }
+  if (encontrados.length === 0) return { tipo: 'no_esta' };
+
+  let elegido = encontrados[0];
+  if (encontrados.length > 1) {
+    const porNombre = encontrados.filter((e) => mismoNombre(e.nombre, nombreDelTitulo));
+    if (porNombre.length !== 1) {
+      const delTitulo = nombreDelTitulo ? `«${nombreDelTitulo}»` : '(el título no trae nombre)';
+      const quienes = encontrados.map((e) => `${e.nombre ?? 'sin nombre'} <${e.correo}>`).join(', ');
+      return {
+        tipo: 'ambiguo',
+        texto: `${encontrados.length} contactos en GHL (${quienes}) y ${porNombre.length === 0 ? 'ninguno' : porNombre.length} se llama como el título ${delTitulo}`,
+      };
+    }
+    elegido = porNombre[0];
+  }
+  if (!elegido) return { tipo: 'no_esta' };
+  const { id, correo } = elegido;
+
+  const refresco = await conOrganizacion(ambito, () => refrescarUnContacto(acceso, id));
+  if (refresco.tipo === 'listo') return { tipo: 'traido', correo, ghlContactId: id };
+  if (refresco.tipo === 'fallo') return { tipo: 'fallo', texto: textoDelFallo(refresco.fallo) };
+  if (refresco.tipo === 'salteado') return { tipo: 'fallo', texto: `GHL lo tiene pero no se pudo guardar: ${refresco.motivo}` };
+  // 'no_esta_en_el_crm': lo borraron entre la búsqueda y la lectura.
   return { tipo: 'no_esta' };
 }
 

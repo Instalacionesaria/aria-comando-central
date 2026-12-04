@@ -16,7 +16,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { esVentaPorTitulo, tituloDeVenta } from '../../lib/fathom/clasificar.ts';
+import { claveDelNombre, esVentaPorTitulo, mismoNombre, nombreDelTitulo, tituloDeVenta } from '../../lib/fathom/clasificar.ts';
 
 test('la plantilla de venta es venta: «{{contact.name}} - ARIA»', () => {
   assert.equal(tituloDeVenta('Juan Pérez - ARIA'), true);
@@ -73,12 +73,53 @@ test('el onboarding y todo lo demás, no', () => {
 });
 
 test('el título del calendario manda; el de la grabación sólo si el del calendario no es de venta', () => {
-  assert.deepEqual(esVentaPorTitulo('Juan - ARIA', 'Reunión con Juan'), { esVenta: true, porTitulo: 'calendario' });
-  assert.deepEqual(esVentaPorTitulo('Reunión', 'Juan - ARIA'), { esVenta: true, porTitulo: 'grabacion' });
-  assert.deepEqual(esVentaPorTitulo(null, 'Juan - ARIA'), { esVenta: true, porTitulo: 'grabacion' });
+  assert.deepEqual(esVentaPorTitulo('Juan - ARIA', 'Reunión con Juan'), { esVenta: true, porTitulo: 'calendario', nombre: 'JUAN' });
+  assert.deepEqual(esVentaPorTitulo('Reunión', 'Ana - ARIA'), { esVenta: true, porTitulo: 'grabacion', nombre: 'ANA' });
+  assert.deepEqual(esVentaPorTitulo(null, 'Juan - ARIA'), { esVenta: true, porTitulo: 'grabacion', nombre: 'JUAN' });
   assert.deepEqual(
     esVentaPorTitulo('Fase 0: Onboarding Quantum - Juan', 'Fase 0: Onboarding Quantum - Juan'),
-    { esVenta: false, porTitulo: null },
+    { esVenta: false, porTitulo: null, nombre: null },
   );
-  assert.deepEqual(esVentaPorTitulo(null, null), { esVenta: false, porTitulo: null });
+  assert.deepEqual(esVentaPorTitulo(null, null), { esVenta: false, porTitulo: null, nombre: null });
+});
+
+// ─── El nombre del título, el desempate (2026-12-03) ─────────────────────────────
+
+test('el nombre del lead es lo que va antes de « - ARIA»', () => {
+  assert.equal(nombreDelTitulo('Juan Pérez - ARIA'), 'JUAN PEREZ');
+  assert.equal(nombreDelTitulo('  María José Díaz  –  aria '), 'MARIA JOSE DIAZ');
+  assert.equal(nombreDelTitulo('Juan Pérez (Clínica Sol) - ARIA'), 'JUAN PEREZ (CLINICA SOL)');
+  assert.equal(nombreDelTitulo('Fase 0: Onboarding Quantum - Juan'), null);
+  assert.equal(nombreDelTitulo('prueba'), null);
+  assert.equal(nombreDelTitulo(null), null);
+});
+
+test('mismo nombre: las mismas palabras, sin importar mayúsculas, tildes, puntuación ni orden', () => {
+  for (const [a, b] of [
+    ['Juan Pérez', 'JUAN PEREZ'],
+    ['juan  pérez', 'Juan Perez'],
+    ['Pérez, Juan', 'Juan Pérez'],
+    ['José-Luis Ñandú', 'jose luis ñandu'],
+    ['O’Brien Ann', "ann o'brien"],
+  ]) {
+    assert.equal(mismoNombre(a, b), true, `«${a}» y «${b}» deberían ser el mismo`);
+  }
+});
+
+test('lo parecido no es el mismo nombre, y lo vacío nunca casa', () => {
+  for (const [a, b] of [
+    ['Juan Pérez', 'Juan Carlos Pérez'],
+    ['Juan Pérez', 'Juan'],
+    ['Juan', 'Juana'],
+    ['Lead 437', 'Lead de Prueba'],
+    ['', ''],
+    ['   ', '   '],
+    ['123', '123'],
+    [null, null],
+    ['Juan', null],
+  ] as const) {
+    assert.equal(mismoNombre(a, b), false, `«${a}» y «${b}» no deberían ser el mismo`);
+  }
+  assert.equal(claveDelNombre('Pérez, Juan'), 'JUAN PEREZ');
+  assert.equal(claveDelNombre('!!!'), '');
 });

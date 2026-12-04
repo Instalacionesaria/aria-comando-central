@@ -10,8 +10,9 @@
 //   · LA VENTA CON LEAD queda como dato del lead: una llamada `venta` de `fathom`, contestada, con su título, sus
 //     participantes y quién la hizo, y UNA transcripción atada al mismo lead y la misma subcuenta.
 //   · LOS REINTENTOS no duplican nada; un envío que quedó en `error` se reprocesa.
-//   · EL LEAD: por correo, sólo en la subcuenta de ARIA; con el correo repetido desempata la cita o queda `ambiguo`;
-//     sin correo, la cita única; si no, se descarta con su motivo.
+//   · EL LEAD: por correo, sólo en la subcuenta de ARIA; con varios, desempata la cita y después el nombre del título
+//     («{{contact.name}} - ARIA»); si no queda uno, NO se guarda (`ambiguo`). Sin correo, la cita del que se llama como
+//     el título; si no, se descarta con su motivo. (Sin token de GHL acá: el paso de GHL lo cuida la 439.)
 //   · LO QUE NO ES VENTA, o no tiene lead o transcripción, queda sólo en la recepción.
 //   · LA FIRMA: todo rechazo de autenticación es el mismo 403, sin tocar la base; lo firmado e ilegible es 200.
 //   · EL AISLAMIENTO: otra organización no ve la recepción.
@@ -110,12 +111,29 @@ function dia(n: number): Date {
   return d;
 }
 
-async function contacto(o: { email: string | null; cuenta?: string; altaHaceDias?: number; baja?: boolean }): Promise<string> {
+/** El nombre que trae el título de las grabaciones de prueba («Lead de Prueba - ARIA»). */
+const NOMBRE_DEL_TITULO = 'Lead de Prueba';
+
+async function contacto(o: {
+  email: string | null;
+  cuenta?: string;
+  altaHaceDias?: number;
+  baja?: boolean;
+  nombre?: string;
+}): Promise<string> {
   const fila = await unaFila<{ id: string }>(
     admin,
     `insert into negocio.contactos (org_id, cuenta_id, ghl_contact_id, nombre, email, alta_en_el_crm, baja_en_el_crm)
-     values ($1, $2, $3, 'Lead 437', $4, now() - make_interval(days => $5), $6) returning id`,
-    [principal, o.cuenta ?? cuentaAria, `${MARCA}${randomUUID()}`, o.email, o.altaHaceDias ?? 1, o.baja ? new Date() : null],
+     values ($1, $2, $3, $7, $4, now() - make_interval(days => $5), $6) returning id`,
+    [
+      principal,
+      o.cuenta ?? cuentaAria,
+      `${MARCA}${randomUUID()}`,
+      o.email,
+      o.altaHaceDias ?? 1,
+      o.baja ? new Date() : null,
+      o.nombre ?? 'Lead 437',
+    ],
   );
   assert.ok(fila);
   return fila.id;
@@ -340,8 +358,8 @@ test('un lead con el correo del dominio del equipo (interno para Fathom) se encu
 
 // ─── El correo repetido y la cita ─────────────────────────────────────────────
 
-test('el correo de dos contactos: desempata la única cita; sin cita, el de alta más reciente y «ambiguo»', async () => {
-  // Con cita: gana el que tiene la cita, aunque sea el más viejo.
+test('el correo de dos contactos: desempata la única cita; si no, el nombre del título; si tampoco, NO se guarda', async () => {
+  // Con cita: gana el que tiene la cita, aunque sea el más viejo y no se llame como el título.
   const viejo = await contacto({ email: 'doble@ejemplo.test', altaHaceDias: 30 });
   await contacto({ email: 'doble@ejemplo.test', altaHaceDias: 2 });
   const laCita = await cita(viejo, dia(7));
@@ -354,20 +372,58 @@ test('el correo de dos contactos: desempata la única cita; sin cita, el de alta
   assert.equal(rec?.ambiguo, false);
   assert.equal((await llamadasDe(viejo))[0]?.cita_id, laCita);
 
-  // Sin cita: el más reciente, marcado.
-  await contacto({ email: 'doble-b@ejemplo.test', altaHaceDias: 30 });
-  const nuevo = await contacto({ email: 'doble-b@ejemplo.test', altaHaceDias: 2 });
+  // Sin cita: gana el que se llama como el título (en otro orden y sin tildes cuenta igual), aunque sea el más viejo.
+  const elDelNombre = await contacto({ email: 'doble-b@ejemplo.test', altaHaceDias: 30, nombre: 'prueba, LEAD DE' });
+  await contacto({ email: 'doble-b@ejemplo.test', altaHaceDias: 2 });
   const g2 = grabacion(8, { calendar_invitees: invitadoExterno('doble-b@ejemplo.test') });
   await enviar(g2);
   const rec2 = await recepcion(g2.recording_id!);
   assert.equal(rec2?.estado, 'guardada');
-  assert.equal(rec2?.contacto_id, nuevo);
-  assert.equal(rec2?.ambiguo, true);
-  assert.match(rec2?.motivo ?? '', /alta más reciente/);
+  assert.equal(rec2?.contacto_id, elDelNombre);
+  assert.equal(rec2?.vinculada_por, 'correo');
+  assert.equal(rec2?.ambiguo, false);
+  assert.match(rec2?.motivo ?? '', /desempató el nombre del título/);
+
+  // Sin cita y ninguno con ese nombre: no se adivina. No hay llamada para ninguno de los dos.
+  const c1 = await contacto({ email: 'doble-c@ejemplo.test', altaHaceDias: 30 });
+  const c2 = await contacto({ email: 'doble-c@ejemplo.test', altaHaceDias: 2 });
+  const g3 = grabacion(17, { calendar_invitees: invitadoExterno('doble-c@ejemplo.test') });
+  assert.deepEqual((await enviar(g3)).cuerpo, { recibido: true, estado: 'ambiguo', ya_estaba: false });
+  const rec3 = await recepcion(g3.recording_id!);
+  assert.equal(rec3?.estado, 'ambiguo');
+  assert.equal(rec3?.contacto_id, null);
+  assert.equal(rec3?.llamada_id, null);
+  assert.equal(rec3?.ambiguo, true);
+  assert.match(rec3?.motivo ?? '', /2 contactos con esos correos.*no se elige/);
+  assert.equal((await llamadasDe(c1)).length + (await llamadasDe(c2)).length, 0);
+
+  // Dos con el mismo nombre del título: el nombre tampoco elige.
+  await contacto({ email: 'doble-d@ejemplo.test', nombre: NOMBRE_DEL_TITULO });
+  await contacto({ email: 'doble-d@ejemplo.test', nombre: NOMBRE_DEL_TITULO });
+  const g4 = grabacion(18, { calendar_invitees: invitadoExterno('doble-d@ejemplo.test') });
+  assert.deepEqual((await enviar(g4)).cuerpo, { recibido: true, estado: 'ambiguo', ya_estaba: false });
+
+  // Dos correos de clientes distintos en la reunión, los dos contactos y los dos con cita: decide el nombre.
+  const socio = await contacto({ email: 'socio-437@ejemplo.test' });
+  const lead = await contacto({ email: 'lead-con-socio-437@ejemplo.test', nombre: NOMBRE_DEL_TITULO });
+  await cita(socio, dia(19));
+  await cita(lead, dia(19));
+  const g5 = grabacion(19, {
+    calendar_invitees: [
+      { name: 'Closer', email: usuario.email, is_external: false },
+      { name: 'Socio', email: 'socio-437@ejemplo.test', is_external: true },
+      { name: 'Lead', email: 'lead-con-socio-437@ejemplo.test', is_external: true },
+    ],
+  });
+  await enviar(g5);
+  const rec5 = await recepcion(g5.recording_id!);
+  assert.equal(rec5?.estado, 'guardada');
+  assert.equal(rec5?.contacto_id, lead);
+  assert.match(rec5?.motivo ?? '', /2 con cita; desempató el nombre/);
 });
 
-test('sin correo que case: la cita única encuentra al lead; con dos citados, se descarta', async () => {
-  const citado = await contacto({ email: 'otro-correo@ejemplo.test' });
+test('sin correo que case: la cita del que se llama como el título; si no se llama así, o son dos, no se guarda', async () => {
+  const citado = await contacto({ email: 'otro-correo@ejemplo.test', nombre: NOMBRE_DEL_TITULO });
   const laCita = await cita(citado, new Date(dia(9).getTime() - 2 * 3600 * 1000));
   const g = grabacion(9, { calendar_invitees: [{ name: 'Closer', email: usuario.email, is_external: false }] });
   const r = await enviar(g);
@@ -379,12 +435,21 @@ test('sin correo que case: la cita única encuentra al lead; con dos citados, se
   assert.equal((await llamadasDe(citado))[0]?.vinculada_por, 'cita');
 
   // Una cita cancelada no cuenta.
-  const cancelado = await contacto({ email: 'cancelado@ejemplo.test' });
+  const cancelado = await contacto({ email: 'cancelado@ejemplo.test', nombre: NOMBRE_DEL_TITULO });
   await cita(cancelado, dia(10), 'cancelled');
   const g2 = grabacion(10, { calendar_invitees: [] });
   assert.deepEqual((await enviar(g2)).cuerpo, { recibido: true, estado: 'sin_correo_externo', ya_estaba: false });
 
-  // Dos contactos citados en esas horas: no se elige.
+  // UN solo contacto con cita, pero con otro nombre: antes se lo daba; ahora no (podría ser la cita de otro lead).
+  const otro = await contacto({ email: 'otro-nombre-437@ejemplo.test', nombre: 'Otra Persona' });
+  await cita(otro, dia(20));
+  const g6 = grabacion(20, { calendar_invitees: [] });
+  assert.deepEqual((await enviar(g6)).cuerpo, { recibido: true, estado: 'sin_correo_externo', ya_estaba: false });
+  const rec6 = await recepcion(g6.recording_id!);
+  assert.match(rec6?.motivo ?? '', /1 contacto con cita a ±12 h y ninguno se llama «LEAD DE PRUEBA»/);
+  assert.equal((await llamadasDe(otro)).length, 0);
+
+  // Dos contactos citados en esas horas, ninguno con el nombre: no se elige.
   const a = await contacto({ email: 'a@ejemplo.test' });
   const b = await contacto({ email: 'b@ejemplo.test' });
   await cita(a, dia(11));
@@ -393,7 +458,25 @@ test('sin correo que case: la cita única encuentra al lead; con dos citados, se
   await enviar(g3);
   const rec3 = await recepcion(g3.recording_id!);
   assert.equal(rec3?.estado, 'sin_lead');
-  assert.match(rec3?.motivo ?? '', /2 contactos con cita/);
+  assert.match(rec3?.motivo ?? '', /2 contactos con cita a ±12 h y ninguno se llama/);
+
+  // Dos citados y UNO con el nombre: ése.
+  const otroMas = await contacto({ email: 'c@ejemplo.test' });
+  const elBueno = await contacto({ email: 'd@ejemplo.test', nombre: 'Lead de Prueba' });
+  await cita(otroMas, dia(21));
+  await cita(elBueno, dia(21));
+  const g4 = grabacion(21, { calendar_invitees: invitadoExterno('desconocido-2@ejemplo.test') });
+  assert.deepEqual((await enviar(g4)).cuerpo, { recibido: true, estado: 'guardada', ya_estaba: false });
+  assert.equal((await recepcion(g4.recording_id!))?.contacto_id, elBueno);
+
+  // Dos citados con el mismo nombre del título: ambiguo, no se guarda.
+  const x = await contacto({ email: 'x@ejemplo.test', nombre: NOMBRE_DEL_TITULO });
+  const y = await contacto({ email: 'y@ejemplo.test', nombre: NOMBRE_DEL_TITULO });
+  await cita(x, dia(22));
+  await cita(y, dia(22));
+  const g5 = grabacion(22, { calendar_invitees: [] });
+  assert.deepEqual((await enviar(g5)).cuerpo, { recibido: true, estado: 'ambiguo', ya_estaba: false });
+  assert.equal((await llamadasDe(x)).length + (await llamadasDe(y)).length, 0);
 });
 
 // ─── La firma ─────────────────────────────────────────────────────────────────

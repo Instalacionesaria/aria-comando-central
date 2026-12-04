@@ -2731,7 +2731,7 @@ export interface TablaRecepcionesDeFathom {
   llamada_id: string | null;
   vinculada_por: 'correo' | 'cita' | null;
   ambiguo: Generated<boolean>;
-  estado: 'guardada' | 'no_es_venta' | 'sin_correo_externo' | 'sin_lead' | 'sin_transcripcion' | 'error';
+  estado: 'guardada' | 'no_es_venta' | 'sin_correo_externo' | 'sin_lead' | 'ambiguo' | 'sin_transcripcion' | 'error';
   motivo: string | null;
   /** Qué pasó en GHL (123): el lead traído, la etiqueta «asistio» puesta o su fallo. Nula = no hizo falta ir a GHL. */
   resultado_en_ghl: string | null;
