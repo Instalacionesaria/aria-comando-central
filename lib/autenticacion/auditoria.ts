@@ -182,7 +182,9 @@ export type Accion =
   | 'credencial_ilegible'
   // ── El ARIA MCP (Paso 1) · una subcuenta de GoHighLevel conectada o cortada. Llevan la conexión en el detalle. ──
   | 'mcp_conexion_aprobada'
-  | 'mcp_conexion_revocada';
+  | 'mcp_conexion_revocada'
+  // El Paso 2: un .md de un agente subido, restaurado o borrado desde el panel. Lleva el documento.
+  | 'mcp_documento_cambiado';
 
 /**
  * Lo único que puede ir en `detalle`. Campos todos opcionales y **todos nombrados**: la lista de abajo
@@ -195,6 +197,8 @@ export type Accion =
 export interface Detalle {
   /** La conexión del ARIA MCP, en `mcp_conexion_*`: el pedido aprobado o la conexión cortada. Un id, nunca un token. */
   conexion?: string;
+  /** El documento de un agente, en `mcp_documento_cambiado` (Paso 2). Un id, nunca el texto. */
+  documento?: string;
   /** El correo que se intentó. Lo necesita la señal 4 del 10 § 2. NUNCA la contraseña. */
   email?: string;
   /** Por qué falló, para investigar. Las tres cadenas del 02 § 4. */

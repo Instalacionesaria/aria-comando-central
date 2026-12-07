@@ -678,6 +678,10 @@ export const SIN_PANTALLA: readonly string[] = [
   'app/api/oauth/autorizar/route.ts',
   'app/api/oauth/token/route.ts',
   'app/api/oauth/revocar/route.ts',
+  // El Paso 2: el editor de instrucciones de ARIA. No es una pantalla del cliente: sólo ARIA, con `mcp.administrar`.
+  'app/api/panel-mcp/aria/documentos/route.ts',
+  'app/api/panel-mcp/aria/documentos/[id]/route.ts',
+  'app/api/panel-mcp/aria/versiones/[id]/route.ts',
 ];
 
 /**

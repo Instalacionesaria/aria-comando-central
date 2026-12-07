@@ -530,6 +530,11 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   'app/api/panel-mcp/conexiones/route.ts',
   'app/api/panel-mcp/conexiones/[id]/route.ts',
   'app/api/panel-mcp/agentes/route.ts',
+  // El Paso 2: las instrucciones y skills de los agentes, que sólo ve identidad. Sólo ARIA (`mcp.administrar` y
+  // `esDeLaPrincipal`): la lista, la subida, la historia, el texto, restaurar y borrar.
+  'app/api/panel-mcp/aria/documentos/route.ts',
+  'app/api/panel-mcp/aria/documentos/[id]/route.ts',
+  'app/api/panel-mcp/aria/versiones/[id]/route.ts',
 ];
 
 /**

@@ -11,6 +11,8 @@ import { respuestaDelProtocolo, sinCuerpoDelProtocolo } from '../../../lib/autor
 import { conIdentidad } from '../../../lib/datos/capa.ts';
 import { anotarLlamada, validarTokenDelMcp } from '../../../lib/mcp/autorizacion.ts';
 import { ejecutarHerramienta, type Resultado } from '../../../lib/mcp/ejecutar.ts';
+import { versionEntregada } from '../../../lib/mcp/documentos.ts';
+import { ejecutarDelServidor, esHerramientaDelServidor } from '../../../lib/mcp/instrucciones.ts';
 import { urlDeLosMetadatosDelRecurso } from '../../../lib/mcp/oauth.ts';
 import { ERROR_DE_PARSEO, procesarCuerpo, versionNegociada } from '../../../lib/mcp/protocolo.ts';
 
@@ -56,8 +58,17 @@ export async function POST(peticion: Request): Promise<Response> {
   const anotadas: Parameters<typeof anotarLlamada>[1][] = [];
   const ejecutar = async (nombre: string, argumentos: unknown): Promise<Resultado> => {
     const inicio = performance.now();
-    const r = await ejecutarHerramienta(nombre, argumentos, inquilino);
-    const args = (typeof argumentos === 'object' && argumentos !== null ? argumentos : {}) as Record<string, unknown>;
+    let args = (typeof argumentos === 'object' && argumentos !== null && !Array.isArray(argumentos) ? argumentos : {}) as Record<string, unknown>;
+    // Paso 2 · la corrida anota qué versión de las instrucciones recibió el agente (la última entrega de esta conexión),
+    // salvo que el agente mande la suya: así se sabe con qué texto corrió.
+    if (nombre === 'abrir_corrida' && args.version_del_agente === undefined && typeof args.agente === 'string') {
+      const agente = args.agente;
+      const version = await conIdentidad((db) => versionEntregada(db, inquilino.conexionId, agente));
+      if (version) args = { ...args, version_del_agente: version };
+    }
+    const r = esHerramientaDelServidor(nombre)
+      ? await conIdentidad((db) => ejecutarDelServidor(db, nombre, args, inquilino))
+      : await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' ? args : argumentos, inquilino);
     const valor = (r.ok && typeof r.valor === 'object' && r.valor !== null ? r.valor : {}) as Record<string, unknown>;
     const corrida = [args.corrida_id, valor.corrida_id].find((x) => typeof x === 'string');
     anotadas.push({

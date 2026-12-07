@@ -2261,6 +2261,44 @@ export interface TablaLlamadasDelMcp {
   ocurrio_el: Generated<Date>;
 }
 
+/** Un .md de un agente: sus instrucciones, una skill o la guía de la entrevista (136). Sin org_id, el base de ARIA. */
+export interface TablaDocumentosDeLosAgentes {
+  id: Generated<string>;
+  agente: string;
+  tipo: 'instrucciones' | 'skill' | 'guia_de_entrevista';
+  nombre: string;
+  org_id: string | null;
+  cuenta_id: string | null;
+  borrado_el: Date | null;
+  creado_el: Generated<Date>;
+}
+
+/** Cada versión de un documento de un agente (136). Sólo se agregan; publicar un borrador es lo único que cambia. */
+export interface TablaVersionesDeLosDocumentos {
+  id: Generated<string>;
+  documento_id: string;
+  numero: number;
+  contenido: string;
+  sha256: string;
+  bytes: number;
+  origen: 'subida' | 'restauracion' | 'ia';
+  basada_en_version_id: string | null;
+  estado: Generated<'publicada' | 'borrador'>;
+  nota: string | null;
+  creada_por: string | null;
+  creada_el: Generated<Date>;
+}
+
+/** Cada vez que un agente pidió un documento por el ARIA MCP (136). */
+export interface TablaEntregasDeLosDocumentos {
+  id: Generated<string>;
+  conexion_id: string;
+  version_id: string;
+  agente: string;
+  parte: number;
+  entregada_el: Generated<Date>;
+}
+
 /** A qué clientes entra una persona limitada (080). */
 export interface TablaUsuariosCuentas {
   org_id: string;
@@ -2841,6 +2879,9 @@ export interface BaseDeDatos {
   conexiones_del_mcp: TablaConexionesDelMcp;
   tokens_del_mcp: TablaTokensDelMcp;
   llamadas_del_mcp: TablaLlamadasDelMcp;
+  documentos_de_los_agentes: TablaDocumentosDeLosAgentes;
+  versiones_de_los_documentos: TablaVersionesDeLosDocumentos;
+  entregas_de_los_documentos: TablaEntregasDeLosDocumentos;
   pedidos_de_borrado_de_meta: TablaPedidosDeBorradoDeMeta;
   acuerdos: TablaAcuerdos;
   participacion_en_benchmarks: VistaParticipacionEnBenchmarks;

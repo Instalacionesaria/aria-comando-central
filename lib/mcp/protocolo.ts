@@ -16,6 +16,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { esquemaDe, herramientasDe } from './herramientas.ts';
+import { HERRAMIENTAS_DEL_SERVIDOR } from './instrucciones.ts';
 import type { InquilinoDelMcp } from './inquilino.ts';
 import type { Resultado } from './ejecutar.ts';
 
@@ -26,8 +27,9 @@ const ULTIMA = VERSIONES[VERSIONES.length - 1]!;
 export const SERVIDOR = { name: 'ARIA MCP', version: '1.0.0' } as const;
 
 const INSTRUCCIONES =
-  'Herramientas de ARIA para los managed agents: abre una corrida con abrir_corrida, lee con expediente y leer_*, y ' +
-  'guarda con registrar_* o guardar_*. La subcuenta la pone el servidor: nunca mandes location_id.';
+  'Herramientas de ARIA para los managed agents. Lo primero, siempre: leer_instrucciones con tu clave de agente, y ' +
+  'seguirlas. Después abre una corrida con abrir_corrida, lee con expediente y leer_*, y guarda con registrar_* o ' +
+  'guardar_*. La subcuenta la pone el servidor: nunca mandes location_id.';
 
 /** Lo que el endpoint le pasa al protocolo: quién llama y cómo se corre una herramienta. */
 export interface ContextoDelProtocolo {
@@ -78,7 +80,11 @@ export async function procesarMensaje(mensaje: unknown, ctx: ContextoDelProtocol
       return resultado(id, {});
     case 'tools/list':
       return resultado(id, {
-        tools: herramientasDe(ctx.inquilino).map((h) => ({ name: h.nombre, description: h.descripcion, inputSchema: esquemaDe(h) })),
+        tools: [
+          // Las del servidor primero: `leer_instrucciones` es lo primero que tiene que hacer el agente (Paso 2).
+          ...HERRAMIENTAS_DEL_SERVIDOR.map((h) => ({ name: h.nombre, description: h.descripcion, inputSchema: h.esquema })),
+          ...herramientasDe(ctx.inquilino).map((h) => ({ name: h.nombre, description: h.descripcion, inputSchema: esquemaDe(h) })),
+        ],
       });
     case 'tools/call': {
       if (typeof params.name !== 'string') return falla(id, -32602, 'Falta el nombre de la herramienta.');

@@ -17,6 +17,7 @@ import Conexiones from './Conexiones.jsx';
 import Integracion from './Integracion.jsx';
 import Agentes from './Agentes.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
+import EditorDeInstrucciones from './EditorDeInstrucciones.jsx';
 
 export default function PanelMcp() {
   const sesion = useSesion();
@@ -65,6 +66,7 @@ export default function PanelMcp() {
           <Integracion sesion={sesion} />
           <Agentes />
           {esDeLaPlataforma ? <AltaDePersona sesion={sesion} /> : null}
+          {sesion?.puedeAdministrarElMcp ? <EditorDeInstrucciones /> : null}
         </div>
       </main>
     </div>

@@ -183,6 +183,8 @@ export async function GET(peticion: Request): Promise<Response> {
     puedeCrearClientes: contexto.permisos.has('cuentas.crear'),
     puedeEditarClientes: contexto.permisos.has('cuentas.editar'),
     puedeVincularClientes: contexto.permisos.has('cuentas.vincular'),
+    // El editor de instrucciones de los agentes del panel ARIA MCP (Paso 2): sólo ARIA.
+    puedeAdministrarElMcp: contexto.permisos.has('mcp.administrar') && deLaPrincipal,
   });
 }
 

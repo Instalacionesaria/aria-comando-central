@@ -111,6 +111,8 @@ export interface DatosDeSesion {
   puedeCrearClientes: boolean;
   puedeEditarClientes: boolean;
   puedeVincularClientes: boolean;
+  /** Si ve el editor de instrucciones y skills de los agentes del panel ARIA MCP (Paso 2): sólo ARIA. */
+  puedeAdministrarElMcp: boolean;
 }
 
 const SesionContexto = createContext<DatosDeSesion | null>(null);

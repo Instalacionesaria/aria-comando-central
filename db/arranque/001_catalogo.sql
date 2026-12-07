@@ -254,7 +254,10 @@ insert into identidad.permisos (clave, descripcion) values
   ('umbrales.firmar',     'Firmar el umbral de una regla de los detectores: pasa de provisional a firme'),
   -- ARIA MCP (F0, 2026-12-01): el panel `/mcp`, el único frente de la aplicación mientras `SOLO_PANEL_MCP` esté
   -- prendido (`lib/autorizacion/frente.ts`). La reciben los TRES roles por el reparto derivado.
-  ('mcp.usar',            'Usar el panel ARIA MCP: la URL y la guía para conectar, la integración de GoHighLevel y los agentes')
+  ('mcp.usar',            'Usar el panel ARIA MCP: la URL y la guía para conectar, la integración de GoHighLevel y los agentes'),
+  -- El Paso 2 del ARIA MCP: las instrucciones y skills de los agentes de todos los clientes. Sólo ARIA: se le niega al
+  -- usuario y al administrador en su reparto.
+  ('mcp.administrar',     'Ver, subir, cambiar, borrar y restaurar las instrucciones y skills de los agentes de todos los clientes')
 
 on conflict (clave) do nothing;
 
@@ -432,6 +435,8 @@ begin
                       -- La validación ejecutiva y la firma de los umbrales son del Admin (`D-11`, AG-80): un
                       -- `usuario` de Acquisition no puede saltarse la validación que pide la arquitectura.
                       and clave <> 'senales.validar'
+                      -- Las instrucciones de los agentes de todos los clientes (ARIA MCP, Paso 2): sólo la plataforma.
+                      and clave <> 'mcp.administrar'
                       and clave not like 'umbrales.%')),
 
       -- El administrador: todo lo de SU empresa, **incluidas las personas de su empresa**.
@@ -515,6 +520,8 @@ begin
                             and clave <> 'usuarios.borrar'
                             and clave <> 'roles.administrar'
                             -- La subcuenta del CRM y la marca de prueba de un cliente: sólo la plataforma.
+                            -- Las instrucciones de los agentes de todos los clientes (ARIA MCP, Paso 2): sólo la plataforma.
+                            and clave <> 'mcp.administrar'
                             and clave <> 'cuentas.vincular'))
 
       -- Acá había una cuarta fila, `('monitoreo', array['monitoreo.ver'])`, y era la única
@@ -720,7 +727,7 @@ begin
     from identidad.roles a
     join identidad.roles_permisos rp on rp.rol_id = a.id
    where a.clave = 'administrador' and a.org_id is null
-     and rp.permiso in ('usuarios.borrar', 'roles.administrar', 'cuentas.vincular');
+     and rp.permiso in ('usuarios.borrar', 'roles.administrar', 'cuentas.vincular', 'mcp.administrar');
 
   if v_sobran is not null then
     raise exception

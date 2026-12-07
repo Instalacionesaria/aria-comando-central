@@ -62,6 +62,8 @@ export const RECHAZOS = {
   // El nivel 3 · lo del cliente principal es de la empresa: su conexión se carga en Ajustes › Credenciales y su subcuenta
   // es la de la empresa. Un CONFLICTO y no un permiso, igual que `sobre_si_mismo`: quien pide tiene la capacidad.
   cliente_principal: 409,
+  // ARIA MCP (Paso 2): alguien subió otra versión de un documento de un agente mientras la persona miraba la anterior.
+  version_desactualizada: 409,
   // 08 § 5.3. DECISIÓN: la especificación es el único lugar donde da un 403 SIN código de
   // cuerpo —"responder 403 'Origen no permitido'"—, y justo es el que el cliente no podría
   // distinguir de los otros cinco. Se le pone código.

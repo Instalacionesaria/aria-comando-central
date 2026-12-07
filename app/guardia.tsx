@@ -58,6 +58,7 @@ interface Sesion {
   puedeCrearClientes?: boolean;
   puedeEditarClientes?: boolean;
   puedeVincularClientes?: boolean;
+  puedeAdministrarElMcp?: boolean;
 }
 
 type Situacion = 'preguntando' | 'adentro' | 'sin_respuesta';
@@ -132,6 +133,7 @@ export default function Guardia({ children }: { children: React.ReactNode }) {
         puedeCrearClientes: r.datos.puedeCrearClientes ?? false,
         puedeEditarClientes: r.datos.puedeEditarClientes ?? false,
         puedeVincularClientes: r.datos.puedeVincularClientes ?? false,
+        puedeAdministrarElMcp: r.datos.puedeAdministrarElMcp ?? false,
       });
       setSituacion('adentro');
       return;

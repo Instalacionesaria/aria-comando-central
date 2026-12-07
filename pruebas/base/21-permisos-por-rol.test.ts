@@ -237,7 +237,8 @@ test('toda tabla de identidad es ACCESIBLE por al menos un rol', async () => {
   // acuerdos (modelo multiempresa, Fase 0). Dieciocho desde la `101` (Meta directo): las conexiones de Meta, sus cuentas
   // publicitarias y los viajes de OAuth. Diecinueve desde la `104`: los pedidos de borrado que reenvía Meta. Veinticuatro
   // desde la `130` (el ARIA MCP): clientes de OAuth, pedidos de autorización, conexiones, tokens y llamadas.
-  assert.equal(tablas.length, 24, 'son veinticuatro tablas de identidad');
+  // Veintisiete desde la `136`: los documentos de los agentes, sus versiones y sus entregas.
+  assert.equal(tablas.length, 27, 'son veintisiete tablas de identidad');
 
   for (const { relname } of tablas) {
     const f = await unaFila<{ alcanzable: boolean }>(

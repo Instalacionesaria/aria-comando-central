@@ -204,6 +204,9 @@ export const CAPACIDADES = [
   // o del cliente. La reciben los TRES roles por el reparto derivado, y el cliente final la conserva (`cliente.ts`):
   // es el único frente de la aplicación mientras `SOLO_PANEL_MCP` esté prendido.
   'mcp.usar',
+  // Las instrucciones y skills de los agentes de todos los clientes (Paso 2): verlas, subirlas, cambiarlas, borrarlas y
+  // restaurarlas desde el panel. Sólo ARIA: en el catálogo la tiene sólo el superadministrador.
+  'mcp.administrar',
 ] as const;
 
 export type Capacidad = (typeof CAPACIDADES)[number];
