@@ -23,7 +23,7 @@ import { conectar, cerrarTodo, unaFila } from '../apoyo/conexiones.ts';
 import { DOMINIO, leerRespuesta, pedirComo, sesionDe } from '../apoyo/closer.ts';
 import { cerrarClientes, conIdentidad } from '../../lib/datos/capa.ts';
 import { documentoVigente, partir, restaurar, subirVersion, borrarDocumento, versionEntregada } from '../../lib/mcp/documentos.ts';
-import { ejecutarDelServidor } from '../../lib/mcp/instrucciones.ts';
+import { conLaVersionDeLaCorrida, ejecutarDelServidor } from '../../lib/mcp/instrucciones.ts';
 import type { InquilinoDelMcp } from '../../lib/mcp/inquilino.ts';
 import { GET as listar, POST as subir } from '../../app/api/panel-mcp/aria/documentos/route.ts';
 
@@ -138,13 +138,32 @@ test('leer_instrucciones entrega por partes, dice las skills y anota la entrega;
   await subirA('# La skill de la ficha', 'base', null, 'skill', 'ficha-517');
   const uno = await conIdentidad((db) => ejecutarDelServidor(db, 'leer_instrucciones', { agente: AGENTE }, inquilino));
   assert.ok(uno.ok, uno.ok ? '' : uno.error);
-  const v = uno.valor as { parte: number; de: number; contenido: string; skills: string[]; version: number };
+  const v = uno.valor as { parte: number; de: number; contenido: string; skills: string[]; version: number; version_id: string };
   assert.ok(v.de > 1, 'un documento largo no se partió');
   assert.match(v.contenido, /Parte 1 de \d+\. Antes de seguir, llama leer_instrucciones otra vez con parte = 2/);
   assert.deepEqual(v.skills, ['ficha-517']);
-  const dos = await conIdentidad((db) => ejecutarDelServidor(db, 'leer_instrucciones', { agente: AGENTE, parte: 2 }, inquilino));
+  assert.ok(v.contenido.includes(`parte = 2 y version_id = ${v.version_id}.`), 'el aviso no dice de qué versión es la parte 2');
+  const dos = await conIdentidad((db) => ejecutarDelServidor(db, 'leer_instrucciones', { agente: AGENTE, parte: 2, version_id: v.version_id }, inquilino));
   assert.ok(dos.ok);
   assert.equal((dos.valor as { parte: number }).parte, 2);
+  // Si ARIA publicó otra versión —o el documento vigente pasó a ser otro, con el MISMO número— mientras el agente
+  // leía, no le da la parte 2 de otro texto: que empiece de nuevo.
+  const otraVersion = await unaFila<{ id: string }>(
+    admin,
+    `select v.id from identidad.versiones_de_los_documentos v join identidad.documentos_de_los_agentes d on d.id = v.documento_id
+      where d.agente = $1 and d.tipo = 'instrucciones' and d.org_id is null and v.numero = $2`,
+    [AGENTE, v.version],
+  );
+  assert.ok(otraVersion, 'la prueba necesita una versión del base con el mismo número');
+  const mezclada = await conIdentidad((db) => ejecutarDelServidor(db, 'leer_instrucciones', { agente: AGENTE, parte: 2, version_id: otraVersion.id }, inquilino));
+  assert.equal(mezclada.ok, false);
+  assert.match(mezclada.ok ? '' : mezclada.error, /cambiaron mientras las leías/);
+  // Desde la parte 2, sin version_id no hay entrega.
+  const sinVersion = await conIdentidad((db) => ejecutarDelServidor(db, 'leer_instrucciones', { agente: AGENTE, parte: 2 }, inquilino));
+  assert.match(sinVersion.ok ? '' : sinVersion.error, /manda el version_id/);
+  // Sin un tope fijo de partes: lo que no existe lo dice el documento.
+  const lejos = await conIdentidad((db) => ejecutarDelServidor(db, 'leer_instrucciones', { agente: AGENTE, parte: 500, version_id: v.version_id }, inquilino));
+  assert.match(lejos.ok ? '' : lejos.error, /parte\(s\)/);
   const skill = await conIdentidad((db) => ejecutarDelServidor(db, 'leer_skill', { agente: AGENTE, nombre: 'ficha-517' }, inquilino));
   assert.ok(skill.ok && (skill.valor as { contenido: string }).contenido.includes('La skill de la ficha'));
   const nada = await conIdentidad((db) => ejecutarDelServidor(db, 'leer_skill', { agente: AGENTE, nombre: 'no-existe' }, inquilino));
@@ -153,6 +172,44 @@ test('leer_instrucciones entrega por partes, dice las skills y anota la entrega;
   assert.equal(extra.ok, false);
   const version = await conIdentidad((db) => versionEntregada(db, inquilino.conexionId, AGENTE));
   assert.equal(version, `instrucciones-cuenta@v${v.version}`);
+  // Una conversación más nueva de la misma subcuenta (misma conexión) recibió otra versión: sin decir cuál, la corrida
+  // anota la última; diciendo la suya (que ESTA conexión recibió), la suya.
+  await admin.query(
+    `insert into identidad.entregas_de_los_documentos (conexion_id, version_id, agente, parte, entregada_el) values ($1, $2, $3, 1, now() + interval '1 second')`,
+    [inquilino.conexionId, otraVersion.id, AGENTE],
+  );
+  assert.equal(await conIdentidad((db) => versionEntregada(db, inquilino.conexionId, AGENTE)), `instrucciones@v${v.version}`);
+  assert.equal(await conIdentidad((db) => versionEntregada(db, inquilino.conexionId, AGENTE, v.version_id)), `instrucciones-cuenta@v${v.version}`);
+  // Una que la conexión nunca recibió no cuenta: queda la última.
+  assert.equal(await conIdentidad((db) => versionEntregada(db, inquilino.conexionId, AGENTE, '00000000-0000-4000-8000-000000000517')), `instrucciones@v${v.version}`);
+  // Ni una que recibió OTRA conexión (otra subcuenta que copie un version_id real): cada conexión ve lo suyo.
+  const baseV1 = await unaFila<{ id: string }>(
+    admin,
+    `select v.id from identidad.versiones_de_los_documentos v join identidad.documentos_de_los_agentes d on d.id = v.documento_id
+      where d.agente = $1 and d.tipo = 'instrucciones' and d.org_id is null and v.numero = 1`,
+    [AGENTE],
+  );
+  await admin.query(`insert into identidad.clientes_de_oauth (client_id, nombre, redirect_uris, origen) values ('aria_cli_517otra', 'GHL 517', array['https://app.gohighlevel.com/cb'], 'dcr')`);
+  const otra = await unaFila<{ id: string }>(
+    admin,
+    `insert into identidad.conexiones_del_mcp (org_id, cuenta_id, usuario_id, client_id) values ($1, $2, $3, 'aria_cli_517otra') returning id`,
+    [inquilino.orgId, inquilino.cuentaId, inquilino.usuarioId],
+  );
+  await admin.query(`insert into identidad.entregas_de_los_documentos (conexion_id, version_id, agente, parte) values ($1, $2, $3, 1)`, [otra!.id, baseV1!.id, AGENTE]);
+  assert.equal(await conIdentidad((db) => versionEntregada(db, inquilino.conexionId, AGENTE, baseV1!.id)), `instrucciones@v${v.version}`);
+  assert.equal(await conIdentidad((db) => versionEntregada(db, otra!.id, AGENTE)), 'instrucciones@v1');
+  // Como la usa abrir_corrida: el version_id dicho (en cualquier caja) gana sobre la última entrega; un texto del agente,
+  // no; y sin entregas queda lo suyo.
+  const corrida = (version_del_agente: unknown) =>
+    conIdentidad((db) => conLaVersionDeLaCorrida(db, inquilino.conexionId, { agente: AGENTE, ghl_contact_id: 'x', version_del_agente }));
+  assert.equal((await corrida(v.version_id.toUpperCase())).version_del_agente, `instrucciones-cuenta@v${v.version}`);
+  assert.equal((await corrida('instrucciones@v99')).version_del_agente, `instrucciones@v${v.version}`);
+  assert.equal((await corrida(null)).version_del_agente, `instrucciones@v${v.version}`);
+  const sinEntregas = await conIdentidad((db) => conLaVersionDeLaCorrida(db, inquilino.conexionId, { agente: 'otro_517', version_del_agente: 'lo-mio' }));
+  assert.equal(sinEntregas.version_del_agente, 'lo-mio');
+  // Un version_id en mayúsculas es el mismo.
+  const mayus = await conIdentidad((db) => ejecutarDelServidor(db, 'leer_instrucciones', { agente: AGENTE, parte: 2, version_id: v.version_id.toUpperCase() }, inquilino));
+  assert.ok(mayus.ok, mayus.ok ? '' : mayus.error);
 });
 
 test('partir no pierde texto ni pasa el tope', () => {

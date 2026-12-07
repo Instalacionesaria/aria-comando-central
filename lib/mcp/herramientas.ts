@@ -83,7 +83,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
     nombre: 'abrir_corrida',
     funcion: 'abrir_corrida',
     descripcion:
-      'Abre la corrida de un agente sobre un lead de tu subcuenta. Siempre es el primer paso: devuelve el corrida_id que piden las demás herramientas.',
+      'Abre la corrida de un agente sobre un lead de tu subcuenta. Va justo después de leer tus instrucciones (leer_instrucciones) y antes de las demás herramientas: devuelve el corrida_id que piden.',
     delInquilino: ['p_location_id'],
     argumentos: [
       { nombre: 'agente', parametro: 'p_agente', tipo: 'texto', requerido: true, maximo: 60, descripcion: 'La clave del agente: sales_assistant, sales_coach, brief, research o estratega.' },
@@ -93,7 +93,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
       { nombre: 'disparador', parametro: 'p_disparador', tipo: 'texto', requerido: false, maximo: CORTO, descripcion: 'Qué disparó la corrida.' },
       { nombre: 'sujeto', parametro: 'p_sujeto', tipo: 'objeto', requerido: false, maximo: MEDIO, descripcion: 'El sujeto de la corrida (por ejemplo la cita o la llamada).' },
       { nombre: 'sesion_externa_id', parametro: 'p_sesion_externa_id', tipo: 'texto', requerido: false, maximo: CORTO, descripcion: 'El id de la sesión del agente en GoHighLevel.' },
-      { nombre: 'version_del_agente', parametro: 'p_version_del_agente', tipo: 'texto', requerido: false, maximo: 100, descripcion: 'La versión de tus instrucciones.' },
+      { nombre: 'version_del_agente', parametro: 'p_version_del_agente', tipo: 'texto', requerido: false, maximo: 100, descripcion: 'El version_id que te dio leer_instrucciones.' },
       { nombre: 'modo', parametro: 'p_modo', tipo: 'texto', requerido: false, maximo: 20, descripcion: 'activo (por omisión).' },
       { nombre: 'version_de_la_skill', parametro: 'p_version_de_la_skill', tipo: 'texto', requerido: false, maximo: 100, descripcion: 'La versión de la skill.' },
       { nombre: 'modelo', parametro: 'p_modelo', tipo: 'texto', requerido: false, maximo: 100, descripcion: 'El modelo que corre el agente.' },

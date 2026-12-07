@@ -817,13 +817,17 @@ export interface CampoDelCrm {
  * ese caso, así que un campo sin carpeta sería una forma nueva y guardarlo obligaría a inventar a
  * qué carpeta pertenece. Cuál carpeta se MUESTRA no se decide acá: eso vive en la base.
  */
-export async function camposPersonalizados(acceso: {
-  token: string;
-  locationId: string;
-}): Promise<CampoDelCrm[] | null> {
+export async function camposPersonalizados(
+  acceso: {
+    token: string;
+    locationId: string;
+  },
+  /** Cuánto esperar a GoHighLevel. Sin ella, la de siempre (`ESPERA_EXTERNA_MS`). */
+  espera?: number,
+): Promise<CampoDelCrm[] | null> {
   const r = await pedirExterno<{ customFields?: unknown }>(
     `${BASE}/locations/${encodeURIComponent(acceso.locationId)}/customFields`,
-    { cabeceras: cabeceras(acceso.token, VERSION_CONTACTOS) },
+    { cabeceras: cabeceras(acceso.token, VERSION_CONTACTOS), ...(espera === undefined ? {} : { espera }) },
   );
   if (r.tipo !== 'datos') return null;
   if (!Array.isArray(r.datos?.customFields)) return null;

@@ -57,13 +57,24 @@ create table if not exists identidad.versiones_de_los_documentos (
 comment on table identidad.versiones_de_los_documentos is
   'Cada versión de un documento (136). Nunca se edita ni se borra: restaurar es una versión nueva con el texto de una vieja. La vigente es la publicada de número más alto. Los borradores (origen ia, Paso 3) no se entregan hasta publicarse.';
 
+-- Lo único que pasa:
+--   · publicar un borrador: cambia el estado de borrador a publicada y NADA más;
+--   · la base misma poniendo en null a quien la creó, cuando se borra a esa persona (`on delete set null`);
+--   · el borrado en cascada de una organización o de una cuenta: su documento ya no existe.
 create or replace function identidad.versiones_inmutables() returns trigger
 language plpgsql security invoker set search_path = pg_catalog
 as $$
 begin
   if tg_op = 'UPDATE' and old.estado = 'borrador' and new.estado = 'publicada'
-     and new.contenido = old.contenido and new.numero = old.numero then
-    return new;  -- publicar un borrador es lo único que se cambia
+     and (to_jsonb(new) - 'estado') = (to_jsonb(old) - 'estado') then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and old.creada_por is not null and new.creada_por is null
+     and (to_jsonb(new) - 'creada_por') = (to_jsonb(old) - 'creada_por') then
+    return new;
+  end if;
+  if tg_op = 'DELETE' and not exists (select 1 from identidad.documentos_de_los_agentes d where d.id = old.documento_id) then
+    return old;
   end if;
   raise exception 'Las versiones de un documento no se editan ni se borran: sube una nueva.' using errcode = 'P0001';
 end $$;
@@ -75,7 +86,7 @@ create trigger versiones_inmutables before update or delete on identidad.version
 create table if not exists identidad.entregas_de_los_documentos (
   id             bigint generated always as identity primary key,
   conexion_id    uuid not null references identidad.conexiones_del_mcp (id) on delete cascade,
-  version_id     uuid not null references identidad.versiones_de_los_documentos (id),
+  version_id     uuid not null references identidad.versiones_de_los_documentos (id) on delete cascade,
   agente         text not null,
   parte          integer not null check (parte >= 1),
   entregada_el   timestamptz not null default now()
@@ -99,3 +110,16 @@ begin
   end loop;
 end $$;
 revoke all on function identidad.versiones_inmutables() from public;
+
+-- ─── El uso de la IA del adaptador (Paso 3) ───────────────────────────────────────
+-- El adaptador reescribe con Claude los bloques adaptables de las instrucciones de un agente para un cliente. Gasta
+-- la llave de ARIA y se anota en negocio.uso_de_ia como los demás: el `check` suma su clave (la 200 lo cruza con
+-- AGENTES_DE_USO de lib/agentes/uso.ts).
+alter table negocio.uso_de_ia drop constraint if exists uso_de_ia_agente_check;
+alter table negocio.uso_de_ia add constraint uso_de_ia_agente_check check (agente in (
+  'executive', 'plan', 'reunion', 'brief', 'objeciones',
+  'fundaciones_generar', 'fundaciones_conversar', 'fundaciones_rellenar',
+  'espia', 'auditor', 'auditor_mejora',
+  'analizador_clasificar', 'analizador_analizar', 'analizador_ficha',
+  'adaptador'
+));

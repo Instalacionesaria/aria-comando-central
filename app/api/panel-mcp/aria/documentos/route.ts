@@ -45,6 +45,11 @@ export async function POST(peticion: Request): Promise<Response> {
   }
   const alcance = c.alcance;
   if (alcance !== 'base' && alcance !== 'organizacion' && alcance !== 'cuenta') return rechazo('peticion_invalida', 'Falta el alcance.');
+  // La sesión es una para todas las pestañas: si se cambió de empresa en otra, ésta todavía muestra la vieja. Lo de una
+  // empresa o una cuenta se escribe sólo si la pantalla dice la misma que la sesión.
+  if (alcance !== 'base' && c.orgId !== contexto.orgEfectiva) {
+    return rechazo('version_desactualizada', 'La empresa que estás mirando cambió en otra pestaña: vuelve a cargar esta antes de seguir.');
+  }
   let cuentaId: string | null = null;
   if (alcance === 'cuenta') {
     if (typeof c.cuentaId !== 'string' || !contexto.cuentas.visibles.some((x) => x.id === c.cuentaId)) {

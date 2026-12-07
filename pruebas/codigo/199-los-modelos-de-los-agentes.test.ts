@@ -19,8 +19,9 @@ import { MODELOS_SIN_HERRAMIENTA_FORZADA, MODELOS_VALIDOS } from '../apoyo/model
 test('cada constante de `lib/agentes/modelos.ts` es un modelo que el proyecto acepta', () => {
   const constantes = Object.entries(modelos);
   // La entrada muerta: un archivo vacío —o un import que no trae nada— pasaría el bucle de abajo sin
-  // comparar una sola. Son las cinco de AG-90; sumar un agente es sumarlo acá también.
+  // comparar una sola. Son las cinco de AG-90 y el adaptador del ARIA MCP; sumar un agente es sumarlo acá también.
   assert.deepEqual(constantes.map(([nombre]) => nombre).sort(), [
+    'MODELO_DEL_ADAPTADOR',
     'MODELO_DEL_BRIEF',
     'MODELO_DEL_EXECUTIVE',
     'MODELO_DEL_PLAN',

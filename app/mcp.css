@@ -169,3 +169,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Adaptar con IA (Paso 3): lo deducido y las preguntas para el cliente. */
+.mcp-adaptar { display: grid; gap: 10px; margin-top: 8px; }
+.mcp-adaptar textarea { width: 100%; font: inherit; }
+.mcp-preguntas { margin: 0; padding-left: 18px; display: grid; gap: 4px; }

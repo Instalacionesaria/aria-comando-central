@@ -682,6 +682,7 @@ export const SIN_PANTALLA: readonly string[] = [
   'app/api/panel-mcp/aria/documentos/route.ts',
   'app/api/panel-mcp/aria/documentos/[id]/route.ts',
   'app/api/panel-mcp/aria/versiones/[id]/route.ts',
+  'app/api/panel-mcp/aria/adaptar/route.ts',
 ];
 
 /**

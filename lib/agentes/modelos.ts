@@ -45,6 +45,9 @@ export const MODELO_DE_LA_REUNION = 'claude-sonnet-5-5';
 /** El Brief del closer: crear. */
 export const MODELO_DEL_BRIEF = 'claude-sonnet-5-5';
 
+/** El adaptador del ARIA MCP (Paso 3): reescribir los bloques adaptables de las instrucciones de un agente. */
+export const MODELO_DEL_ADAPTADOR = 'claude-sonnet-5-5';
+
 /**
  * La categoría de cada objeción: clasificar, una vez por llamada analizada. El identificador CON fecha y no
  * el alias `claude-haiku-4-5` del clasificador de los Analizadores: un alias puede pasar a otra versión

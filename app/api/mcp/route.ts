@@ -11,8 +11,7 @@ import { respuestaDelProtocolo, sinCuerpoDelProtocolo } from '../../../lib/autor
 import { conIdentidad } from '../../../lib/datos/capa.ts';
 import { anotarLlamada, validarTokenDelMcp } from '../../../lib/mcp/autorizacion.ts';
 import { ejecutarHerramienta, type Resultado } from '../../../lib/mcp/ejecutar.ts';
-import { versionEntregada } from '../../../lib/mcp/documentos.ts';
-import { ejecutarDelServidor, esHerramientaDelServidor } from '../../../lib/mcp/instrucciones.ts';
+import { conLaVersionDeLaCorrida, ejecutarDelServidor, esHerramientaDelServidor } from '../../../lib/mcp/instrucciones.ts';
 import { urlDeLosMetadatosDelRecurso } from '../../../lib/mcp/oauth.ts';
 import { ERROR_DE_PARSEO, procesarCuerpo, versionNegociada } from '../../../lib/mcp/protocolo.ts';
 
@@ -59,16 +58,28 @@ export async function POST(peticion: Request): Promise<Response> {
   const ejecutar = async (nombre: string, argumentos: unknown): Promise<Resultado> => {
     const inicio = performance.now();
     let args = (typeof argumentos === 'object' && argumentos !== null && !Array.isArray(argumentos) ? argumentos : {}) as Record<string, unknown>;
-    // Paso 2 · la corrida anota qué versión de las instrucciones recibió el agente (la última entrega de esta conexión),
-    // salvo que el agente mande la suya: así se sabe con qué texto corrió.
-    if (nombre === 'abrir_corrida' && args.version_del_agente === undefined && typeof args.agente === 'string') {
-      const agente = args.agente;
-      const version = await conIdentidad((db) => versionEntregada(db, inquilino.conexionId, agente));
-      if (version) args = { ...args, version_del_agente: version };
+    // Paso 2 · la corrida anota con qué versión de las instrucciones corre el agente (`conLaVersionDeLaCorrida`). Es de
+    // mejor esfuerzo: si la base falla acá, la corrida se abre igual.
+    if (nombre === 'abrir_corrida') {
+      try {
+        const actual = args;
+        args = await conIdentidad((db) => conLaVersionDeLaCorrida(db, inquilino.conexionId, actual));
+      } catch (e) {
+        console.error('[mcp] no se pudo leer la versión entregada', e);
+      }
     }
-    const r = esHerramientaDelServidor(nombre)
-      ? await conIdentidad((db) => ejecutarDelServidor(db, nombre, args, inquilino))
-      : await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' ? args : argumentos, inquilino);
+    let r: Resultado;
+    if (esHerramientaDelServidor(nombre)) {
+      try {
+        r = await conIdentidad((db) => ejecutarDelServidor(db, nombre, args, inquilino));
+      } catch (e) {
+        // Un error de la base no sale como un 500 sin JSON-RPC: el agente recibe un error que puede leer.
+        console.error(`[mcp] falló ${nombre}`, e);
+        r = { ok: false, error: 'No se pudo leer el documento ahora. Vuelve a intentarlo en un momento.', codigo: null };
+      }
+    } else {
+      r = await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' ? args : argumentos, inquilino);
+    }
     const valor = (r.ok && typeof r.valor === 'object' && r.valor !== null ? r.valor : {}) as Record<string, unknown>;
     const corrida = [args.corrida_id, valor.corrida_id].find((x) => typeof x === 'string');
     anotadas.push({

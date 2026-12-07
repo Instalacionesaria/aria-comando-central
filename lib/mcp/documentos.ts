@@ -136,9 +136,12 @@ export function partir(contenido: string, tope = topeDeParte()): string[] {
   return partes;
 }
 
-/** El aviso al final de una parte que no es la última. */
-export function avisoDeParte(i: number, de: number, herramienta: string): string {
-  return `\n\n— Parte ${i} de ${de}. Antes de seguir, llama ${herramienta} otra vez con parte = ${i + 1}.`;
+/**
+ * El aviso al final de una parte que no es la última. Lleva el id de la versión: las partes siguientes son de ESA
+ * versión de ESE documento (un número solo se repite entre el base, la empresa y la cuenta).
+ */
+export function avisoDeParte(i: number, de: number, herramienta: string, versionId: string): string {
+  return `\n\n— Parte ${i} de ${de}. Antes de seguir, llama ${herramienta} otra vez con parte = ${i + 1} y version_id = ${versionId}.`;
 }
 
 /** Anota una entrega: qué versión y qué parte recibió la conexión. */
@@ -150,23 +153,81 @@ export async function anotarEntrega(db: Trx, e: { conexionId: string; versionId:
 }
 
 /**
- * La versión de las instrucciones que recibió la conexión para ese agente en la última hora, como la anota
- * `abrir_corrida` (`instrucciones@v7`, o `instrucciones-cuenta@v2`), o `null` si no pidió ninguna.
+ * La versión de las instrucciones con que corre el agente, como la anota `abrir_corrida` (`instrucciones@v7`, o
+ * `instrucciones-cuenta@v2`), o `null` si la conexión no pidió ninguna:
+ *   · si el agente manda el `version_id` que le dio `leer_instrucciones`, ésa, siempre que ESTA conexión la haya
+ *     recibido (en el último día): dos conversaciones de la misma subcuenta comparten la conexión, y la última
+ *     entrega puede ser de la otra;
+ *   · si no, la última que recibió la conexión en la última hora.
  */
-export async function versionEntregada(db: Trx, conexionId: string, agente: string): Promise<string | null> {
+export async function versionEntregada(db: Trx, conexionId: string, agente: string, versionId: string | null = null): Promise<string | null> {
   const { rows } = await sql<{ numero: number; org_id: string | null; cuenta_id: string | null }>`
     select v.numero, d.org_id, d.cuenta_id
       from identidad.entregas_de_los_documentos e
       join identidad.versiones_de_los_documentos v on v.id = e.version_id
       join identidad.documentos_de_los_agentes d on d.id = v.documento_id
      where e.conexion_id = ${conexionId}::uuid and e.agente = ${agente} and d.tipo = 'instrucciones'
-       and e.entregada_el > now() - interval '1 hour'
+       and (case when ${versionId}::uuid is null then e.entregada_el > now() - interval '1 hour'
+                 else v.id = ${versionId}::uuid and e.entregada_el > now() - interval '1 day' end)
      order by e.entregada_el desc, e.id desc
      limit 1`.execute(db);
+  if (rows.length === 0 && versionId !== null) return versionEntregada(db, conexionId, agente, null);
   const f = rows[0];
   if (!f) return null;
   const alcance = alcanceDe(f);
   return `instrucciones${alcance === 'base' ? '' : `-${alcance}`}@v${f.numero}`;
+}
+
+// ─── Los bloques adaptables (Paso 3) ───────────────────────────────────────────
+//
+// Un documento base marca lo que cambia de un cliente a otro (las preguntas, las reglas del cuadrante, los campos de
+// GoHighLevel) entre dos comentarios: `<!-- adaptable: preguntas -->` y `<!-- /adaptable -->`. La IA del Paso 3 sólo
+// reescribe lo de adentro; lo de afuera queda idéntico, byte por byte. Los comentarios no le llegan al agente.
+
+/** Un bloque adaptable. Una función y no una constante: una expresión con `g` guarda estado entre usos. */
+const bloque = (): RegExp => /<!--\s*adaptable:\s*([a-z0-9_-]{1,60})\s*-->([\s\S]*?)<!--\s*\/adaptable\s*-->/g;
+
+/** Los bloques adaptables de un documento, en orden: nombre y texto. */
+export function bloquesAdaptables(contenido: string): { nombre: string; texto: string }[] {
+  return [...contenido.matchAll(bloque())].map((m) => ({ nombre: m[1]!, texto: m[2]! }));
+}
+
+/** El documento con el texto nuevo de cada bloque (los que no vienen quedan igual). Lo de afuera no se toca. */
+export function reemplazarBloques(contenido: string, nuevos: Readonly<Record<string, string>>): string {
+  return contenido.replace(bloque(), (entero, nombre: string) =>
+    Object.hasOwn(nuevos, nombre) ? `<!-- adaptable: ${nombre} -->\n${nuevos[nombre]!.trim()}\n<!-- /adaptable -->` : entero,
+  );
+}
+
+/** Lo que recibe el agente: el documento sin los comentarios de los bloques (el texto de adentro queda). */
+/**
+ * Revisa que los marcadores de los bloques adaptables estén bien puestos: cada apertura con un nombre válido y único,
+ * cerrada con `<!-- /adaptable -->` antes de la siguiente apertura. Un bloque sin cierre, o cerrado de otra forma, haría
+ * que `bloque()` se tragara el método de ARIA que hay hasta el próximo cierre; dos con el mismo nombre terminarían con
+ * el mismo texto. Devuelve el motivo, o `null`.
+ */
+export function problemaDeLosBloques(contenido: string): string | null {
+  let abierto: string | null = null;
+  const vistos = new Set<string>();
+  for (const m of contenido.matchAll(/<!--\s*(\/?)adaptable(?::([^>]*?))?\s*-->/g)) {
+    const nombre = (m[2] ?? '').trim();
+    if (m[1] !== '/') {
+      if (abierto !== null) return `El bloque adaptable «${abierto}» no se cierra antes del siguiente: ciérralo con <!-- /adaptable -->.`;
+      if (!/^[a-z0-9_-]{1,60}$/.test(nombre)) return `Un bloque adaptable tiene un nombre que no vale: «${nombre}» (minúsculas, números, - o _).`;
+      if (vistos.has(nombre)) return `Hay dos bloques adaptables «${nombre}»: cada uno necesita su nombre.`;
+      vistos.add(nombre);
+      abierto = nombre;
+    } else {
+      if (m[2] !== undefined) return 'Un cierre de bloque adaptable lleva nombre: escríbelo como <!-- /adaptable -->.';
+      if (abierto === null) return 'Hay un cierre de bloque adaptable sin su apertura.';
+      abierto = null;
+    }
+  }
+  return abierto === null ? null : `El bloque adaptable «${abierto}» no tiene cierre: agrégale <!-- /adaptable -->.`;
+}
+
+export function quitarMarcadores(contenido: string): string {
+  return contenido.replace(/<!--\s*\/?adaptable(?::[^>]*)?\s*-->\n?/g, '');
 }
 
 // ─── El panel de ARIA ───────────────────────────────────────────────────────────
@@ -181,7 +242,12 @@ export interface DocumentoDelPanel {
   orgId: string | null;
   cuentaId: string | null;
   borrado: boolean;
+  /** La versión publicada que recibe el agente. */
   version: number | null;
+  /** La última, publicada o borrador: la `versionEsperada` de la próxima subida. */
+  ultima: number | null;
+  /** La última es un borrador sin publicar (el de la IA). */
+  hayBorrador: boolean;
   bytes: number | null;
   partes: number | null;
   actualizadoEl: Date | null;
@@ -201,10 +267,14 @@ export async function documentosDelPanel(db: Trx, donde: Donde): Promise<Documen
     contenido: string | null;
     bytes: number | null;
     creada_el: Date | null;
+    ultima: number | null;
+    ultima_estado: 'publicada' | 'borrador' | null;
   }>`
     select d.id, d.agente, d.tipo, d.nombre, d.org_id, d.cuenta_id, d.borrado_el,
-           v.numero, v.contenido, v.bytes, v.creada_el
+           v.numero, v.contenido, v.bytes, v.creada_el, u.numero as ultima, u.estado as ultima_estado
       from identidad.documentos_de_los_agentes d
+      left join lateral (select y.numero, y.estado from identidad.versiones_de_los_documentos y
+                          where y.documento_id = d.id order by y.numero desc limit 1) u on true
       left join lateral (select x.numero, x.contenido, x.bytes, x.creada_el from identidad.versiones_de_los_documentos x
                           where x.documento_id = d.id and x.estado = 'publicada'
                           order by x.numero desc limit 1) v on true
@@ -221,8 +291,10 @@ export async function documentosDelPanel(db: Trx, donde: Donde): Promise<Documen
     cuentaId: f.cuenta_id,
     borrado: f.borrado_el !== null,
     version: f.numero,
+    ultima: f.ultima,
+    hayBorrador: f.ultima_estado === 'borrador',
     bytes: f.bytes,
-    partes: f.contenido === null ? null : partir(f.contenido).length,
+    partes: f.contenido === null ? null : partir(quitarMarcadores(f.contenido)).length,
     actualizadoEl: f.creada_el,
   }));
 }
@@ -255,11 +327,13 @@ export function problemaDeLaSubida(s: Pick<Subida, 'agente' | 'tipo' | 'nombre' 
   if (!['instrucciones', 'skill', 'guia_de_entrevista'].includes(s.tipo)) return 'El tipo no es válido.';
   if (!NOMBRE.test(s.nombre)) return 'El nombre va en minúsculas, con letras, números, guiones o guiones bajos.';
   if (s.tipo === 'instrucciones' && s.nombre !== 'instrucciones') return 'Las instrucciones de un agente se llaman «instrucciones».';
+  // El adaptador la busca por ese nombre: con otro, se ignoraría sin avisar.
+  if (s.tipo === 'guia_de_entrevista' && s.nombre !== 'guia') return 'La guía de la entrevista se llama «guia».';
   if (s.cuentaId !== null && s.orgId === null) return 'Una cuenta va con su organización.';
   if (s.contenido.trim().length === 0) return 'El archivo está vacío.';
   if (s.contenido.includes('\u0000')) return 'El archivo no es texto.';
   if (Buffer.byteLength(s.contenido, 'utf8') > 262_144) return 'El archivo pasa los 256 KB.';
-  return null;
+  return problemaDeLosBloques(s.contenido);
 }
 
 /** Sube una versión nueva (crea el documento si no existe, y lo «desborra» si estaba borrado). */
@@ -300,7 +374,11 @@ export async function subirVersion(db: Trx, s: Subida): Promise<ResultadoDeSubid
       creada_por: s.autor,
     })
     .execute();
-  await db.updateTable('documentos_de_los_agentes').set({ borrado_el: null }).where('id', '=', documentoId).execute();
+  // Sólo una versión PUBLICADA devuelve a la vida un documento borrado: un borrador de la IA guardado sobre un
+  // documento borrado no puede hacer que el agente vuelva a recibir la versión vieja que ARIA había retirado.
+  if ((s.estado ?? 'publicada') === 'publicada') {
+    await db.updateTable('documentos_de_los_agentes').set({ borrado_el: null }).where('id', '=', documentoId).execute();
+  }
   return { tipo: 'listo', documentoId, version: numero };
 }
 
@@ -334,6 +412,51 @@ export async function contenidoDe(db: Trx, versionId: string) {
     .select(['v.id', 'v.numero', 'v.contenido', 'v.estado', 'd.id as documento_id', 'd.agente', 'd.tipo', 'd.nombre'])
     .where('v.id', '=', versionId)
     .executeTakeFirst();
+}
+
+/** El número más alto (publicada o borrador) de un documento, o `null` si no existe: la `versionEsperada` de la IA. */
+export async function ultimaVersionDe(
+  db: Trx,
+  d: { agente: string; tipo: TipoDeDocumento; nombre: string; orgId: string | null; cuentaId: string | null },
+): Promise<number | null> {
+  const { rows } = await sql<{ n: number | null }>`
+    select max(v.numero) as n
+      from identidad.documentos_de_los_agentes x
+      join identidad.versiones_de_los_documentos v on v.documento_id = x.id
+     where x.agente = ${d.agente} and x.tipo = ${d.tipo} and x.nombre = ${d.nombre}
+       and x.org_id is not distinct from ${d.orgId}::uuid and x.cuenta_id is not distinct from ${d.cuentaId}::uuid`.execute(db);
+  return rows[0]?.n ?? null;
+}
+
+/**
+ * Publica un borrador (el de la IA, Paso 3). Sólo el último del documento: publicar uno viejo dejaría vigente otra
+ * versión más nueva y la persona creería que publicó lo que miraba.
+ */
+export async function publicarBorrador(db: Trx, versionId: string): Promise<ResultadoDeSubida> {
+  const v = await db
+    .selectFrom('versiones_de_los_documentos')
+    .select(['id', 'numero', 'estado', 'documento_id'])
+    .where('id', '=', versionId)
+    .executeTakeFirst();
+  if (!v) return { tipo: 'invalido', motivo: 'Esa versión no existe.' };
+  if (v.estado !== 'borrador') return { tipo: 'invalido', motivo: 'Esa versión ya está publicada.' };
+  await sql`select id from identidad.documentos_de_los_agentes where id = ${v.documento_id} for update`.execute(db);
+  const ultima = await db
+    .selectFrom('versiones_de_los_documentos')
+    .select((eb) => eb.fn.max('numero').as('n'))
+    .where('documento_id', '=', v.documento_id)
+    .executeTakeFirst();
+  if ((ultima?.n ?? null) !== v.numero) return { tipo: 'conflicto', vigente: ultima?.n ?? null };
+  // Dos que publican a la vez: el segundo, ya con el candado, no encuentra el borrador.
+  const r = await db
+    .updateTable('versiones_de_los_documentos')
+    .set({ estado: 'publicada' })
+    .where('id', '=', v.id)
+    .where('estado', '=', 'borrador')
+    .executeTakeFirst();
+  if (Number(r.numUpdatedRows) === 0) return { tipo: 'invalido', motivo: 'Esa versión ya está publicada.' };
+  await db.updateTable('documentos_de_los_agentes').set({ borrado_el: null }).where('id', '=', v.documento_id).execute();
+  return { tipo: 'listo', documentoId: v.documento_id, version: v.numero };
 }
 
 /** Restaura una versión vieja: una versión nueva con su texto. */

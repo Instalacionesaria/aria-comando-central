@@ -10,7 +10,7 @@
 import type { Trx } from '../datos/capa.ts';
 import type { InquilinoDelMcp } from './inquilino.ts';
 import type { Resultado } from './ejecutar.ts';
-import { anotarEntrega, avisoDeParte, documentoVigente, partir, skillsDe } from './documentos.ts';
+import { anotarEntrega, avisoDeParte, documentoVigente, partir, quitarMarcadores, skillsDe, versionEntregada } from './documentos.ts';
 
 /** Una herramienta del servidor, con lo que necesita `tools/list`. */
 export interface HerramientaDelServidor {
@@ -29,6 +29,7 @@ export const HERRAMIENTAS_DEL_SERVIDOR: readonly HerramientaDelServidor[] = [
       properties: {
         agente: { type: 'string', description: 'Tu clave: sales_assistant, sales_coach, brief, research o estratega.' },
         parte: { type: 'integer', description: 'La parte que pides (1 por omisión).' },
+        version_id: { type: 'string', description: 'Desde la parte 2: el version_id que te dio la parte 1.' },
       },
       required: ['agente'],
       additionalProperties: false,
@@ -43,6 +44,7 @@ export const HERRAMIENTAS_DEL_SERVIDOR: readonly HerramientaDelServidor[] = [
         agente: { type: 'string', description: 'Tu clave de agente.' },
         nombre: { type: 'string', description: 'El nombre de la skill, como lo dicen tus instrucciones.' },
         parte: { type: 'integer', description: 'La parte que pides (1 por omisión).' },
+        version_id: { type: 'string', description: 'Desde la parte 2: el version_id que te dio la parte 1.' },
       },
       required: ['agente', 'nombre'],
       additionalProperties: false,
@@ -57,9 +59,11 @@ export function esHerramientaDelServidor(nombre: string): boolean {
 const TEXTO = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 
 /** Valida los argumentos: devuelve el texto del problema, o los valores. */
-function leerArgumentos(nombre: string, crudos: unknown): { agente: string; nombre: string | null; parte: number } | string {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function leerArgumentos(nombre: string, crudos: unknown): { agente: string; nombre: string | null; parte: number; versionId: string | null } | string {
   const args = (typeof crudos === 'object' && crudos !== null && !Array.isArray(crudos) ? crudos : {}) as Record<string, unknown>;
-  const permitidos = nombre === 'leer_skill' ? ['agente', 'nombre', 'parte'] : ['agente', 'parte'];
+  const permitidos = nombre === 'leer_skill' ? ['agente', 'nombre', 'parte', 'version_id'] : ['agente', 'parte', 'version_id'];
   const extra = Object.keys(args).filter((k) => !permitidos.includes(k));
   if (extra.length > 0) return `La herramienta ${nombre} no recibe: ${extra.join(', ')}.`;
   if (typeof args.agente !== 'string' || !TEXTO.test(args.agente)) return 'Falta agente (tu clave, en minúsculas).';
@@ -69,8 +73,11 @@ function leerArgumentos(nombre: string, crudos: unknown): { agente: string; nomb
     skill = args.nombre.trim().toLowerCase();
   }
   const parte = args.parte === undefined || args.parte === null ? 1 : args.parte;
-  if (typeof parte !== 'number' || !Number.isInteger(parte) || parte < 1 || parte > 100) return 'parte tiene que ser un entero desde 1.';
-  return { agente: args.agente, nombre: skill, parte };
+  // Sin tope fijo: cuántas partes hay lo decide el documento (se revisa al entregar).
+  if (typeof parte !== 'number' || !Number.isInteger(parte) || parte < 1) return 'parte tiene que ser un entero desde 1.';
+  const versionId = args.version_id === undefined || args.version_id === null || args.version_id === '' ? null : args.version_id;
+  if (versionId !== null && (typeof versionId !== 'string' || !UUID.test(versionId))) return 'version_id tiene que ser el que te dio la parte 1.';
+  return { agente: args.agente, nombre: skill, parte, versionId: versionId === null ? null : (versionId as string).toLowerCase() };
 }
 
 /** Atiende `leer_instrucciones` y `leer_skill` para el inquilino. Nunca lanza por culpa del agente. */
@@ -87,19 +94,47 @@ export async function ejecutarDelServidor(db: Trx, nombre: string, crudos: unkno
         : `No hay instrucciones para el agente «${a.agente}» en esta subcuenta. Avisa a ARIA y no hagas nada más.`;
     return { ok: false, error, codigo: null };
   }
-  const partes = partir(doc.contenido);
+  // Desde la parte 2, el version_id es obligatorio: sin él no se puede saber si las partes son del mismo texto.
+  const que = tipo === 'skill' ? `la skill «${a.nombre}» con ${nombre}` : `tus instrucciones con ${nombre}`;
+  if (a.parte > 1 && a.versionId === null) {
+    return { ok: false, error: `Para la parte ${a.parte} manda el version_id que te dio la parte 1, o vuelve a pedir ${que} desde la parte 1.`, codigo: null };
+  }
+  // Si ARIA publicó otra versión mientras el agente leía por partes, mezclaría dos textos: que empiece de nuevo.
+  if (a.versionId !== null && a.versionId !== doc.versionId) {
+    return {
+      ok: false,
+      error: `${tipo === 'skill' ? `La skill «${a.nombre}» cambió mientras la leías` : 'Tus instrucciones cambiaron mientras las leías'} (ahora es la versión ${doc.numero}). Vuelve a pedir ${que} desde la parte 1, sin version_id.`,
+      codigo: null,
+    };
+  }
+  // Sin los comentarios de los bloques adaptables (Paso 3): son para ARIA, no para el agente.
+  const partes = partir(quitarMarcadores(doc.contenido));
   if (a.parte > partes.length) return { ok: false, error: `Ese documento tiene ${partes.length} parte(s).`, codigo: null };
   await anotarEntrega(db, { conexionId: inquilino.conexionId, versionId: doc.versionId, agente: a.agente, parte: a.parte });
-  const texto = partes[a.parte - 1]! + (a.parte < partes.length ? avisoDeParte(a.parte, partes.length, nombre) : '');
+  const texto = partes[a.parte - 1]! + (a.parte < partes.length ? avisoDeParte(a.parte, partes.length, nombre, doc.versionId) : '');
   return {
     ok: true,
     valor: {
       agente: a.agente,
       ...(tipo === 'skill' ? { skill: a.nombre } : { skills: await skillsDe(db, a.agente, donde) }),
       version: doc.numero,
+      version_id: doc.versionId,
       parte: a.parte,
       de: partes.length,
       contenido: texto,
     },
   };
+}
+
+/**
+ * Los argumentos de `abrir_corrida` con la versión de las instrucciones con que corre el agente (Paso 2): la que dice
+ * (el version_id que le dio leer_instrucciones) si ESTA conexión la recibió, o si no la última entrega de la conexión.
+ * Lo que el servidor sabe MANDA sobre lo que escriba el agente (un texto viejo de sus instrucciones, o null); si no sabe
+ * nada, queda lo suyo.
+ */
+export async function conLaVersionDeLaCorrida(db: Trx, conexionId: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (typeof args.agente !== 'string') return args;
+  const dicha = typeof args.version_del_agente === 'string' && UUID.test(args.version_del_agente) ? args.version_del_agente.toLowerCase() : null;
+  const version = await versionEntregada(db, conexionId, args.agente, dicha);
+  return version ? { ...args, version_del_agente: version } : args;
 }

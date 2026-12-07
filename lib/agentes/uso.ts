@@ -60,6 +60,8 @@ export const AGENTES_DE_USO = [
   'analizador_clasificar',
   'analizador_analizar',
   'analizador_ficha',
+  // El adaptador de las instrucciones de los agentes a cada cliente (ARIA MCP, Paso 3, la `136`).
+  'adaptador',
 ] as const;
 
 export type AgenteDeUso = (typeof AGENTES_DE_USO)[number];
@@ -70,7 +72,7 @@ export type AgenteDeUso = (typeof AGENTES_DE_USO)[number];
  * `registrarUso`: desde AG2 el Espía, el auditor y los Analizadores; Fundaciones, cuando se integre la
  * rama `feature/icp-oferta-v2`. El compilador no los deja entrar por la puerta equivocada.
  */
-export type AgenteNuevo = Extract<AgenteDeUso, 'executive' | 'plan' | 'reunion' | 'brief' | 'objeciones'>;
+export type AgenteNuevo = Extract<AgenteDeUso, 'executive' | 'plan' | 'reunion' | 'brief' | 'objeciones' | 'adaptador'>;
 
 /** El largo máximo de `ref`, el mismo del `check` de la `069`: una referencia, nunca un texto. */
 const LARGO_MAXIMO_DE_REF = 64;
