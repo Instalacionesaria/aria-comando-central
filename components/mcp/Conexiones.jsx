@@ -47,11 +47,7 @@ export default function Conexiones() {
   );
 
   return (
-    <section className="card mcp-tarjeta" aria-labelledby="mcpConexiones">
-      <div className="card-head" id="mcpConexiones">
-        Conexiones
-        <span className="hint">{conexiones ? conexiones.length : ''}</span>
-      </div>
+    <div className="card mcp-tarjeta">
       <div className="card-body aj-cuerpo">
         {causa ? (
           <div className="fd-aviso mal" role="alert">
@@ -100,6 +96,6 @@ export default function Conexiones() {
           </div>
         ))}
       </div>
-    </section>
+    </div>
   );
 }

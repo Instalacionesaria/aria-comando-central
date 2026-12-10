@@ -78,15 +78,10 @@ export default function AltaDePersona({ sesion }) {
   }, [cuentas, email, empresa, nombre, tipo]);
 
   return (
-    <section className="card mcp-tarjeta" aria-labelledby="mcpAlta">
-      <div className="card-head" id="mcpAlta">
-        Dar de alta a una persona
-        <span className="hint">sólo ARIA</span>
-      </div>
+    <div className="card mcp-tarjeta">
       <div className="card-body aj-cuerpo">
         <p className="aj-ayuda">
-          Entra en <b>{empresa?.nombre ?? 'la empresa que estás mirando'}</b>. Para otra empresa, cámbiala en la barra
-          de la izquierda.
+          Entra en <b>{empresa?.nombre ?? 'la empresa que estás mirando'}</b>.
         </p>
         <div className="aj-fila">
           <div className="fd-campo">
@@ -154,6 +149,6 @@ export default function AltaDePersona({ sesion }) {
           </div>
         </Ventana>
       ) : null}
-    </section>
+    </div>
   );
 }

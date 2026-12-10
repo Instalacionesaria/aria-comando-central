@@ -30,11 +30,7 @@ export default function Agentes() {
   }, []);
 
   return (
-    <section className="card mcp-tarjeta" aria-labelledby="mcpAgentes">
-      <div className="card-head" id="mcpAgentes">
-        Agentes
-        {agentes ? <span className="hint">{agentes.length}</span> : null}
-      </div>
+    <div className="card mcp-tarjeta">
       {causa ? (
         <div className="card-body">
           <div className="fd-aviso mal" role="alert">
@@ -55,6 +51,6 @@ export default function Agentes() {
           ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }

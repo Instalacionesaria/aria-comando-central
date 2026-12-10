@@ -1,14 +1,24 @@
 'use client';
 
-/* El panel de ARIA MCP (F0, 2026-12-01).
+/* El panel de ARIA MCP (F0, 2026-12-01; menú por secciones, 2026-12-10).
  *
- * Una barra a la izquierda con UNA pestaña —ARIA MCP— y, a la derecha, lo que la persona necesita para tener sus
- * agentes de GoHighLevel conectados: la URL y la guía, sus conexiones, la integración de GoHighLevel y sus agentes.
- * El equipo de ARIA (los roles de plataforma) suma el selector de empresa y el alta de personas.
+ * Una barra a la izquierda con UNA pestaña —ARIA MCP— y, a la derecha, el título y, debajo, un menú con las secciones
+ * del panel. Cada sección se lee de arriba abajo como un paso a paso:
+ *
+ *   · «Conexiones e integraciones» — todos: la integración de GoHighLevel, la dirección para conectar el ARIA MCP, las
+ *     conexiones y el estado de los agentes. Es lo único que ven la administración de una empresa (nivel 2) y el
+ *     cliente final (nivel 3); con una sola sección no se dibuja el menú.
+ *   · «Instrucciones y skills» — sólo ARIA (`puedeAdministrarElMcp`): lo que recibe cada agente.
+ *   · «Personas» — sólo ARIA (`puedeCambiarDeEmpresa`): el alta de una persona.
+ *
+ * Las secciones ocultas siguen MONTADAS (`hidden`): cambiar de pestaña no pierde un formulario a medio llenar ni una
+ * adaptación con IA en curso. La abierta va en el `#` de la dirección, para que recargar no la cierre.
  *
  * Tiene su propio armazón (`.mcp-app`, `app/mcp.css`) y no el del centro de mando: no usa `lib/aios/shell.js`, la
- * navegación por departamentos ni la barra vieja, que siguen intactas detrás del interruptor. */
+ * navegación por departamentos ni la barra vieja, que siguen intactas detrás del interruptor. El menú copia el aspecto
+ * de las pestañas de un departamento (`.cd-pestanas`, `app/departamentos.css`). */
 
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSesion } from '../../app/sesion-contexto.tsx';
 import MenuDeUsuario from '../MenuDeUsuario.jsx';
 import SelectorDeEmpresa from '../SelectorDeEmpresa.jsx';
@@ -18,10 +28,76 @@ import Integracion from './Integracion.jsx';
 import Agentes from './Agentes.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
 import EditorDeInstrucciones from './EditorDeInstrucciones.jsx';
+import Paso from './Paso.jsx';
+
+/** Las secciones que ve la sesión, en el orden del menú. */
+export function seccionesDelPanel(sesion) {
+  const lista = [
+    {
+      clave: 'conexiones',
+      nombre: 'Conexiones e integraciones',
+      bajada: 'Sigue los pasos en orden para que tus agentes de GoHighLevel trabajen con ARIA.',
+    },
+  ];
+  if (sesion?.puedeAdministrarElMcp === true) {
+    lista.push({
+      clave: 'instrucciones',
+      nombre: 'Instrucciones y skills',
+      bajada: 'Lo que recibe cada agente cuando pide sus instrucciones. Subes el .md y el agente lo usa en su próxima corrida, sin tocar código.',
+    });
+  }
+  if (sesion?.puedeCambiarDeEmpresa === true) {
+    lista.push({
+      clave: 'personas',
+      nombre: 'Personas',
+      bajada: 'Crea el acceso de una persona a la empresa que estás mirando.',
+    });
+  }
+  return lista;
+}
+
+function seccionDeLaDireccion(claves) {
+  if (typeof window === 'undefined') return claves[0];
+  const pedida = window.location.hash.replace(/^#/, '');
+  return claves.includes(pedida) ? pedida : claves[0];
+}
 
 export default function PanelMcp() {
   const sesion = useSesion();
   const esDeLaPlataforma = sesion?.puedeCambiarDeEmpresa === true;
+  const secciones = seccionesDelPanel(sesion);
+  const claves = secciones.map((s) => s.clave);
+  const clavesJuntas = claves.join(' ');
+
+  // Arranca en la primera y, ya en el navegador, toma la del `#`: así el HTML del servidor y el primer dibujo coinciden.
+  const [abierta, setAbierta] = useState('conexiones');
+  useEffect(() => {
+    const lista = clavesJuntas.split(' ');
+    const alCambiar = () => setAbierta(seccionDeLaDireccion(lista));
+    alCambiar();
+    window.addEventListener('hashchange', alCambiar);
+    return () => window.removeEventListener('hashchange', alCambiar);
+  }, [clavesJuntas]);
+
+  const elegida = secciones.find((s) => s.clave === abierta) ?? secciones[0];
+
+  /* Un aviso de «Instrucciones y skills» (una subida o una adaptación con IA que terminó) que llega con otra pestaña
+     abierta: la sección está oculta y su aviso no se ve ni se anuncia. Se marca la pestaña y se anuncia aquí. */
+  const abiertaAhora = useRef(elegida.clave);
+  abiertaAhora.current = elegida.clave;
+  const [avisoDeFondo, setAvisoDeFondo] = useState(null);
+  const alAvisar = useCallback((aviso) => {
+    if (abiertaAhora.current !== 'instrucciones') setAvisoDeFondo(aviso);
+  }, []);
+  useEffect(() => {
+    if (elegida.clave === 'instrucciones') setAvisoDeFondo(null);
+  }, [elegida.clave]);
+
+  const abrir = useCallback((clave) => {
+    setAbierta(clave);
+    // Sin `location.hash =`: eso suma una entrada a la historia por cada clic y salta al elemento con ese id.
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${clave}`);
+  }, []);
 
   return (
     <div className="mcp-app">
@@ -50,25 +126,124 @@ export default function PanelMcp() {
 
       <main className="mcp-main" aria-labelledby="mcpTitulo">
         <div className="mcp-contenido">
-          <header className="mcp-cabecera">
+          <header className={`mcp-cabecera${secciones.length > 1 ? '' : ' sin-menu'}`}>
             <span className="mcp-ceja">{sesion?.organizacion?.nombre ?? ''}</span>
             <h1 className="mcp-titulo" id="mcpTitulo">
               ARIA MCP
             </h1>
-            <p className="mcp-bajada">
-              Conecta tus agentes de GoHighLevel con ARIA. Desde aquí ves la conexión, la integración de GoHighLevel y
-              los agentes de tu empresa.
-            </p>
+            <p className="mcp-bajada">{elegida.bajada}</p>
+            {secciones.length > 1 ? (
+              <MenuDeSecciones secciones={secciones} abierta={elegida.clave} alAbrir={abrir} conAviso={avisoDeFondo ? 'instrucciones' : null} />
+            ) : null}
+            <div className="para-lectores" role={avisoDeFondo?.tipo === 'mal' ? 'alert' : 'status'}>
+              {avisoDeFondo ? `Instrucciones y skills: ${avisoDeFondo.texto}` : ''}
+            </div>
           </header>
 
-          <Conectar />
-          <Conexiones />
-          <Integracion sesion={sesion} />
-          <Agentes />
-          {esDeLaPlataforma ? <AltaDePersona sesion={sesion} /> : null}
-          {sesion?.puedeAdministrarElMcp ? <EditorDeInstrucciones /> : null}
+          <div
+            className="mcp-seccion"
+            id="mcpSeccion-conexiones"
+            role={secciones.length > 1 ? 'tabpanel' : undefined}
+            aria-labelledby={secciones.length > 1 ? 'mcpPestana-conexiones' : undefined}
+            hidden={elegida.clave !== 'conexiones'}
+          >
+            <Paso numero={1} titulo="Integración privada de GoHighLevel" ayuda="El token y la subcuenta de cada cuenta. Sin la subcuenta vinculada no se puede conectar el ARIA MCP.">
+              <Integracion sesion={sesion} />
+            </Paso>
+            <Paso numero={2} titulo="Conecta el ARIA MCP en tu agente" ayuda="Copia la dirección y sigue los pasos dentro de GoHighLevel.">
+              <Conectar />
+            </Paso>
+            <Paso numero={3} titulo="Revisa las conexiones" ayuda="Las subcuentas de GoHighLevel que ya están conectadas, y desde cuándo.">
+              <Conexiones />
+            </Paso>
+            <Paso numero={4} titulo="Comprueba tus agentes" ayuda="Un agente queda activo cuando llama al ARIA MCP. Si un agente dice «Falta conectar», vuelve al paso 2.">
+              <Agentes />
+            </Paso>
+          </div>
+
+          {claves.includes('instrucciones') ? (
+            <div className="mcp-seccion" id="mcpSeccion-instrucciones" role="tabpanel" aria-labelledby="mcpPestana-instrucciones" hidden={elegida.clave !== 'instrucciones'}>
+              <EditorDeInstrucciones alAvisar={alAvisar} />
+            </div>
+          ) : null}
+
+          {claves.includes('personas') ? (
+            <div className="mcp-seccion" id="mcpSeccion-personas" role="tabpanel" aria-labelledby="mcpPestana-personas" hidden={elegida.clave !== 'personas'}>
+              <Paso numero={1} titulo="Dar de alta a una persona" ayuda="Entra en la empresa que estás mirando. Para otra empresa, cámbiala en la barra de la izquierda.">
+                <AltaDePersona sesion={sesion} />
+              </Paso>
+            </div>
+          ) : null}
         </div>
       </main>
+    </div>
+  );
+}
+
+/* El menú de secciones, debajo del título: pestañas de verdad (`tablist`), con las flechas, Inicio y Fin para moverse
+   entre ellas como pide el patrón de ARIA. */
+function MenuDeSecciones({ secciones, abierta, alAbrir, conAviso }) {
+  const fila = useRef(null);
+
+  /* En el teléfono la fila se desliza: la abierta (también la que llega por el `#`) se trae a la vista. Se mueve sólo
+     la fila, no la página, y otra vez cuando carga la letra: antes la fila es más angosta y no se desliza. */
+  useEffect(() => {
+    const traer = () => {
+      const f = fila.current;
+      const p = f?.querySelector(`#mcpPestana-${abierta}`);
+      if (!f || !p || f.scrollWidth <= f.clientWidth) return;
+      const izquierda = p.getBoundingClientRect().left - f.getBoundingClientRect().left + f.scrollLeft;
+      if (izquierda < f.scrollLeft) f.scrollLeft = izquierda;
+      else if (izquierda + p.offsetWidth > f.scrollLeft + f.clientWidth) f.scrollLeft = izquierda + p.offsetWidth - f.clientWidth;
+    };
+    traer();
+    let vigente = true;
+    document.fonts?.ready.then(() => {
+      if (vigente) traer();
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [abierta]);
+
+  const alTeclear = (e) => {
+    const i = secciones.findIndex((s) => s.clave === abierta);
+    let j = null;
+    if (e.key === 'ArrowRight') j = (i + 1) % secciones.length;
+    else if (e.key === 'ArrowLeft') j = (i - 1 + secciones.length) % secciones.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = secciones.length - 1;
+    if (j === null) return;
+    e.preventDefault();
+    alAbrir(secciones[j].clave);
+    fila.current?.querySelector(`#mcpPestana-${secciones[j].clave}`)?.focus();
+  };
+
+  return (
+    <div className="mcp-menu" role="tablist" aria-label="Secciones de ARIA MCP" ref={fila} onKeyDown={alTeclear}>
+      {secciones.map((s) => {
+        const marcada = s.clave === abierta;
+        return (
+          <button
+            type="button"
+            role="tab"
+            id={`mcpPestana-${s.clave}`}
+            key={s.clave}
+            className={marcada ? 'mcp-menu-pestana on' : 'mcp-menu-pestana'}
+            aria-selected={marcada}
+            aria-controls={`mcpSeccion-${s.clave}`}
+            tabIndex={marcada ? 0 : -1}
+            onClick={() => alAbrir(s.clave)}
+          >
+            {s.nombre}
+            {conAviso === s.clave ? (
+              <span className="mcp-menu-aviso" title="Hay un aviso nuevo">
+                <span className="para-lectores"> (aviso nuevo)</span>
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
     </div>
   );
 }

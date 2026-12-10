@@ -47,11 +47,7 @@ export default function Integracion({ sesion }) {
   const integraciones = datos?.integraciones ?? [];
 
   return (
-    <section className="card mcp-tarjeta" aria-labelledby="mcpIntegracion">
-      <div className="card-head" id="mcpIntegracion">
-        Integración privada de GoHighLevel
-        {datos ? <span className="hint">{integraciones.length}</span> : null}
-      </div>
+    <div className="card mcp-tarjeta">
       <div className="card-body aj-cuerpo">
         {causa ? (
           <div className="fd-aviso mal" role="alert">
@@ -103,7 +99,7 @@ export default function Integracion({ sesion }) {
           );
         })}
       </div>
-    </section>
+    </div>
   );
 }
 

@@ -53,6 +53,77 @@
 .mcp-titulo { font-size: 30px; font-weight: 500; letter-spacing: -0.03em; color: var(--txt); }
 .mcp-bajada { font-size: 13px; line-height: 1.55; color: var(--txt-dim); max-width: 660px; }
 
+/* El menú de secciones, debajo del título (2026-12-10): el aspecto de las pestañas de un departamento
+   (`.cd-pestanas`, `app/departamentos.css`) —en reposo el texto tenue, la abierta en `txt` y subrayada en el
+   acento—, con la línea de la cabecera debajo. Cuando no entra se parte en dos renglones: ninguna queda fuera. */
+.mcp-menu {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 26px;
+  min-width: 0;
+  margin-top: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.mcp-menu-pestana {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 40px;
+  margin-bottom: -1px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--txt-faint);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.mcp-menu-pestana:hover { color: var(--txt); }
+.mcp-menu-pestana.on { color: var(--txt); border-bottom-color: var(--accent); }
+/* El foco, por dentro: el de `temas.css` va por fuera y la línea de la fila lo cortaría. Le gana por especificidad
+   (0,4,1) a la de `temas.css`, que va después en la misma capa, como la de `.cd-pestanas`. */
+.mcp-menu button.mcp-menu-pestana[role="tab"]:focus-visible { outline-offset: -2px; }
+/* Un aviso que llegó con la sección oculta: un punto en el acento junto al nombre. */
+.mcp-menu-aviso {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Una sección: sus pasos, uno debajo del otro. `hidden` la saca de la vista sin desmontarla. */
+.mcp-seccion { display: flex; flex-direction: column; gap: 28px; }
+.mcp-seccion[hidden] { display: none; }
+
+/* Un paso: el número en un círculo, el título y su línea de ayuda; la tarjeta, debajo, alineada con el título. */
+.mcp-paso { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mcp-paso-cabeza { display: flex; align-items: flex-start; gap: 12px; }
+.mcp-paso-n {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--txt-dim);
+}
+.mcp-paso-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 3px; }
+.mcp-paso-titulo { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--txt); }
+.mcp-paso-opcional { font-weight: 400; color: var(--txt-faint); }
+.mcp-paso-ayuda { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--txt-dim); max-width: 660px; }
+.mcp-paso-cuerpo { padding-left: 38px; min-width: 0; }
+
+/* Lo que se va a guardar, antes de «Subir». */
+.mcp-resumen b { color: var(--txt); font-weight: 600; }
+
 .mcp-tarjeta .card-head { display: flex; align-items: center; gap: 10px; }
 .mcp-chip-derecha { margin-left: auto; }
 
@@ -134,6 +205,12 @@
   .mcp-nav .menu-wrap.arriba .menu-pop { top: 100%; bottom: auto; }
   .mcp-main { padding: 20px 16px 40px; }
   .mcp-titulo { font-size: 22px; }
+  /* Como `.cd-pestanas` en el teléfono: un solo renglón que se desliza, sin barra. Sin el -1 px, porque la fila
+     recorta lo que sale de ella y el subrayado quedaría de 1 px. */
+  .mcp-menu { flex-wrap: nowrap; column-gap: 18px; overflow-x: auto; scrollbar-width: none; }
+  .mcp-menu::-webkit-scrollbar { display: none; }
+  .mcp-menu-pestana { margin-bottom: 0; }
+  .mcp-paso-cuerpo { padding-left: 0; }
 }
 
 /* La aprobación de una conexión (`/conectar/<id>`, Paso 1): una caja centrada, sin barra. */

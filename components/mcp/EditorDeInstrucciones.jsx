@@ -2,6 +2,9 @@
 
 /* Las instrucciones y skills de los agentes (panel de ARIA MCP, Paso 2). Sólo para ARIA.
  *
+ * Es la sección «Instrucciones y skills» del panel, en cuatro pasos (2026-12-10): para quién, subir, adaptar con IA y
+ * revisar y publicar. La cuenta del paso 1 vale para los otros tres.
+ *
  * Cada agente del snapshot es un cascarón que pide sus instrucciones al ARIA MCP. Acá se suben, cambian, borran y
  * restauran esos `.md`, sin tocar código ni redesplegar:
  *   · el BASE de ARIA vale para todos los clientes;
@@ -15,6 +18,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
+import Paso from './Paso.jsx';
 
 const ALCANCES = { base: 'Base de ARIA', organizacion: 'Esta empresa', cuenta: 'Esta cuenta' };
 /* La ruta del adaptador declara `maxDuration = 300`: el navegador tiene que esperar al menos eso. */
@@ -32,7 +36,7 @@ function fecha(valor) {
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export default function EditorDeInstrucciones() {
+export default function EditorDeInstrucciones({ alAvisar }) {
   const [cuentaId, setCuentaId] = useState('');
   const [datos, setDatos] = useState(null);
   const [causa, setCausa] = useState(null);
@@ -76,58 +80,99 @@ export default function EditorDeInstrucciones() {
     return mapa;
   }, [alDia, datos]);
 
+  const empresa = datos?.empresa?.nombre ?? 'la empresa';
+
   return (
-    <section className="card mcp-tarjeta" aria-labelledby="mcpInstrucciones">
-      <div className="card-head" id="mcpInstrucciones">
-        Instrucciones y skills de los agentes
-        <span className="hint">sólo ARIA</span>
-      </div>
-      <div className="card-body aj-cuerpo">
-        <p className="aj-ayuda">
-          Lo que recibe cada agente al pedir sus instrucciones. El base vale para todos; el de{' '}
-          <b>{datos?.empresa?.nombre ?? 'la empresa'}</b> o el de una de sus cuentas lo reemplaza para ellos. Cambia de
-          empresa con el selector de la barra.
-        </p>
-        <div className="fd-campo">
-          <label htmlFor="mcpCuenta">Cuenta que miras</label>
-          <select id="mcpCuenta" value={cuentaId} disabled={adaptando} onChange={(e) => setCuentaId(e.target.value)}>
-            <option value="">Sólo el base y la empresa</option>
-            {(datos?.cuentas ?? []).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
-        {causa ? (
-          <div className="fd-aviso mal" role="alert">
-            {causa}{' '}
-            <button type="button" className="fd-btn sec" onClick={leer}>
-              Volver a cargar
-            </button>
-          </div>
-        ) : null}
-        {datos ? <Subida datos={datos} alDia={alDia} cuentaId={cuentaId} alSubir={leer} /> : <p className="aj-ayuda">Cargando…</p>}
-        {datos ? <Adaptar datos={datos} cuentaId={cuentaId} alGenerar={leer} alTrabajar={setAdaptando} /> : null}
-        {datos && !alDia && !causa ? <p className="aj-ayuda">Cargando los documentos de esta cuenta…</p> : null}
-        {(alDia ? datos.agentes : []).map((a) => (
-          <div className="mcp-cuenta" key={a.clave}>
-            <div className="mcp-cuenta-cabeza">
-              <span className="mcp-cuenta-nombre">{a.nombre}</span>
-              <span className="mcp-cuenta-ceja">{a.clave}</span>
+    <>
+      <Paso
+        numero={1}
+        titulo="Elige para quién"
+        ayuda="El base de ARIA vale para todos los clientes. Una empresa, o una de sus cuentas, puede tener su propia versión: al agente le llega la más específica."
+      >
+        <div className="card mcp-tarjeta">
+          <div className="card-body aj-cuerpo">
+            <dl className="mcp-datos">
+              <dt>Empresa</dt>
+              <dd>{datos ? empresa : '…'}</dd>
+            </dl>
+            <p className="aj-ayuda">Para trabajar con otra empresa, cámbiala en la barra de la izquierda.</p>
+            <div className="fd-campo">
+              <label htmlFor="mcpCuenta">Cuenta (opcional)</label>
+              <select id="mcpCuenta" value={cuentaId} disabled={adaptando} onChange={(e) => setCuentaId(e.target.value)}>
+                <option value="">Ninguna: el base y la empresa</option>
+                {(datos?.cuentas ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </select>
             </div>
-            {(porAgente.get(a.clave) ?? []).length === 0 ? <p className="aj-ayuda">Sin documentos todavía.</p> : null}
-            {(porAgente.get(a.clave) ?? []).map((d) => (
-              <Documento key={d.id} doc={d} abierto={abierto === d.id} alAbrir={() => setAbierto(abierto === d.id ? null : d.id)} alCambiar={leer} />
+            {causa ? (
+              <div className="fd-aviso mal" role="alert">
+                {causa}{' '}
+                <button type="button" className="fd-btn sec" onClick={leer}>
+                  Volver a cargar
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </Paso>
+
+      <Paso numero={2} titulo="Sube el .md" ayuda="Las instrucciones de un agente, una de sus skills o la guía de la entrevista. El agente lo recibe en su próxima corrida.">
+        {datos ? <Subida datos={datos} alDia={alDia} cuentaId={cuentaId} alSubir={leer} alAvisar={alAvisar} /> : <p className="aj-ayuda">Cargando…</p>}
+      </Paso>
+
+      <Paso
+        numero={3}
+        titulo="Adapta para un cliente con IA"
+        opcional
+        ayuda="Toma el base y reescribe sólo sus bloques adaptables con lo que responde el cliente. Queda como borrador hasta que lo publicas en el paso 4."
+      >
+        {datos ? <Adaptar datos={datos} cuentaId={cuentaId} alGenerar={leer} alTrabajar={setAdaptando} alAvisar={alAvisar} /> : <p className="aj-ayuda">Cargando…</p>}
+      </Paso>
+
+      <Paso
+        numero={4}
+        titulo="Revisa y publica"
+        ayuda="Lo que tiene cada agente. Abre un documento para ver su texto, publicar un borrador o volver a una versión anterior."
+      >
+        <div className="card mcp-tarjeta">
+          <div className="card-body aj-cuerpo">
+            {datos === null ? <p className="aj-ayuda">Cargando…</p> : null}
+            {datos && !alDia && !causa ? <p className="aj-ayuda">Cargando los documentos de esta cuenta…</p> : null}
+            {(alDia ? datos.agentes : []).map((a) => (
+              <div className="mcp-cuenta" key={a.clave}>
+                <div className="mcp-cuenta-cabeza">
+                  <span className="mcp-cuenta-nombre">{a.nombre}</span>
+                  <span className="hint">{(porAgente.get(a.clave) ?? []).length || 'sin documentos'}</span>
+                </div>
+                {(porAgente.get(a.clave) ?? []).map((d) => (
+                  <Documento key={d.id} doc={d} abierto={abierto === d.id} alAbrir={() => setAbierto(abierto === d.id ? null : d.id)} alCambiar={leer} />
+                ))}
+              </div>
             ))}
           </div>
-        ))}
-      </div>
-    </section>
+        </div>
+      </Paso>
+    </>
   );
 }
 
-function Subida({ datos, alDia, cuentaId, alSubir }) {
+/** El nombre de una skill a partir del archivo: `Ficha-de-Cliente ARIA.md` → `ficha-de-cliente-aria`. */
+export function nombreDelArchivo(archivo) {
+  return archivo
+    .replace(/\.(md|markdown|txt)$/i, '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^[^a-z0-9]+/, '')
+    .replace(/-+$/, '')
+    .slice(0, 80);
+}
+
+function Subida({ datos, alDia, cuentaId, alSubir, alAvisar }) {
   const [agente, setAgente] = useState(datos.agentes[0]?.clave ?? '');
   const [tipo, setTipo] = useState('instrucciones');
   const [nombre, setNombre] = useState('');
@@ -136,7 +181,25 @@ function Subida({ datos, alDia, cuentaId, alSubir }) {
   const [nota, setNota] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
+  // El panel repite el aviso fuera de la sección si llega mientras está en otra pestaña (la sección sigue montada).
+  useEffect(() => {
+    if (aviso) alAvisar?.(aviso);
+  }, [alAvisar, aviso]);
   const [vueltaDelArchivo, setVueltaDelArchivo] = useState(0);
+  // El nombre de una skill sale del archivo mientras nadie lo escriba a mano.
+  const [nombreAMano, setNombreAMano] = useState(false);
+
+  useEffect(() => {
+    if (tipo === 'skill' && archivo && !nombreAMano) setNombre(nombreDelArchivo(archivo.name));
+  }, [archivo, nombreAMano, tipo]);
+
+  /* Si se quita la cuenta del paso 1, «Para quién» se queda en «cuenta» A PROPÓSITO: `subir` lo frena con un aviso.
+     Pasarlo solo a otro destino mandaría el archivo a la empresa o al base de todos sin que nadie lo eligiera. */
+
+  const nombreFinal = tipo === 'instrucciones' ? 'instrucciones' : tipo === 'guia_de_entrevista' ? 'guia' : nombre.trim().toLowerCase();
+  const nombreDelAgente = datos.agentes.find((a) => a.clave === agente)?.nombre ?? agente;
+  const nombreDeLaCuenta = datos.cuentas?.find((c) => c.id === cuentaId)?.nombre ?? 'la cuenta';
+  const paraQuien = alcance === 'base' ? 'todos los clientes (base de ARIA)' : alcance === 'organizacion' ? (datos.empresa?.nombre ?? 'la empresa') : nombreDeLaCuenta;
 
   const subir = useCallback(async () => {
     setAviso(null);
@@ -145,7 +208,11 @@ function Subida({ datos, alDia, cuentaId, alSubir }) {
       return;
     }
     if (alcance === 'cuenta' && !cuentaId) {
-      setAviso({ tipo: 'mal', texto: 'Elige arriba la cuenta para subirle su versión.' });
+      setAviso({ tipo: 'mal', texto: 'Elige la cuenta en el paso 1 para subirle su versión.' });
+      return;
+    }
+    if (tipo === 'skill' && !nombreFinal) {
+      setAviso({ tipo: 'mal', texto: 'Escribe el nombre de la skill, como lo citan las instrucciones.' });
       return;
     }
     // La versión esperada sale de la lista: si no es la de la cuenta elegida, se subiría contra otra.
@@ -154,8 +221,7 @@ function Subida({ datos, alDia, cuentaId, alSubir }) {
       return;
     }
     const contenido = await archivo.text();
-    // Las instrucciones y la guía tienen nombre fijo; una skill, el que citan las instrucciones.
-    const nombreFinal = tipo === 'instrucciones' ? 'instrucciones' : tipo === 'guia_de_entrevista' ? 'guia' : nombre.trim().toLowerCase();
+    // Las instrucciones y la guía tienen nombre fijo (`nombreFinal`, arriba); una skill, el que citan las instrucciones.
     // La versión vigente del MISMO documento (mismo agente, tipo, nombre y alcance), para no pisar otra subida.
     const mismo = (datos.documentos ?? []).find(
       (d) => d.agente === agente && d.tipo === tipo && d.nombre === nombreFinal && d.alcance === alcance && (alcance !== 'cuenta' || d.cuentaId === cuentaId),
@@ -181,75 +247,105 @@ function Subida({ datos, alDia, cuentaId, alSubir }) {
       setAviso({ tipo: 'mal', texto: motivo(r) });
       return;
     }
-    setAviso({ tipo: 'bien', texto: `Subido: versión ${r.datos.version}. El agente la recibe en su próxima corrida.` });
+    setAviso({ tipo: 'bien', texto: `Subido: ${nombreDelAgente} · ${TIPOS[tipo]}${tipo === 'skill' ? ` ${nombreFinal}` : ''}, versión ${r.datos.version}. El agente la recibe en su próxima corrida.` });
     setArchivo(null);
     setVueltaDelArchivo((v) => v + 1);
     setNota('');
+    setNombre('');
+    setNombreAMano(false);
     alSubir();
-  }, [agente, alDia, alcance, alSubir, archivo, cuentaId, datos, nombre, nota, tipo]);
+  }, [agente, alDia, alcance, alSubir, archivo, cuentaId, datos, nombreDelAgente, nombreFinal, nota, tipo]);
 
   return (
-    <fieldset className="mcp-tipos">
-      <legend>Subir un .md</legend>
-      <div className="aj-fila">
-        <div className="fd-campo">
-          <label htmlFor="mcpAgente">Agente</label>
-          <select id="mcpAgente" value={agente} onChange={(e) => setAgente(e.target.value)}>
-            {datos.agentes.map((a) => (
-              <option key={a.clave} value={a.clave}>
-                {a.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="fd-campo">
-          <label htmlFor="mcpTipo">Qué es</label>
-          <select id="mcpTipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-            {Object.entries(TIPOS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </div>
-        {tipo === 'skill' ? (
+    <div className="card mcp-tarjeta">
+      <div className="card-body aj-cuerpo">
+        <div className="aj-fila">
           <div className="fd-campo">
-            <label htmlFor="mcpNombre">Nombre (como lo citan las instrucciones)</label>
-            <input id="mcpNombre" value={nombre} placeholder="ficha-del-lead" onChange={(e) => setNombre(e.target.value)} />
+            <label htmlFor="mcpAgente">Agente</label>
+            <select id="mcpAgente" value={agente} onChange={(e) => setAgente(e.target.value)}>
+              {datos.agentes.map((a) => (
+                <option key={a.clave} value={a.clave}>
+                  {a.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="fd-campo">
+            <label htmlFor="mcpTipo">Qué es</label>
+            <select id="mcpTipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              {Object.entries(TIPOS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="fd-campo">
+            <label htmlFor="mcpAlcance">Para quién</label>
+            <select id="mcpAlcance" value={alcance} onChange={(e) => setAlcance(e.target.value)}>
+              <option value="base">Base de ARIA (todos)</option>
+              <option value="organizacion">{datos.empresa?.nombre ?? 'Esta empresa'}</option>
+              <option value="cuenta" disabled={!cuentaId}>
+                {cuentaId ? nombreDeLaCuenta : 'Una cuenta (elígela en el paso 1)'}
+              </option>
+            </select>
+          </div>
+        </div>
+        <div className="aj-fila">
+          <div className="fd-campo">
+            <label htmlFor="mcpArchivo">Archivo</label>
+            <input key={vueltaDelArchivo} id="mcpArchivo" type="file" accept=".md,text/markdown,text/plain" onChange={(e) => {
+                const elegido = e.target.files?.[0] ?? null;
+                setArchivo(elegido);
+                // Un archivo nuevo vuelve a proponer su nombre.
+                if (elegido) setNombreAMano(false);
+              }}
+            />
+          </div>
+          {tipo === 'skill' ? (
+            <div className="fd-campo">
+              <label htmlFor="mcpNombre">Nombre de la skill (como lo citan las instrucciones)</label>
+              <input
+                id="mcpNombre"
+                value={nombre}
+                placeholder="sale del nombre del archivo"
+                onChange={(e) => {
+                  setNombre(e.target.value);
+                  // Vaciarlo también es escribirlo a mano: no se vuelve a llenar solo.
+                  setNombreAMano(true);
+                }}
+              />
+            </div>
+          ) : null}
+          <div className="fd-campo">
+            <label htmlFor="mcpNota">Nota (opcional)</label>
+            <input id="mcpNota" value={nota} maxLength={500} placeholder="Qué cambió" onChange={(e) => setNota(e.target.value)} />
+          </div>
+        </div>
+        {archivo ? (
+          <p className="aj-ayuda mcp-resumen">
+            Se guarda como <b>{nombreDelAgente}</b> · <b>{TIPOS[tipo]}</b>
+            {tipo === 'skill' ? (
+              <>
+                {' '}
+                <b>{nombreFinal || '(falta el nombre)'}</b>
+              </>
+            ) : null}{' '}
+            · para <b>{paraQuien}</b>.
+          </p>
+        ) : null}
+        {aviso ? (
+          <div className={`fd-aviso ${aviso.tipo}`} role={aviso.tipo === 'mal' ? 'alert' : 'status'}>
+            {aviso.texto}
           </div>
         ) : null}
-        <div className="fd-campo">
-          <label htmlFor="mcpAlcance">Para quién</label>
-          <select id="mcpAlcance" value={alcance} onChange={(e) => setAlcance(e.target.value)}>
-            <option value="base">Base de ARIA (todos)</option>
-            <option value="organizacion">{datos.empresa?.nombre ?? 'Esta empresa'}</option>
-            <option value="cuenta" disabled={!cuentaId}>
-              La cuenta elegida arriba
-            </option>
-          </select>
+        <div className="fd-acciones">
+          <button type="button" className="fd-btn" disabled={ocupado} onClick={() => void subir()}>
+            {ocupado ? 'Subiendo…' : 'Subir'}
+          </button>
         </div>
       </div>
-      <div className="aj-fila">
-        <div className="fd-campo">
-          <label htmlFor="mcpArchivo">Archivo</label>
-          <input key={vueltaDelArchivo} id="mcpArchivo" type="file" accept=".md,text/markdown,text/plain" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
-        </div>
-        <div className="fd-campo">
-          <label htmlFor="mcpNota">Nota (opcional)</label>
-          <input id="mcpNota" value={nota} maxLength={500} placeholder="Qué cambió" onChange={(e) => setNota(e.target.value)} />
-        </div>
-      </div>
-      {aviso ? (
-        <div className={`fd-aviso ${aviso.tipo}`} role={aviso.tipo === 'mal' ? 'alert' : 'status'}>
-          {aviso.texto}
-        </div>
-      ) : null}
-      <div className="fd-acciones">
-        <button type="button" className="fd-btn" disabled={ocupado} onClick={() => void subir()}>
-          {ocupado ? 'Subiendo…' : 'Subir'}
-        </button>
-      </div>
-    </fieldset>
+    </div>
   );
 }
 
@@ -404,7 +500,7 @@ function Documento({ doc, abierto, alAbrir, alCambiar }) {
   );
 }
 
-function Adaptar({ datos, cuentaId, alGenerar, alTrabajar }) {
+function Adaptar({ datos, cuentaId, alGenerar, alTrabajar, alAvisar }) {
   const [agente, setAgente] = useState(datos.agentes.find((a) => a.clave !== 'adaptador')?.clave ?? '');
   const [tipo, setTipo] = useState('instrucciones');
   const [nombre, setNombre] = useState('');
@@ -413,6 +509,10 @@ function Adaptar({ datos, cuentaId, alGenerar, alTrabajar }) {
   const [respuestas, setRespuestas] = useState({});
   const [ocupado, setOcupado] = useState(null);
   const [aviso, setAviso] = useState(null);
+  // El panel repite el aviso fuera de la sección si llega mientras está en otra pestaña (la sección sigue montada).
+  useEffect(() => {
+    if (aviso) alAvisar?.(aviso);
+  }, [alAvisar, aviso]);
 
   // El padre desactiva el selector de cuenta mientras haya un pedido en vuelo.
   useEffect(() => {
@@ -441,7 +541,7 @@ function Adaptar({ datos, cuentaId, alGenerar, alTrabajar }) {
   const preguntar = useCallback(async () => {
     setAviso(null);
     if (alcance === 'cuenta' && !cuentaId) {
-      setAviso({ tipo: 'mal', texto: 'Elige arriba la cuenta para adaptarle su versión.' });
+      setAviso({ tipo: 'mal', texto: 'Elige la cuenta en el paso 1 para adaptarle su versión.' });
       return;
     }
     setOcupado('preguntas');
@@ -477,7 +577,7 @@ function Adaptar({ datos, cuentaId, alGenerar, alTrabajar }) {
       setAviso({ tipo: 'mal', texto: motivo(r) });
       return;
     }
-    setAviso({ tipo: 'bien', texto: `Borrador v${r.datos.version} listo. Ábrelo abajo, revísalo y publícalo: hasta entonces el agente no lo recibe.` });
+    setAviso({ tipo: 'bien', texto: `Borrador v${r.datos.version} listo. Ábrelo en el paso 4, revísalo y publícalo: hasta entonces el agente no lo recibe.` });
     setPreparado(null);
     alGenerar();
   }, [alGenerar, preparado, respuestas]);
@@ -489,100 +589,100 @@ function Adaptar({ datos, cuentaId, alGenerar, alTrabajar }) {
   };
 
   return (
-    <fieldset className="mcp-tipos">
-      <legend>Adaptar con IA para un cliente</legend>
-      <p className="aj-ayuda">
-        Toma el base de ARIA y reescribe sólo sus bloques marcados como adaptables. Primero prepara las preguntas para
-        la llamada con el cliente; con sus respuestas, deja un borrador.
-      </p>
-      <div className="aj-fila">
-        <div className="fd-campo">
-          <label htmlFor="mcpAdAgente">Agente</label>
-          <select id="mcpAdAgente" value={agente} disabled={ocupado !== null} onChange={cambiarDestino(setAgente)}>
-            {datos.agentes
-              .filter((a) => a.clave !== 'adaptador')
-              .map((a) => (
-                <option key={a.clave} value={a.clave}>
-                  {a.nombre}
-                </option>
-              ))}
-          </select>
-        </div>
-        <div className="fd-campo">
-          <label htmlFor="mcpAdTipo">Qué</label>
-          <select id="mcpAdTipo" value={tipo} disabled={ocupado !== null} onChange={cambiarDestino(setTipo)}>
-            <option value="instrucciones">Instrucciones</option>
-            <option value="skill">Skill</option>
-          </select>
-        </div>
-        {tipo === 'skill' ? (
+    <div className="card mcp-tarjeta">
+      <div className="card-body aj-cuerpo">
+        <p className="aj-ayuda">
+          Primero prepara las preguntas para la llamada con el cliente. Con sus respuestas, genera el borrador.
+        </p>
+        <div className="aj-fila">
           <div className="fd-campo">
-            <label htmlFor="mcpAdNombre">Nombre de la skill</label>
-            <input id="mcpAdNombre" value={nombre} disabled={ocupado !== null} onChange={cambiarDestino(setNombre)} />
+            <label htmlFor="mcpAdAgente">Agente</label>
+            <select id="mcpAdAgente" value={agente} disabled={ocupado !== null} onChange={cambiarDestino(setAgente)}>
+              {datos.agentes
+                .filter((a) => a.clave !== 'adaptador')
+                .map((a) => (
+                  <option key={a.clave} value={a.clave}>
+                    {a.nombre}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="fd-campo">
+            <label htmlFor="mcpAdTipo">Qué</label>
+            <select id="mcpAdTipo" value={tipo} disabled={ocupado !== null} onChange={cambiarDestino(setTipo)}>
+              <option value="instrucciones">Instrucciones</option>
+              <option value="skill">Skill</option>
+            </select>
+          </div>
+          {tipo === 'skill' ? (
+            <div className="fd-campo">
+              <label htmlFor="mcpAdNombre">Nombre de la skill</label>
+              <input id="mcpAdNombre" value={nombre} disabled={ocupado !== null} onChange={cambiarDestino(setNombre)} />
+            </div>
+          ) : null}
+          <div className="fd-campo">
+            <label htmlFor="mcpAdAlcance">Para quién</label>
+            <select id="mcpAdAlcance" value={alcance} disabled={ocupado !== null} onChange={cambiarDestino(setAlcance)}>
+              <option value="organizacion">{datos.empresa?.nombre ?? 'Esta empresa'}</option>
+              <option value="cuenta" disabled={!cuentaId}>
+                {cuentaId ? (datos.cuentas?.find((c) => c.id === cuentaId)?.nombre ?? 'La cuenta del paso 1') : 'Una cuenta (elígela en el paso 1)'}
+              </option>
+            </select>
+          </div>
+        </div>
+        {preparado ? (
+          <div className="mcp-adaptar">
+            <p className="aj-ayuda">
+              Para {preparado.pedido.agente} · {preparado.pedido.tipo === 'skill' ? `skill ${preparado.pedido.nombre}` : 'instrucciones'} ·{' '}
+              {preparado.pedido.alcance === 'cuenta' ? 'la cuenta elegida' : (datos.empresa?.nombre ?? 'la empresa')} · base v{preparado.base.numero} · bloques:{' '}
+              {preparado.bloques.join(', ')}
+              {preparado.conGhl ? ' · leyó los campos de su GoHighLevel' : ' · sin GoHighLevel conectado'}
+              {preparado.conGuia ? '' : ' · SIN la guía de la entrevista (súbela como Guía de la entrevista del agente Adaptador)'}
+            </p>
+            {preparado.deducido.length > 0 ? (
+              <>
+                <p className="aj-ayuda">Lo que ya dedujo (corrígelo en las respuestas si está mal):</p>
+                <ul className="mcp-preguntas">
+                  {preparado.deducido.map((d, i) => (
+                    <li key={i}>
+                      <b>{d.dato}</b>: {d.valor} <span className="aj-ayuda">({d.fuente})</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {preparado.preguntas.length === 0 ? <p className="aj-ayuda">No le falta nada: puedes generar.</p> : null}
+            {preparado.preguntas.map((p) => (
+              <div className="fd-campo" key={p.id}>
+                <label htmlFor={`mcpAd-${p.id}`}>{p.pregunta}</label>
+                <span className="aj-ayuda">{p.por_que}</span>
+                <textarea
+                  id={`mcpAd-${p.id}`}
+                  rows={2}
+                  maxLength={4000}
+                  value={respuestas[p.id] ?? ''}
+                  onChange={(e) => setRespuestas({ ...respuestas, [p.id]: e.target.value })}
+                />
+              </div>
+            ))}
           </div>
         ) : null}
-        <div className="fd-campo">
-          <label htmlFor="mcpAdAlcance">Para quién</label>
-          <select id="mcpAdAlcance" value={alcance} disabled={ocupado !== null} onChange={cambiarDestino(setAlcance)}>
-            <option value="organizacion">{datos.empresa?.nombre ?? 'Esta empresa'}</option>
-            <option value="cuenta" disabled={!cuentaId}>
-              La cuenta elegida arriba
-            </option>
-          </select>
-        </div>
-      </div>
-      {preparado ? (
-        <div className="mcp-adaptar">
-          <p className="aj-ayuda">
-            Para {preparado.pedido.agente} · {preparado.pedido.tipo === 'skill' ? `skill ${preparado.pedido.nombre}` : 'instrucciones'} ·{' '}
-            {preparado.pedido.alcance === 'cuenta' ? 'la cuenta elegida' : (datos.empresa?.nombre ?? 'la empresa')} · base v{preparado.base.numero} · bloques:{' '}
-            {preparado.bloques.join(', ')}
-            {preparado.conGhl ? ' · leyó los campos de su GoHighLevel' : ' · sin GoHighLevel conectado'}
-            {preparado.conGuia ? '' : ' · SIN la guía de la entrevista (súbela como Guía de la entrevista del agente Adaptador)'}
-          </p>
-          {preparado.deducido.length > 0 ? (
-            <>
-              <p className="aj-ayuda">Lo que ya dedujo (corrígelo en las respuestas si está mal):</p>
-              <ul className="mcp-preguntas">
-                {preparado.deducido.map((d, i) => (
-                  <li key={i}>
-                    <b>{d.dato}</b>: {d.valor} <span className="aj-ayuda">({d.fuente})</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-          {preparado.preguntas.length === 0 ? <p className="aj-ayuda">No le falta nada: puedes generar.</p> : null}
-          {preparado.preguntas.map((p) => (
-            <div className="fd-campo" key={p.id}>
-              <label htmlFor={`mcpAd-${p.id}`}>{p.pregunta}</label>
-              <span className="aj-ayuda">{p.por_que}</span>
-              <textarea
-                id={`mcpAd-${p.id}`}
-                rows={2}
-                maxLength={4000}
-                value={respuestas[p.id] ?? ''}
-                onChange={(e) => setRespuestas({ ...respuestas, [p.id]: e.target.value })}
-              />
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {aviso ? (
-        <div className={`fd-aviso ${aviso.tipo}`} role={aviso.tipo === 'mal' ? 'alert' : 'status'}>
-          {aviso.texto}
-        </div>
-      ) : null}
-      <div className="fd-acciones">
-        <button type="button" className={`fd-btn${preparado ? ' sec' : ''}`} disabled={ocupado !== null} onClick={() => void preguntar()}>
-          {ocupado === 'preguntas' ? 'Preparando…' : preparado ? 'Volver a preparar' : 'Preparar preguntas'}
-        </button>
-        {preparado ? (
-          <button type="button" className="fd-btn" disabled={ocupado !== null} onClick={() => void generar()}>
-            {ocupado === 'generar' ? 'Generando… (puede tardar un par de minutos)' : 'Generar borrador'}
-          </button>
+        {aviso ? (
+          <div className={`fd-aviso ${aviso.tipo}`} role={aviso.tipo === 'mal' ? 'alert' : 'status'}>
+            {aviso.texto}
+          </div>
         ) : null}
+        <div className="fd-acciones">
+          <button type="button" className={`fd-btn${preparado ? ' sec' : ''}`} disabled={ocupado !== null} onClick={() => void preguntar()}>
+            {ocupado === 'preguntas' ? 'Preparando…' : preparado ? 'Volver a preparar' : 'Preparar preguntas'}
+          </button>
+          {preparado ? (
+            <button type="button" className="fd-btn" disabled={ocupado !== null} onClick={() => void generar()}>
+              {ocupado === 'generar' ? 'Generando… (puede tardar un par de minutos)' : 'Generar borrador'}
+            </button>
+          ) : null}
+        </div>
       </div>
-    </fieldset>
+    </div>
   );
 }

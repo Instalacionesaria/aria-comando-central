@@ -29,10 +29,7 @@ export default function Conectar() {
   }, [url]);
 
   return (
-    <section className="card mcp-tarjeta" aria-labelledby="mcpConectar">
-      <div className="card-head" id="mcpConectar">
-        Conectar ARIA MCP en GoHighLevel
-      </div>
+    <div className="card mcp-tarjeta">
       <div className="card-body aj-cuerpo">
         <div className="mcp-url">
           <code className="aj-valor">{url}</code>
@@ -61,6 +58,6 @@ export default function Conectar() {
           </li>
         </ol>
       </div>
-    </section>
+    </div>
   );
 }
