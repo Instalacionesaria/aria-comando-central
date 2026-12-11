@@ -232,6 +232,12 @@
   overflow-y: auto;
 }
 .mcp-conectar-caja { width: min(520px, 100%); }
+/* El selector de empresa vive dentro de la tarjeta, y `.card` recorta lo que se sale (`overflow: hidden`): el
+   desplegable quedaba cortado y no se podía deslizar. La tarjeta deja salir lo que cuelga, y la cabecera conserva sus
+   esquinas redondeadas por su cuenta. El desplegable se desliza dentro de un tercio de pantalla: la tarjeta está centrada y cuelga de su mitad. */
+.mcp-conectar-caja.card { overflow: visible; }
+.mcp-conectar-caja > .card-head { border-radius: 14px 14px 0 0; }
+.mcp-conectar .mcp-empresa .acct-wrap .menu-pop { max-height: 35vh; }
 .mcp-conectar-caja .card-head { display: flex; align-items: center; gap: 10px; }
 
 /* El editor de instrucciones de ARIA (Paso 2). */
