@@ -12,7 +12,7 @@
  *   · «Personas» — sólo ARIA (`puedeCambiarDeEmpresa`): el alta de una persona.
  *
  * Las secciones ocultas siguen MONTADAS (`hidden`): cambiar de pestaña no pierde un formulario a medio llenar ni una
- * adaptación con IA en curso. La abierta va en el `#` de la dirección, para que recargar no la cierre.
+ * subida en curso. La abierta va en el `#` de la dirección, para que recargar no la cierre.
  *
  * Tiene su propio armazón (`.mcp-app`, `app/mcp.css`) y no el del centro de mando: no usa `lib/aios/shell.js`, la
  * navegación por departamentos ni la barra vieja, que siguen intactas detrás del interruptor. El menú copia el aspecto
@@ -81,7 +81,7 @@ export default function PanelMcp() {
 
   const elegida = secciones.find((s) => s.clave === abierta) ?? secciones[0];
 
-  /* Un aviso de «Instrucciones y skills» (una subida o una adaptación con IA que terminó) que llega con otra pestaña
+  /* Un aviso de «Instrucciones y skills» (una subida que terminó) que llega con otra pestaña
      abierta: la sección está oculta y su aviso no se ve ni se anuncia. Se marca la pestaña y se anuncia aquí. */
   const abiertaAhora = useRef(elegida.clave);
   abiertaAhora.current = elegida.clave;
