@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import Paso from './Paso.jsx';
 
-const ALCANCES = { base: 'Base de ARIA', organizacion: 'Esta empresa', cuenta: 'Esta cuenta' };
+const ALCANCES = { base: 'Base General', organizacion: 'Esta empresa', cuenta: 'Esta cuenta' };
 const TIPOS = { instrucciones: 'Instrucciones', skill: 'Skill', guia_de_entrevista: 'Guía de la entrevista' };
 /* Lo que se sube desde la pantalla mientras el adaptador está apagado: sin la guía de la entrevista. */
 const TIPOS_DE_SUBIDA = ['instrucciones', 'skill'];
@@ -93,14 +93,14 @@ export default function EditorDeInstrucciones({ alAvisar }) {
 
   const empresa = datos?.empresa?.nombre ?? 'la empresa';
   const cuenta = datos?.cuentas?.find((c) => c.id === cuentaId)?.nombre ?? 'la cuenta';
-  const queSeVe = cuentaId ? `el base de ARIA, lo de la empresa ${empresa} y lo de la cuenta ${cuenta}` : `el base de ARIA y lo de la empresa ${empresa}`;
+  const queSeVe = cuentaId ? `la Base General, lo de la empresa ${empresa} y lo de la cuenta ${cuenta}` : `la Base General y lo de la empresa ${empresa}`;
 
   return (
     <>
       <Paso
         numero={1}
         titulo="Sube el .md"
-        ayuda="Las instrucciones de un agente o una de sus skills. El base de ARIA vale para todos los clientes; la empresa, o una de sus cuentas, puede tener su propia versión, y al agente le llega la más específica. Para otra empresa, cámbiala en la barra de la izquierda."
+        ayuda="Las instrucciones de un agente o una de sus skills. La Base General vale para todos los clientes; la empresa, o una de sus cuentas, puede tener su propia versión, y al agente le llega la más específica. Para otra empresa, cámbiala en la barra de la izquierda."
       >
         {datos ? (
           <Subida datos={datos} agentes={agentes} destino={destino} alCambiarDestino={setDestino} alDia={alDia} fallo={causa !== null} alSubir={leer} alAvisar={alAvisar} />
@@ -125,7 +125,7 @@ export default function EditorDeInstrucciones({ alAvisar }) {
               </div>
             ) : null}
             {datos === null && !causa ? <p className="aj-ayuda">Cargando…</p> : null}
-            {datos && !alDia && !causa ? <p className="aj-ayuda">Cargando los documentos de {cuentaId ? cuenta : 'el base y la empresa'}…</p> : null}
+            {datos && !alDia && !causa ? <p className="aj-ayuda">Cargando los documentos de {cuentaId ? cuenta : 'la Base General y la empresa'}…</p> : null}
             {alDia ? <p className="aj-ayuda">Se ve {queSeVe}: lo cambia «Para quién», en el paso 1.</p> : null}
             {(alDia ? agentes : []).map((a) => (
               <div className="mcp-cuenta" key={a.clave}>
@@ -182,7 +182,7 @@ function Subida({ datos, agentes, destino, alCambiarDestino, alDia, fallo, alSub
   const nombreFinal = tipo === 'instrucciones' ? 'instrucciones' : nombre.trim().toLowerCase();
   const nombreDelAgente = agentes.find((a) => a.clave === agente)?.nombre ?? agente;
   const nombreDeLaCuenta = datos.cuentas?.find((c) => c.id === cuentaId)?.nombre ?? 'la cuenta';
-  const paraQuien = alcance === 'base' ? 'todos los clientes (base de ARIA)' : alcance === 'organizacion' ? `toda la empresa ${datos.empresa?.nombre ?? ''}`.trim() : nombreDeLaCuenta;
+  const paraQuien = alcance === 'base' ? 'todos los clientes (Base General)' : alcance === 'organizacion' ? `todas las empresas de ${datos.empresa?.nombre ?? ''}`.trim() : nombreDeLaCuenta;
 
   const subir = useCallback(async () => {
     setAviso(null);
@@ -271,7 +271,7 @@ function Subida({ datos, agentes, destino, alCambiarDestino, alDia, fallo, alSub
           <div className="fd-campo">
             <label htmlFor="mcpAlcance">Para quién</label>
             <select id="mcpAlcance" value={destino} onChange={(e) => alCambiarDestino(e.target.value)}>
-              <option value="base">Base de ARIA (todos los clientes)</option>
+              <option value="base">Base General (todos los clientes)</option>
               {/* La cuenta elegida ya no está en la empresa (se borró, o se cambió de empresa en otra pestaña): se dice, y
                   no se pasa sola a otro destino. Subir queda frenado hasta elegir uno. */}
               {cuentaId && !(datos.cuentas ?? []).some((c) => c.id === cuentaId) ? (
@@ -279,7 +279,7 @@ function Subida({ datos, agentes, destino, alCambiarDestino, alDia, fallo, alSub
                   La cuenta elegida ya no está
                 </option>
               ) : null}
-              <option value="organizacion">Toda la empresa {datos.empresa?.nombre ?? ''}</option>
+              <option value="organizacion">Todas las empresas de {datos.empresa?.nombre ?? ''}</option>
               {(datos.cuentas ?? []).length > 0 ? (
                 <optgroup label={`Una cuenta de ${datos.empresa?.nombre ?? 'la empresa'}`}>
                   {datos.cuentas.map((c) => (
@@ -485,7 +485,7 @@ function Documento({ doc, abierto, alAbrir, alCambiar }) {
             {confirmando ? (
               <>
                 <span className="aj-ayuda">
-                  El agente vuelve a recibir el siguiente ({doc.alcance === 'base' ? 'ninguno: se queda sin instrucciones' : 'el de la empresa o el base'}). ¿Borrar?
+                  El agente vuelve a recibir el siguiente ({doc.alcance === 'base' ? 'ninguno: se queda sin instrucciones' : 'el de la empresa o la Base General'}). ¿Borrar?
                 </span>
                 <button type="button" className="fd-btn sec aj-peligro" disabled={ocupado} onClick={() => void borrar()}>
                   Sí, borrar
