@@ -151,6 +151,15 @@
 }
 .mcp-pasos b { color: var(--txt); font-weight: 600; }
 
+/* Los cascarones de los agentes: un botón por agente y, en su ventana, los datos y el texto para copiar. */
+.mcp-cascarones { display: flex; flex-wrap: wrap; gap: 8px; }
+.vt.mcp-cascaron .vt-caja { max-width: 720px; }
+/* En una pantalla baja, se achica el texto y no la ventana: así el botón Copiar queda a la vista sin dos barras. */
+.vt.mcp-cascaron .mcp-texto { max-height: max(140px, min(420px, calc(100vh - 300px))); }
+.mcp-cascaron-datos { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 13px; }
+.mcp-cascaron-datos dt { color: var(--txt-dim); }
+.mcp-cascaron-datos dd { margin: 0; color: var(--txt); }
+
 .mcp-filas { list-style: none; margin: 0; padding: 0; }
 .mcp-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 

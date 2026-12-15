@@ -1,13 +1,14 @@
 'use client';
 
-/* Los agentes de la empresa o del cliente (panel de ARIA MCP): sólo el nombre y su estado (activo, conectado sin
- * actividad, o falta conectar). Sin instrucciones ni corridas. */
+/* Los agentes de la empresa o del cliente (panel de ARIA MCP): sólo el nombre y su estado (activo, con errores,
+ * conectado sin actividad, o falta conectar). Sin instrucciones ni corridas. */
 
 import { useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 
 const ESTADOS = {
   activo: { clase: 'ok', texto: 'Activo' },
+  con_errores: { clase: 'crit', texto: 'Con errores' },
   sin_actividad: { clase: 'dev', texto: 'Conectado, sin actividad' },
   falta_conectar: { clase: 'warn', texto: 'Falta conectar' },
 };

@@ -5,16 +5,24 @@
 //
 // El panel no muestra sus instrucciones ni sus corridas: sólo el nombre y su estado, que sale de las conexiones del
 // ARIA MCP de las cuentas que ve la persona:
-//   · `activo`          el agente llamó al MCP en los últimos 30 días;
+//   · `activo`          en cada subcuenta donde el agente llamó al MCP en los últimos 30 días, su última llamada salió
+//                       bien;
+//   · `con_errores`     en alguna subcuenta su última llamada falló (p. ej. no hay instrucciones para esa empresa).
+//                       Antes de 2026-12-15 esto se mostraba como «activo», porque contaba cualquier llamada sin mirar
+//                       si salió bien. Es POR SUBCUENTA: con una sola «última» de toda la empresa, la subcuenta que
+//                       dispara más seguido tapaba a la rota, y el chip cambiaba según quién llamó último;
 //   · `sin_actividad`   hay una subcuenta conectada, pero el agente no llamó;
 //   · `falta_conectar`  ninguna subcuenta conectada.
+//
+// Sólo las llamadas que dicen de qué agente son (`leer_instrucciones`, `leer_skill`, `abrir_corrida`) tienen `agente`:
+// la primera de cada corrida es `leer_instrucciones`, así que una corrida que no arranca se ve.
 //
 // Recibe la `Trx` de identidad: las conexiones y sus llamadas sólo las lee `app_identidad` (el catálogo, también).
 
 import { sql } from 'kysely';
 import type { Trx } from '../datos/capa.ts';
 
-export type EstadoDelAgente = 'activo' | 'sin_actividad' | 'falta_conectar';
+export type EstadoDelAgente = 'activo' | 'con_errores' | 'sin_actividad' | 'falta_conectar';
 
 export interface AgenteDelPanel {
   clave: string;
@@ -25,12 +33,16 @@ export interface AgenteDelPanel {
 /** Los agentes del catálogo que guardan algo en la base, en el orden del flujo, con su estado en esas cuentas. */
 export async function agentesDelPanel(db: Trx, orgId: string, cuentaIds: readonly string[]): Promise<AgenteDelPanel[]> {
   const cuentas = [...cuentaIds];
-  const { rows } = await sql<{ clave: string; nombre: string; activo: boolean; conectada: boolean }>`
+  // `todas_bien`: null si el agente no llamó; si llamó, si la última llamada de CADA subcuenta salió bien.
+  const { rows } = await sql<{ clave: string; nombre: string; todas_bien: boolean | null; conectada: boolean }>`
     select a.clave, a.nombre,
-           exists (select 1 from identidad.llamadas_del_mcp l
-                     join identidad.conexiones_del_mcp c on c.id = l.conexion_id
-                    where c.org_id = ${orgId}::uuid and c.cuenta_id = any(${cuentas}::uuid[]) and c.revocada_el is null
-                      and l.agente = a.clave and l.ocurrio_el > now() - interval '30 days') as activo,
+           (select bool_and(u.ok)
+              from (select distinct on (c.cuenta_id) l.ok
+                      from identidad.llamadas_del_mcp l
+                      join identidad.conexiones_del_mcp c on c.id = l.conexion_id
+                     where c.org_id = ${orgId}::uuid and c.cuenta_id = any(${cuentas}::uuid[]) and c.revocada_el is null
+                       and l.agente = a.clave and l.ocurrio_el > now() - interval '30 days'
+                     order by c.cuenta_id, l.ocurrio_el desc, l.id desc) u) as todas_bien,
            exists (select 1 from identidad.conexiones_del_mcp c
                     where c.org_id = ${orgId}::uuid and c.cuenta_id = any(${cuentas}::uuid[]) and c.revocada_el is null) as conectada
       from catalogo.agentes a
@@ -40,6 +52,6 @@ export async function agentesDelPanel(db: Trx, orgId: string, cuentaIds: readonl
   return rows.map((f) => ({
     clave: f.clave,
     nombre: f.nombre,
-    estado: f.activo ? 'activo' : f.conectada ? 'sin_actividad' : 'falta_conectar',
+    estado: f.todas_bien === true ? 'activo' : f.todas_bien === false ? 'con_errores' : f.conectada ? 'sin_actividad' : 'falta_conectar',
   }));
 }

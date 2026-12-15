@@ -5,9 +5,9 @@
  * Una barra a la izquierda con UNA pestaña —ARIA MCP— y, a la derecha, el título y, debajo, un menú con las secciones
  * del panel. Cada sección se lee de arriba abajo como un paso a paso:
  *
- *   · «Conexiones e integraciones» — todos: la integración de GoHighLevel, la dirección para conectar el ARIA MCP, las
- *     conexiones y el estado de los agentes. Es lo único que ven la administración de una empresa (nivel 2) y el
- *     cliente final (nivel 3); con una sola sección no se dibuja el menú.
+ *   · «Conexiones e integraciones» — todos: la integración de GoHighLevel, el cascarón de cada agente (2026-12-15), la
+ *     dirección para conectar el ARIA MCP, las conexiones y el estado de los agentes. Es lo único que ven la
+ *     administración de una empresa (nivel 2) y el cliente final (nivel 3); con una sola sección no se dibuja el menú.
  *   · «Instrucciones y skills» — sólo ARIA (`puedeAdministrarElMcp`): lo que recibe cada agente.
  *   · «Personas» — sólo ARIA (`puedeCambiarDeEmpresa`): el alta de una persona.
  *
@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSesion } from '../../app/sesion-contexto.tsx';
 import MenuDeUsuario from '../MenuDeUsuario.jsx';
 import SelectorDeEmpresa from '../SelectorDeEmpresa.jsx';
+import Cascarones from './Cascarones.jsx';
 import Conectar from './Conectar.jsx';
 import Conexiones from './Conexiones.jsx';
 import Integracion from './Integracion.jsx';
@@ -150,13 +151,16 @@ export default function PanelMcp() {
             <Paso numero={1} titulo="Integración privada de GoHighLevel" ayuda="El token y la subcuenta de cada cuenta. Sin la subcuenta vinculada no se puede conectar el ARIA MCP.">
               <Integracion sesion={sesion} />
             </Paso>
-            <Paso numero={2} titulo="Conecta el ARIA MCP en tu agente" ayuda="Copia la dirección y sigue los pasos dentro de GoHighLevel.">
+            <Paso numero={2} titulo="Crea cada agente y pega su cascarón" ayuda="El texto que va en las instrucciones de cada agente de GoHighLevel. Si alguien lo cambió, vuelve a copiarlo de aquí.">
+              <Cascarones />
+            </Paso>
+            <Paso numero={3} titulo="Conecta el ARIA MCP en tu agente" ayuda="Copia la dirección y sigue los pasos dentro de GoHighLevel.">
               <Conectar />
             </Paso>
-            <Paso numero={3} titulo="Revisa las conexiones" ayuda="Las subcuentas de GoHighLevel que ya están conectadas, y desde cuándo.">
+            <Paso numero={4} titulo="Revisa las conexiones" ayuda="Las subcuentas de GoHighLevel que ya están conectadas, y desde cuándo.">
               <Conexiones />
             </Paso>
-            <Paso numero={4} titulo="Comprueba tus agentes" ayuda="Un agente queda activo cuando llama al ARIA MCP. Si un agente dice «Falta conectar», vuelve al paso 2.">
+            <Paso numero={5} titulo="Comprueba tus agentes" ayuda="Un agente queda activo cuando el ARIA MCP le responde bien. Si dice «Falta conectar», vuelve al paso 3; si dice «Con errores», avisa a ARIA.">
               <Agentes />
             </Paso>
           </div>

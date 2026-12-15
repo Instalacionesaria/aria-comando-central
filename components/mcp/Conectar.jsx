@@ -5,7 +5,8 @@
  * La URL sale del navegador y no de una variable del servidor, como las del aviso del CRM (`AvisoDelCrm.jsx`): es el
  * dominio por el que quien mira llegó hasta acá, el que de verdad funciona.
  *
- * La guía sigue el formulario de GoHighLevel: Agent Studio → Apps → «+ Add custom MCP», con el método OAuth. */
+ * La guía sigue el formulario de GoHighLevel: Agent Studio → Apps → «+ Add custom MCP», con el método Auto (medido el
+ * 2026-12-11: OAuth pide un client id; Auto usa nuestro registro dinámico) y, al final, encender las herramientas. */
 
 import { useCallback, useState } from 'react';
 
@@ -51,10 +52,14 @@ export default function Conectar() {
             En <b>Name</b> escribe «ARIA MCP» y en <b>MCP server URL</b> pega la dirección de arriba.
           </li>
           <li>
-            Abre <b>Advanced</b> y elige el método <b>OAuth</b>.
+            Abre <b>Advanced</b> y deja el método en <b>Auto</b>. No elijas OAuth: ese te pide un client id que no hace
+            falta.
           </li>
           <li>
             Pulsa <b>Add MCP</b> e inicia sesión con tu usuario de Comando Central. Elige la subcuenta y aprueba.
+          </li>
+          <li>
+            De vuelta en el agente, <b>enciende las herramientas</b> del ARIA MCP. Sin eso el agente no las puede usar.
           </li>
         </ol>
       </div>
