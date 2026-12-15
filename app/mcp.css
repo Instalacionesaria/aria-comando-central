@@ -175,6 +175,16 @@
 .mcp-cuenta-nombre { font-size: 13.5px; font-weight: 600; color: var(--txt); min-width: 0; overflow-wrap: anywhere; }
 .mcp-cuenta-ceja { font-weight: 400; color: var(--txt-faint); }
 
+/* «Revisa y publica»: cada agente es un desplegable (2026-12-15). La cabecera es un botón que ocupa la fila. */
+.mcp-agente-boton { width: 100%; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.mcp-agente-boton:hover .mcp-cuenta-nombre { color: var(--accent); }
+.mcp-agente-boton:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.mcp-agente-flecha { display: inline-block; width: 1em; margin-right: 4px; color: var(--txt-dim); transition: transform 0.15s ease; }
+.mcp-agente-boton[aria-expanded='true'] .mcp-agente-flecha { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .mcp-agente-flecha { transition: none; } }
+.mcp-agente-resumen { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.mcp-agente-documentos { display: flex; flex-direction: column; gap: 8px; }
+
 .mcp-datos {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

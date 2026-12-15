@@ -50,12 +50,31 @@ export default function EditorDeInstrucciones({ alAvisar }) {
   const [datos, setDatos] = useState(null);
   const [causa, setCausa] = useState(null);
   const [abierto, setAbierto] = useState(null);
+  const [agentesAbiertos, setAgentesAbiertos] = useState(() => new Set());
   const [vuelta, setVuelta] = useState(0);
+
+  const alternarAgente = useCallback((clave) => {
+    setAgentesAbiertos((antes) => {
+      const despues = new Set(antes);
+      if (despues.has(clave)) despues.delete(clave);
+      else despues.add(clave);
+      return despues;
+    });
+  }, []);
 
   const { alcance, cuentaId } = destinoDe(destino);
 
   // Volver a leer la lista (después de subir, publicar, restaurar o borrar).
   const leer = useCallback(() => setVuelta((v) => v + 1), []);
+
+  // Después de subir, el agente del documento se abre: si no, la subida «desaparece» dentro de un desplegable cerrado.
+  const alSubir = useCallback(
+    (clave) => {
+      setAgentesAbiertos((antes) => (antes.has(clave) ? antes : new Set(antes).add(clave)));
+      leer();
+    },
+    [leer],
+  );
 
   useEffect(() => {
     // Si se cambia de cuenta antes de que llegue la respuesta, la vieja se descarta: no pinta los documentos de otra.
@@ -103,7 +122,7 @@ export default function EditorDeInstrucciones({ alAvisar }) {
         ayuda="Las instrucciones de un agente o una de sus skills. La Base General vale para todos los clientes; la empresa, o una de sus cuentas, puede tener su propia versión, y al agente le llega la más específica. Para otra empresa, cámbiala en la barra de la izquierda."
       >
         {datos ? (
-          <Subida datos={datos} agentes={agentes} destino={destino} alCambiarDestino={setDestino} alDia={alDia} fallo={causa !== null} alSubir={leer} alAvisar={alAvisar} />
+          <Subida datos={datos} agentes={agentes} destino={destino} alCambiarDestino={setDestino} alDia={alDia} fallo={causa !== null} alSubir={alSubir} alAvisar={alAvisar} />
         ) : (
           <p className="aj-ayuda">Cargando…</p>
         )}
@@ -112,7 +131,7 @@ export default function EditorDeInstrucciones({ alAvisar }) {
       <Paso
         numero={2}
         titulo="Revisa y publica"
-        ayuda="Lo que tiene cada agente. Abre un documento para ver su texto, publicar un borrador o volver a una versión anterior."
+        ayuda="Lo que tiene cada agente. Abre un agente para ver sus documentos, y un documento para ver su texto, publicar un borrador o volver a una versión anterior."
       >
         <div className="card mcp-tarjeta">
           <div className="card-body aj-cuerpo">
@@ -127,17 +146,49 @@ export default function EditorDeInstrucciones({ alAvisar }) {
             {datos === null && !causa ? <p className="aj-ayuda">Cargando…</p> : null}
             {datos && !alDia && !causa ? <p className="aj-ayuda">Cargando los documentos de {cuentaId ? cuenta : 'la Base General y la empresa'}…</p> : null}
             {alDia ? <p className="aj-ayuda">Se ve {queSeVe}: lo cambia «Para quién», en el paso 1.</p> : null}
-            {(alDia ? agentes : []).map((a) => (
-              <div className="mcp-cuenta" key={a.clave}>
-                <div className="mcp-cuenta-cabeza">
-                  <span className="mcp-cuenta-nombre">{a.nombre}</span>
-                  <span className="hint">{(porAgente.get(a.clave) ?? []).length || 'sin documentos'}</span>
+            {(alDia ? agentes : []).map((a) => {
+              /* Cada agente es un desplegable, cerrado al entrar (2026-12-15): con todos abiertos la lista era muy larga
+                 (el Estratega solo tiene 7 documentos). Abierto se ve igual que antes. La cabecera dice cuántos tiene y
+                 si alguno espera publicarse, para no tener que abrirlos todos para enterarse. */
+              const docs = porAgente.get(a.clave) ?? [];
+              const desplegado = agentesAbiertos.has(a.clave);
+              const borradores = docs.filter((d) => d.hayBorrador).length;
+              // Los borrados se listan (para recuperarlos) pero al agente no le llegan: se cuentan aparte.
+              const borrados = docs.filter((d) => d.borrado).length;
+              const vigentes = docs.length - borrados;
+              const idDeLaLista = `mcpDocumentos-${a.clave}`;
+              return (
+                <div className="mcp-cuenta" key={a.clave}>
+                  <button
+                    type="button"
+                    className="mcp-cuenta-cabeza mcp-agente-boton"
+                    aria-expanded={desplegado}
+                    aria-controls={idDeLaLista}
+                    onClick={() => alternarAgente(a.clave)}
+                  >
+                    <span className="mcp-cuenta-nombre">
+                      <span className="mcp-agente-flecha" aria-hidden="true">
+                        ▸
+                      </span>
+                      {a.nombre}
+                    </span>
+                    <span className="mcp-agente-resumen">
+                      {borradores > 0 ? <span className="chip warn">{borradores === 1 ? '1 borrador' : `${borradores} borradores`}</span> : null}
+                      {borrados > 0 ? <span className="chip warn">{borrados === 1 ? '1 borrado' : `${borrados} borrados`}</span> : null}
+                      <span className="hint">{vigentes === 0 ? 'sin documentos' : vigentes === 1 ? '1 documento' : `${vigentes} documentos`}</span>
+                    </span>
+                  </button>
+                  {desplegado ? (
+                    <div className="mcp-agente-documentos" id={idDeLaLista}>
+                      {docs.length === 0 ? <p className="aj-ayuda">Este agente no tiene documentos aquí. Súbelos en el paso 1.</p> : null}
+                      {docs.map((d) => (
+                        <Documento key={d.id} doc={d} abierto={abierto === d.id} alAbrir={() => setAbierto(abierto === d.id ? null : d.id)} alCambiar={leer} />
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-                {(porAgente.get(a.clave) ?? []).map((d) => (
-                  <Documento key={d.id} doc={d} abierto={abierto === d.id} alAbrir={() => setAbierto(abierto === d.id ? null : d.id)} alCambiar={leer} />
-                ))}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </Paso>
@@ -241,7 +292,7 @@ function Subida({ datos, agentes, destino, alCambiarDestino, alDia, fallo, alSub
     setNota('');
     setNombre('');
     setNombreAMano(false);
-    alSubir();
+    alSubir(agente);
   }, [agente, alDia, alcance, alSubir, archivo, cuentaId, datos, fallo, nombreDelAgente, nombreFinal, nota, tipo]);
 
   return (
