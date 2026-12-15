@@ -82,7 +82,9 @@ test('cada herramienta llama a una función de agentes que existe en las migraci
 test('los argumentos que no están en la herramienta se rechazan, y la de la principal se esconde', () => {
   const abrir = HERRAMIENTAS.find((h) => h.nombre === 'abrir_corrida')!;
   assert.equal(typeof validarArgumentos(abrir, { agente: 'sales_assistant', ghl_contact_id: 'x', clave_de_idempotencia: 'k', location_id: 'y' }), 'string');
-  assert.equal(typeof validarArgumentos(abrir, { agente: 'sales_assistant', ghl_contact_id: 'x' }), 'string');
+  // 137: la clave es opcional (sin ella la arma la base); el contacto no.
+  assert.ok(Array.isArray(validarArgumentos(abrir, { agente: 'sales_assistant', ghl_contact_id: 'x' })));
+  assert.equal(typeof validarArgumentos(abrir, { agente: 'sales_assistant', clave_de_idempotencia: 'k' }), 'string');
   assert.ok(Array.isArray(validarArgumentos(abrir, { agente: 'sales_assistant', ghl_contact_id: 'x', clave_de_idempotencia: 'k' })));
   assert.ok(!herramientasDe({ esDeLaPrincipal: false }).some((h) => h.soloPrincipal));
 });

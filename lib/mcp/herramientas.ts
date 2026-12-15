@@ -88,7 +88,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
     argumentos: [
       { nombre: 'agente', parametro: 'p_agente', tipo: 'texto', requerido: true, maximo: 60, descripcion: 'La clave del agente: sales_assistant, sales_coach, brief, research o estratega.' },
       { nombre: 'ghl_contact_id', parametro: 'p_ghl_contact_id', tipo: 'texto', requerido: true, maximo: CORTO, descripcion: 'El id del contacto en GoHighLevel.' },
-      { nombre: 'clave_de_idempotencia', parametro: 'p_clave_de_idempotencia', tipo: 'texto', requerido: true, maximo: 300, descripcion: 'La clave que hace que repetir el mismo disparo no abra otra corrida.' },
+      { nombre: 'clave_de_idempotencia', parametro: 'p_clave_de_idempotencia', tipo: 'texto', requerido: false, maximo: 300, descripcion: 'La clave que hace que repetir el mismo disparo no abra otra corrida. Opcional: sin ella la arma la base (una por lead y por día; el Sales Assistant, una por cita; en el chat, una nueva cada vez) y la devuelve.' },
       { nombre: 'entrada', parametro: 'p_entrada', tipo: 'objeto', requerido: false, maximo: LARGO, descripcion: 'Lo que llegó con el disparo, como objeto.' },
       { nombre: 'disparador', parametro: 'p_disparador', tipo: 'texto', requerido: false, maximo: CORTO, descripcion: 'Qué disparó la corrida.' },
       { nombre: 'sujeto', parametro: 'p_sujeto', tipo: 'objeto', requerido: false, maximo: MEDIO, descripcion: 'El sujeto de la corrida (por ejemplo la cita o la llamada).' },
