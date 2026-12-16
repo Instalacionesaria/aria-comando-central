@@ -426,8 +426,15 @@ function describir(f: { tipo: string; estado?: number; causa?: string }): string
  * `on conflict do update`, toda referencia a `citas.x` es la fila VIEJA, sin importar el orden de
  * las asignaciones. No hace falta un `select` de más.
  */
-async function guardar(ambito: AmbitoDeUnCliente, contactoId: string, cita: CitaDeGhl): Promise<boolean> {
+async function guardar(
+  ambito: AmbitoDeUnCliente,
+  contactoId: string,
+  cita: CitaDeGhl,
+  // La zona que el lead eligió al agendar (140). Sólo la trae el aviso de la cita: el barrido no la conoce y no la pisa.
+  zonaDelLead: string | null = null,
+): Promise<boolean> {
   const valores = {
+    zona_del_lead: zonaDelLead,
     ghl_evento_id: cita.id,
     contacto_id: contactoId,
     inicio_el: cita.inicioEl,
@@ -541,10 +548,60 @@ async function guardar(ambito: AmbitoDeUnCliente, contactoId: string, cita: Cita
           sincronizado_el: valores.sincronizado_el,
           // El CRM la devolvió viva: si tenía baja (la `108`), ya no la tiene.
           baja_en_el_crm: null,
+          // La del aviso gana; el barrido (nula) no borra la que ya se supo (140).
+          zona_del_lead: sql`coalesce(excluded.zona_del_lead, citas.zona_del_lead)`,
         } as never),
       )
       .returning('id')
       .executeTakeFirst(),
   );
   return Boolean(r);
+}
+
+// ─── LA CITA QUE TRAE EL AVISO (140, tanda E del nivel 2, 2026-12-16) ───────────────────────────────────────────────
+//
+// El workflow «cita agendada» del snapshot manda su aviso con un objeto `calendar` (medido el 2026-12-15 en producción):
+// `appointmentId`, `startTime` SIN zona («2026-12-17T14:00:00») y `selectedTimezone` (la que eligió el lead en el
+// widget). La hora de ese cuerpo es ambigua, así que no se usa: con el id se lee la cita en GHL
+// (`GET /calendars/events/appointments/{id}`, que la da con su desfase) y se guarda con `guardar`, el MISMO escritor y
+// el mismo criterio que el barrido. Así la hora exacta llega en segundos y no con el barrido de cada 10 minutos.
+
+/** Lo que interesa del `calendar` de un aviso: el id de la cita y la zona del lead. */
+export interface CitaDelAviso {
+  appointmentId: string;
+  zonaDelLead: string | null;
+}
+
+const ID_DE_CITA = /^[A-Za-z0-9_-]{6,64}$/;
+const ZONA = /^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+){1,2}$/;
+
+/** El `calendar` del aviso, o `null` si no trae una cita. La zona sólo si tiene forma de zona IANA. */
+export function citaDelAviso(cuerpo: Record<string, unknown>): CitaDelAviso | null {
+  const cal = cuerpo.calendar;
+  if (!cal || typeof cal !== 'object' || Array.isArray(cal)) return null;
+  const c = cal as Record<string, unknown>;
+  const id = typeof c.appointmentId === 'string' ? c.appointmentId.trim() : '';
+  if (!ID_DE_CITA.test(id)) return null;
+  const zona = typeof c.selectedTimezone === 'string' ? c.selectedTimezone.trim() : '';
+  return { appointmentId: id, zonaDelLead: ZONA.test(zona) && zona.length <= 64 ? zona : null };
+}
+
+export type CitaGuardada = 'guardada' | 'no_esta' | 'de_otro_contacto' | 'fallo';
+
+/** Lee en GHL la cita del aviso y la guarda como lo hace el barrido. Mejor esfuerzo: quien llama no falla por esto. */
+export async function guardarLaCitaDelAviso(
+  ambito: AmbitoDeUnCliente,
+  acceso: { token: string; locationId: string },
+  contactoId: string,
+  ghlContactId: string,
+  aviso: CitaDelAviso,
+  leer: typeof citaPorId = citaPorId,
+): Promise<CitaGuardada> {
+  const r = await leer(acceso, aviso.appointmentId);
+  if (r.tipo !== 'datos') return 'fallo';
+  const cita = r.datos;
+  if (!cita || cita.borrada || !cita.inicioEl) return 'no_esta';
+  // La cita es de ESTE contacto: un id ajeno en el cuerpo no cuelga una cita en la ficha de otro.
+  if (cita.contactId && cita.contactId !== ghlContactId) return 'de_otro_contacto';
+  return (await guardar(ambito, contactoId, cita, aviso.zonaDelLead)) ? 'guardada' : 'fallo';
 }

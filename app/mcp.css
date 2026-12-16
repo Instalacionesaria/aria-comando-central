@@ -172,6 +172,17 @@
 .mcp-gestion:first-child { border-top: 0; padding-top: 0; }
 .mcp-gestion-titulo { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--txt); }
 
+/* La actividad (tanda E, 2026-12-16): la lista de requisitos de cada cuenta y el marco de la ficha. */
+.mcp-requisitos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.mcp-requisitos li { display: flex; gap: 8px; align-items: baseline; color: var(--txt-dim); }
+.mcp-requisitos li b { color: var(--txt); font-weight: 600; }
+.mcp-requisito-marca { flex: 0 0 1.2em; font-weight: 700; text-align: center; }
+.mcp-requisitos li.ok .mcp-requisito-marca { color: var(--ok); }
+.mcp-requisitos li.falta .mcp-requisito-marca { color: var(--warn); }
+.mcp-error { color: var(--crit); }
+.vt.mcp-ficha .vt-caja { max-width: 1000px; }
+.mcp-ficha-marco { width: 100%; height: min(70vh, 720px); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-raise); }
+
 .mcp-cuenta {
   display: flex;
   flex-direction: column;

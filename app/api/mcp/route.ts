@@ -11,6 +11,7 @@ import { respuestaDelProtocolo, sinCuerpoDelProtocolo } from '../../../lib/autor
 import { conIdentidad } from '../../../lib/datos/capa.ts';
 import { anotarLlamada, validarTokenDelMcp } from '../../../lib/mcp/autorizacion.ts';
 import { ejecutarHerramienta, type Resultado } from '../../../lib/mcp/ejecutar.ts';
+import { asegurarElContacto } from '../../../lib/mcp/asegurarElContacto.ts';
 import { conLaVersionDeLaCorrida, ejecutarDelServidor, esHerramientaDelServidor } from '../../../lib/mcp/instrucciones.ts';
 import { urlDeLosMetadatosDelRecurso } from '../../../lib/mcp/oauth.ts';
 import { ERROR_DE_PARSEO, procesarCuerpo, versionNegociada } from '../../../lib/mcp/protocolo.ts';
@@ -78,6 +79,15 @@ export async function POST(peticion: Request): Promise<Response> {
         r = { ok: false, error: 'No se pudo leer el documento ahora. Vuelve a intentarlo en un momento.', codigo: null };
       }
     } else {
+      /* Antes de abrir una corrida, el lead tiene que estar en la base: si la cita llegó antes que él, se lo trae de GHL
+         ahora (`lib/mcp/asegurarElContacto.ts`, tanda E). Mejor esfuerzo: si falla, la corrida sigue como antes. */
+      if (nombre === 'abrir_corrida' && typeof args.ghl_contact_id === 'string') {
+        try {
+          await asegurarElContacto(inquilino, args.ghl_contact_id);
+        } catch (e) {
+          console.error('[mcp] no se pudo asegurar el contacto antes de abrir la corrida', e);
+        }
+      }
       r = await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' ? args : argumentos, inquilino);
     }
     const valor = (r.ok && typeof r.valor === 'object' && r.valor !== null ? r.valor : {}) as Record<string, unknown>;

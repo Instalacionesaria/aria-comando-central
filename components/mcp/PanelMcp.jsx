@@ -8,6 +8,8 @@
  *   · «Conexiones e integraciones» — todos: la integración de GoHighLevel, el cascarón de cada agente (2026-12-15), la
  *     dirección para conectar el ARIA MCP, las conexiones y el estado de los agentes. Es lo único que ven la
  *     administración de una empresa (nivel 2) y el cliente final (nivel 3); con una sola sección no se dibuja el menú.
+ *   · «Actividad» — ARIA y la empresa, no el cliente final (tanda E, 2026-12-16): «¿está todo listo?» por cuenta y las
+ *     corridas de los agentes con su ficha.
  *   · «Instrucciones y skills» — sólo ARIA (`puedeAdministrarElMcp`): lo que recibe cada agente.
  *   · «Empresas» — sólo ARIA (tanda B, 2026-12-15): crear una empresa, editarla y entrar a ella.
  *   · «Personas» — ARIA y, desde la tanda B, la administración de la empresa (`puedeCrearPersonas` o
@@ -31,6 +33,7 @@ import Integracion from './Integracion.jsx';
 import Agentes from './Agentes.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
 import Personas from './Personas.jsx';
+import { Corridas, Requisitos } from './Actividad.jsx';
 import { AltaDeEmpresa, ListaDeEmpresas } from './EmpresasDelPanel.jsx';
 import EditorDeInstrucciones from './EditorDeInstrucciones.jsx';
 import Paso from './Paso.jsx';
@@ -44,6 +47,14 @@ export function seccionesDelPanel(sesion) {
       bajada: 'Sigue los pasos en orden para que tus agentes de GoHighLevel trabajen con ARIA.',
     },
   ];
+  // La actividad de los agentes: ARIA y la empresa, no el cliente final (tanda E, 2026-12-16).
+  if (sesion && sesion.cuentas?.limitado !== true) {
+    lista.push({
+      clave: 'actividad',
+      nombre: 'Actividad',
+      bajada: 'Qué hicieron tus agentes y si a cada cuenta le falta algo para que trabajen.',
+    });
+  }
   if (sesion?.puedeAdministrarElMcp === true) {
     lista.push({
       clave: 'instrucciones',
@@ -177,6 +188,17 @@ export default function PanelMcp() {
               <Agentes />
             </Paso>
           </div>
+
+          {claves.includes('actividad') ? (
+            <div className="mcp-seccion" id="mcpSeccion-actividad" role="tabpanel" aria-labelledby="mcpPestana-actividad" hidden={elegida.clave !== 'actividad'}>
+              <Paso numero={1} titulo="¿Está todo listo?" ayuda="Por cada cuenta, lo que el snapshot y la integración tienen que traer. «Revisar» lo comprueba ahora.">
+                <Requisitos sesion={sesion} />
+              </Paso>
+              <Paso numero={2} titulo="Corridas de los agentes" ayuda="Las últimas, con su estado y por qué fallaron. «Ver ficha» abre lo que guardó el agente.">
+                <Corridas sesion={sesion} />
+              </Paso>
+            </div>
+          ) : null}
 
           {claves.includes('instrucciones') ? (
             <div className="mcp-seccion" id="mcpSeccion-instrucciones" role="tabpanel" aria-labelledby="mcpPestana-instrucciones" hidden={elegida.clave !== 'instrucciones'}>

@@ -42,11 +42,10 @@
 //     anterior y saltearía en silencio las conversaciones que el sondeo no alcanzó.
 //   · **No fija `mensajes_desde_el`** (`fijarPiso: false`). Trae UN mensaje, así que afirmar «desde
 //     acá la conversación está completa» sería falso, y esa columna se escribe una vez y para siempre.
-//   · **De las citas solo refresca las etiquetas**, no la hora. El ícono 📅 de la fila sale de la
-//     etiqueta `cita_agendada`, así que se actualiza en segundos; la hora exacta de la Agenda la
-//     sigue trayendo el barrido del calendario, cada hora. Traer la cita desde el cuerpo del webhook
-//     sería un segundo escritor de `negocio.citas` con su propio criterio de cancelación, y ese
-//     criterio ya existe en un solo lugar.
+//   · **La hora de la cita NO sale del cuerpo del webhook**: ahí viene sin zona. Desde la 140, si el
+//     aviso trae `calendar.appointmentId`, se lee esa cita en GHL por su id y se guarda con el MISMO
+//     escritor del barrido (`guardarLaCitaDelAviso`, `lib/negocio/citas.ts`): no es un segundo criterio
+//     de cancelación, es el mismo, en segundos en vez de a los 10 minutos.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { createHash } from 'node:crypto';
@@ -64,6 +63,8 @@ import { registrarCambioDelCrm, type ResultadoDelCambio } from './etapaDelCrm.ts
 import { traducirConMotivo } from './idiomaComun.ts';
 import { escribirMensajes } from './mensajes.ts';
 import { refrescarUnContacto } from './sincronizar.ts';
+import { citaDelAviso, guardarLaCitaDelAviso } from './citas.ts';
+import { citaPorId } from '../ghl/calendarios.ts';
 
 /** Lo que pasó con un aviso. Viaja a la respuesta y al registro, nunca al cliente con detalle. */
 export type Interpretado =
@@ -193,6 +194,8 @@ export async function interpretarAviso(
   /* La fila de la cuarentena. Los avisos de oportunidad la necesitan: su id y su hora hacen deterministas los eventos,
      y sus parámetros traen la etapa o la Salida fija de la rama. */
   aviso?: AvisoGuardado,
+  // El lector de la cita del aviso (140), inyectable por lo mismo que `leerContacto`: sin él no se prueba sin red.
+  leerCita: typeof citaPorId = citaPorId,
 ): Promise<Interpretado> {
   /* Un evento que no conocemos NO es un error: es un workflow nuevo, o la trampa de la URL sin
      `?evento=`. La fila queda guardada y sin procesar, y el monitor la cuenta — que es lo que
@@ -267,6 +270,20 @@ export async function interpretarAviso(
 
   if (cliente !== null && aviso) {
     return registrarLaOportunidad(cliente, evento as 'oportunidad.etapa' | 'oportunidad.salida', cuerpo, contactoId, territorio, aviso);
+  }
+
+  /* ── LA CITA, SI EL AVISO TRAE UNA (140) ──────────────────────────────────
+   *
+   * El aviso de «cita agendada» trae `calendar.appointmentId`. Se lee la cita en GHL por su id —con su hora exacta— y
+   * se guarda con el escritor del barrido: es el mismo criterio, sólo que en segundos y no a los 10 minutos. Mejor
+   * esfuerzo: si GHL no responde, el barrido la trae igual, y el aviso del contacto no se pierde por eso. */
+  const laCita = citaDelAviso(cuerpo);
+  if (laCita !== null && !esDeMensaje) {
+    try {
+      await guardarLaCitaDelAviso(await clienteDelAviso(orgId), acceso, contactoId, contactId, laCita, leerCita);
+    } catch (e) {
+      console.error('[aviso] no se pudo traer la cita del aviso', e);
+    }
   }
 
   if (!esDeMensaje) return { tipo: 'listo', evento, territorio, mensaje: false };

@@ -1,0 +1,123 @@
+// La actividad de los agentes en el panel de ARIA MCP (tanda E del nivel 2, 2026-12-16): sus corridas, la ficha de cada
+// una, y la lista «¿está todo listo?» de cada cuenta.
+//
+// Decisiones del usuario (2026-12-16): las corridas y las fichas las ven ARIA y la administración de la empresa, no el
+// cliente final; la lista revisa los campos y el cuadrante, y el token y el MCP.
+//
+// Lo de negocio (corridas, contactos, campos) se lee como inquilino: estas funciones corren DENTRO del `conOrganizacion`
+// que abre la ruta (ADR-0202) con `ambitoDe(contexto, 'mcp')`. Lo de identidad (las conexiones del MCP, las credenciales)
+// lo leen las rutas con `conIdentidad`.
+
+import { sql } from 'kysely';
+import { datos } from '../datos/contexto.ts';
+
+/** Una corrida como la ve el panel: sin la entrada ni la salida, que pueden ser grandes. */
+export interface CorridaDelPanel {
+  id: string;
+  cuentaId: string;
+  agente: string;
+  estado: string;
+  lead: string | null;
+  abiertaEl: Date;
+  terminadaEl: Date | null;
+  /** Por qué falló o se canceló, recortado. Nulo si terminó bien. */
+  error: string | null;
+  version: string | null;
+  conFicha: boolean;
+}
+
+export const TOPE_DE_CORRIDAS = 50;
+
+/** Las últimas corridas del ámbito abierto, la más reciente primero. */
+export async function corridasDelPanel(): Promise<CorridaDelPanel[]> {
+  {
+    const { rows } = await sql<{
+      id: string;
+      cuenta_id: string;
+      agente: string;
+      estado: string;
+      lead: string | null;
+      abierta_el: Date;
+      terminada_el: Date | null;
+      error: string | null;
+      version: string | null;
+      con_ficha: boolean;
+    }>`
+      select c.id, c.cuenta_id, c.agente, c.estado, k.nombre as lead, c.abierta_el, c.terminada_el,
+             case when c.estado = 'lista' then null else left(c.ultimo_error, 300) end as error,
+             c.version_del_agente as version,
+             coalesce(c.salida ? 'html', false) as con_ficha
+        from negocio.corridas_de_agente c
+        left join negocio.contactos k on k.org_id = c.org_id and k.id = c.contacto_id
+       order by c.abierta_el desc, c.id
+       limit ${TOPE_DE_CORRIDAS}`.execute(datos());
+    return rows.map((f) => ({
+      id: f.id,
+      cuentaId: f.cuenta_id,
+      agente: f.agente,
+      estado: f.estado,
+      lead: f.lead,
+      abiertaEl: f.abierta_el,
+      terminadaEl: f.terminada_el,
+      error: f.error,
+      version: f.version,
+      conFicha: f.con_ficha,
+    }));
+  }
+}
+
+/** El HTML que guardó una corrida, o `null` si no es del ámbito abierto o no guardó ficha. */
+export async function fichaDeLaCorrida(corridaId: string): Promise<string | null> {
+  {
+    const fila = await datos()
+      .selectFrom('corridas_de_agente')
+      .select(sql<string | null>`salida->>'html'`.as('html'))
+      .where('id', '=', corridaId)
+      .executeTakeFirst();
+    return fila?.html ?? null;
+  }
+}
+
+/** Lo que la lista «¿está todo listo?» lee de negocio para una cuenta. */
+export interface LoDeLaCuenta {
+  campos: number;
+  /** Los campos del formulario y del setter de ARIA que la subcuenta tiene, de los que espera el catálogo. */
+  camposEsperados: number;
+  camposPresentes: number;
+  /** Los nombres de los primeros que faltan (hasta 3): el resto se dice con «…». */
+  faltan: string[];
+  /** Los leads con cuadrante que entraron en los últimos 30 días. */
+  conCuadrante: number;
+}
+
+/** Lo de negocio de una cuenta, dentro del ámbito de esa cuenta que abre la ruta. */
+export async function loDeLaCuenta(cuentaId: string): Promise<LoDeLaCuenta> {
+  {
+    const { rows } = await sql<{ campos: number; esperados: number; presentes: number; faltan: string[] | null; con_cuadrante: number }>`
+      select (select count(*)::int from negocio.campos_del_crm cc where cc.cuenta_id = ${cuentaId}::uuid) as campos,
+             (select count(*)::int from catalogo.campos_de_los_inputs m where m.vigente and m.grupo in ('formulario', 'setter')) as esperados,
+             (select count(*)::int from catalogo.campos_de_los_inputs m
+               where m.vigente and m.grupo in ('formulario', 'setter')
+                 and exists (select 1 from negocio.campos_del_crm cc
+                              where cc.cuenta_id = ${cuentaId}::uuid
+                                and regexp_replace(coalesce(cc.clave, ''), '^contact\\.', '') = m.clave_del_crm)) as presentes,
+             (select array_agg(x.nombre order by x.orden) from (
+                select m.nombre, m.orden from catalogo.campos_de_los_inputs m
+                 where m.vigente and m.grupo in ('formulario', 'setter')
+                   and not exists (select 1 from negocio.campos_del_crm cc
+                                    where cc.cuenta_id = ${cuentaId}::uuid
+                                      and regexp_replace(coalesce(cc.clave, ''), '^contact\\.', '') = m.clave_del_crm)
+                 order by m.orden limit 3) x) as faltan,
+             (select count(*)::int from negocio.contactos k
+               where k.cuenta_id = ${cuentaId}::uuid and k.cuadrante is not null
+                 and coalesce(k.alta_en_el_crm, k.creado_el) > now() - interval '30 days') as con_cuadrante`.execute(datos());
+    const f = rows[0]!;
+    return {
+      campos: f.campos,
+      camposEsperados: f.esperados,
+      camposPresentes: f.presentes,
+      faltan: f.faltan ?? [],
+      conCuadrante: f.con_cuadrante,
+    };
+  }
+}

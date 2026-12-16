@@ -675,6 +675,8 @@ export interface TablaCitas {
    * `108`). Nula = vigente. Con baja no es alcanzable (`citasAlcanzables.ts`). La vuelve a nulo `guardar()` de `citas.ts`.
    */
   baja_en_el_crm: Date | null;
+  /** La zona que el lead eligió en el widget de reserva (140). Sólo la trae el aviso de la cita. */
+  zona_del_lead: Generated<string | null>;
 }
 
 export interface TablaMensajes {
@@ -2835,8 +2837,12 @@ export interface TablaInputsDeLosAgentes {
   cita_fuente_de_lead: string | null;
   cita_respuesta_del_video_precall: string | null;
   cita_video_precall: string | null;
-  /** La fecha y la hora de la cita, leídas del texto del workflow en hora de Lima. */
+  /** La fecha y la hora de la cita (140): la de GHL (negocio.citas) si la hay; si no, del texto, en la zona de la cuenta. */
   cita_el: Date | null;
+  /** La zona de la cuenta, en la que la ficha muestra la hora (140). */
+  cita_zona: string | null;
+  /** La zona que el lead eligió al agendar, si vino con la cita de GHL (140). */
+  cita_zona_del_lead: string | null;
   /** La atribución (133): de qué campaña, conjunto y anuncio vino (los custom fields contact.last_utm_* y compañía). */
   atribucion_utm_source: string | null;
   atribucion_utm_campaign: string | null;

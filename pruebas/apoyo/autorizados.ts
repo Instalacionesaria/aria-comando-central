@@ -516,6 +516,11 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // Probar esa integración contra GoHighLevel (tanda C, 2026-12-16): descifra el token con `resolverAccesoAGhl` sólo
   // para hacer la llamada, sin devolverlo ni escribir nada, y sólo de una cuenta que la sesión ve.
   'app/api/panel-mcp/integracion/probar/route.ts',
+  // «¿Está todo listo?» de una cuenta (tanda E, 2026-12-16): lee de identidad las conexiones y el acceso a GHL (que
+  // descifra el token sólo para probarlo, sin devolverlo), de una cuenta que la sesión ve; no escribe nada.
+  'app/api/panel-mcp/requisitos/route.ts',
+  // Traer de GHL al lead antes de abrir su corrida (tanda E): resuelve el acceso de la cuenta de la conexión del MCP.
+  'lib/mcp/asegurarElContacto.ts',
   // ── El ARIA MCP (Paso 1): las cinco tablas de la 130 son de identidad ──
   // El endpoint del MCP valida el token contra las conexiones y anota cada llamada; las herramientas corren aparte,
   // como inquilino, en `lib/mcp/ejecutar.ts`.
@@ -556,6 +561,16 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
  * defiende para la escotilla.
  */
 export const CRUZAN_LOS_DOS_DOMINIOS: readonly string[] = [
+  /* «¿Está todo listo?» de una cuenta (tanda E, 2026-12-16). **Qué queda a medias si la segunda mitad falla: NADA**: no
+     escribe en ningún lado. De negocio lee los campos, el catálogo y los leads con cuadrante de la cuenta; de identidad,
+     las conexiones del MCP y el acceso a GHL (para un `GET` de la subcuenta). Si una de las dos lecturas falla, la ruta
+     responde el error y no muestra una lista a medias. */
+  'app/api/panel-mcp/requisitos/route.ts',
+  /* Traer al lead antes de abrir su corrida (tanda E). **Qué queda a medias si la segunda mitad falla: nada que haya que
+     arreglar**: de negocio sólo lee si el lead está; de identidad lee el acceso a GHL; y la única escritura es la de
+     `refrescarUnContacto` en negocio, la misma del aviso y del cron, que es idempotente. Si falla, la corrida se abre
+     como antes y sus instrucciones deciden; el próximo aviso o la próxima pasada del cron traen al lead igual. */
+  'lib/mcp/asegurarElContacto.ts',
   /* La medición de `source` contra el CRM. **Qué queda a medias si la segunda mitad falla: NADA, y
      es el caso más benigno posible de esta lista** — más que el de n8n, que al menos escribe afuera.
      Acá NO SE ESCRIBE EN NINGUNA PARTE: de identidad se leen las organizaciones, sus clientes activos

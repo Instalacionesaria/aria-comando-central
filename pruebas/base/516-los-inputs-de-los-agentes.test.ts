@@ -206,9 +206,11 @@ test('1 · la forma: columnas, clave, RLS forzada, permisos y el catálogo uno a
   const columnas = (await filas<{ c: string }>(admin, `select column_name as c from information_schema.columns
     where table_schema = 'negocio' and table_name = 'inputs_de_los_agentes' order by ordinal_position`)).map((x) => x.c);
   assert.deepEqual(columnas, ['org_id', 'cuenta_id', 'contacto_id', ...formulario, ...setter, 'cuadrante_de_clasificacion',
-    ...cita, 'cita_el', 'creado_el', 'actualizado_el', ...atribucion]);
-  // Uno a uno: toda columna de input tiene su fila en el catálogo y viceversa.
-  assert.deepEqual(columnas.filter((c) => /^(formulario|setter|cita|atribucion)_/.test(c) && c !== 'cita_el'), delCatalogo);
+    ...cita, 'cita_el', 'creado_el', 'actualizado_el', ...atribucion, 'cita_zona', 'cita_zona_del_lead']);
+  // Uno a uno: toda columna de input tiene su fila en el catálogo y viceversa. Las de la cita que calcula la base (cita_el;
+  // 140: la zona de la cuenta y la del lead) no salen de un campo del CRM.
+  const calculadas = new Set(['cita_el', 'cita_zona', 'cita_zona_del_lead']);
+  assert.deepEqual(columnas.filter((c) => /^(formulario|setter|cita|atribucion)_/.test(c) && !calculadas.has(c)), delCatalogo);
 
   const cat = await filas<{ columna: string; clave_del_crm: string; grupo: string; vigente: boolean }>(admin,
     `select columna, clave_del_crm, grupo, vigente from catalogo.campos_de_los_inputs order by orden`);
@@ -243,7 +245,8 @@ test('1 · la forma: columnas, clave, RLS forzada, permisos y el catálogo uno a
     where tgrelid = 'negocio.contactos'::regclass and tgname::text like 'contactos_registra_los_inputs%' order by 1`);
   assert.deepEqual(disparadores.map((d) => d.t), ['contactos_registra_los_inputs', 'contactos_registra_los_inputs_del_alta']);
 
-  const inputsDeLaTabla = [...delCatalogo, 'cuadrante_de_clasificacion', 'cita_el'];
+  // 140: la zona de la cuenta y la del lead, que la base calcula junto con cita_el.
+  const inputsDeLaTabla = [...delCatalogo, 'cuadrante_de_clasificacion', 'cita_el', 'cita_zona', 'cita_zona_del_lead'];
   const permisos = (rol: string) => unaFila<{ sel: boolean; ins: boolean; upd: boolean; del: boolean; tru: boolean;
     insertables: string[] | null; actualizables: string[] | null; catalogo: boolean }>(admin,
     `select has_table_privilege($1, 'negocio.inputs_de_los_agentes', 'select') as sel,
@@ -505,7 +508,7 @@ test('8 · el expediente trae la sección inputs y la empresa en la identidad', 
     assert.ok(deA, 'el inquilino no ve el expediente');
     assert.equal(deA.identidad.empresa, 'Agencia Norte 516');
     assert.deepEqual(Object.keys(deA.inputs).sort(),
-      [...CATALOGO.keys(), 'cuadrante_de_clasificacion', 'cita_el', 'creado_el', 'actualizado_el'].sort(),
+      [...CATALOGO.keys(), 'cuadrante_de_clasificacion', 'cita_el', 'cita_zona', 'cita_zona_del_lead', 'creado_el', 'actualizado_el'].sort(),
       'la sección inputs no trae las columnas (con los nulos) o trae las claves del lead');
     assert.equal(deA.inputs.setter_tipo_de_negocio, 'Agencia de contenidos');
     assert.equal(deA.inputs.cuadrante_de_clasificacion, 'financia');
