@@ -201,8 +201,9 @@ export interface Detalle {
   documento?: string;
   /** El correo que se intentó. Lo necesita la señal 4 del 10 § 2. NUNCA la contraseña. */
   email?: string;
-  /** Por qué falló, para investigar. Las tres cadenas del 02 § 4. */
-  motivo?: 'email_inexistente' | 'cuenta_inactiva' | 'password';
+  /** Por qué falló, para investigar. Las tres cadenas del 02 § 4, y la temporal vencida (138), que va después de
+   *  comprobar la contraseña. */
+  motivo?: 'email_inexistente' | 'cuenta_inactiva' | 'password' | 'temporal_vencida';
   /** El estado con el que nació la sesión, cuando el login tuvo éxito. */
   estado?: string;
   /**

@@ -513,6 +513,9 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // Devuelve sólo el estado (`integracionDeLasCuentas`), nunca el token ni su vista previa, y sólo de las cuentas que la
   // sesión ve (el cliente final, las suyas), después del portero (`mcp.usar`).
   'app/api/panel-mcp/integracion/route.ts',
+  // Probar esa integración contra GoHighLevel (tanda C, 2026-12-16): descifra el token con `resolverAccesoAGhl` sólo
+  // para hacer la llamada, sin devolverlo ni escribir nada, y sólo de una cuenta que la sesión ve.
+  'app/api/panel-mcp/integracion/probar/route.ts',
   // ── El ARIA MCP (Paso 1): las cinco tablas de la 130 son de identidad ──
   // El endpoint del MCP valida el token contra las conexiones y anota cada llamada; las herramientas corren aparte,
   // como inquilino, en `lib/mcp/ejecutar.ts`.

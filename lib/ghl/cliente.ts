@@ -565,6 +565,24 @@ export async function etiquetasDeLaSubcuenta(acceso: {
     .filter((n): n is string => n !== null);
 }
 
+/**
+ * ¿Este token abre ESTA subcuenta? `GET /locations/{id}` (tanda C del panel ARIA MCP, 2026-12-16).
+ *
+ * El panel marcaba «Conectada» por el solo hecho de haber guardado un token, sin preguntarle nada a GoHighLevel: un
+ * token de otra subcuenta, uno mal copiado o uno de agencia se veían igual que uno bueno, y los agentes fallaban sin
+ * que el panel explicara por qué. Un token de integración privada sólo puede leer su propia subcuenta, así que leerla
+ * prueba las dos cosas a la vez: que el token sirve y que es de esa location. Devuelve el nombre, para mostrarlo.
+ */
+export async function probarLaSubcuenta(acceso: { token: string; locationId: string }): Promise<ResultadoDeGhl<{ nombre: string | null }>> {
+  const r = await pedirExterno<{ location?: { name?: unknown } }>(
+    `${BASE}/locations/${encodeURIComponent(acceso.locationId)}`,
+    { cabeceras: cabeceras(acceso.token, VERSION_CONTACTOS) },
+  );
+  if (r.tipo !== 'datos') return { tipo: 'fallo', fallo: traducirFallo(r) };
+  const nombre = r.datos?.location?.name;
+  return { tipo: 'datos', datos: { nombre: typeof nombre === 'string' ? nombre : null } };
+}
+
 /** Un usuario de la subcuenta, tal como lo devuelve `GET /users/`. */
 export interface UsuarioDeGhl {
   id: string;

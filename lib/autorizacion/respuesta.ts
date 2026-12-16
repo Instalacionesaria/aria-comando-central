@@ -188,6 +188,12 @@ export const RECHAZOS = {
   // lo cargado dejó de servir — o es de agencia en vez de subcuenta, que es el error más
   // frecuente al crear un Private Integration.
   credencial_rechazada: 409,
+  // El segundo factor ya está confirmado y alguien pidió configurarlo de nuevo (2026-12-16). Antes se pisaba sin pedir
+  // el código vigente: ver `app/api/auth/2fo/configurar/route.ts`.
+  segundo_factor_ya_configurado: 409,
+  // La contraseña temporal pasó su vida sin que nadie entrara a cambiarla (138). Va después de comprobar la contraseña,
+  // así que decirlo no revela nada: quien llega hasta acá ya la sabe. Se arregla pidiendo una nueva.
+  temporal_vencida: 403,
   // El servicio externo está limitando las peticiones. Tiene su propio código porque es lo
   // único de esta lista que se arregla ESPERANDO: colapsarlo con "no disponible" hace que
   // alguien reintente en bucle y empeore justo lo que está midiendo el límite.

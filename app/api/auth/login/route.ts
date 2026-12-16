@@ -54,6 +54,18 @@ import {
 /** Cuánto vive una sesión a medio autenticar: cinco minutos, en LOS DOS vencimientos. */
 const MINUTOS_PENDIENTE = 5;
 
+/** Cuántos días sirve una contraseña temporal (138). */
+export const DIAS_DE_LA_TEMPORAL = 7;
+
+/** ¿La persona entra con una temporal que ya venció? Sin fecha (de antes de la 138) no vence. */
+export function temporalVencida(
+  u: { debe_cambiar_password: boolean; temporal_emitida_el: Date | null },
+  ahora: Date,
+): boolean {
+  if (!u.debe_cambiar_password || !u.temporal_emitida_el) return false;
+  return ahora.getTime() - new Date(u.temporal_emitida_el).getTime() > DIAS_DE_LA_TEMPORAL * 24 * 3600 * 1000;
+}
+
 export async function POST(peticion: Request): Promise<Response> {
   // El login modifica —crea una sesión— así que verifica el origen. El `08` § 5.3 pone
   // `verificarOrigen` "en el portero", y el login no pasa por el portero; la fila de
@@ -108,6 +120,7 @@ export async function POST(peticion: Request): Promise<Response> {
         'activo',
         'debe_cambiar_password',
         'bloqueado_hasta',
+        'temporal_emitida_el',
       ])
       .executeTakeFirst();
 
@@ -146,6 +159,25 @@ export async function POST(peticion: Request): Promise<Response> {
         detalle: { email, motivo },
       });
       return rechazo('credenciales_invalidas', CREDENCIALES_INVALIDAS);
+    }
+
+    // ── LA TEMPORAL VENCIDA (138) ────────────────────────────────────────────
+    //
+    // Después de comprobar la contraseña, así que decirlo no revela nada: quien llega acá ya la
+    // sabe. Una temporal de más de `DIAS_DE_LA_TEMPORAL` días no abre sesión: se pide una nueva.
+    // El nulo (una temporal de antes de la 138) no vence, para no encerrar a nadie con la subida.
+    if (temporalVencida(usuario, new Date())) {
+      await auditar(db, {
+        accion: 'login_fallido',
+        usuarioId: usuario.id,
+        orgId: usuario.org_id,
+        ip,
+        detalle: { email, motivo: 'temporal_vencida' },
+      });
+      return rechazo(
+        'temporal_vencida',
+        `Tu contraseña temporal venció (dura ${DIAS_DE_LA_TEMPORAL} días). Pide una nueva a ARIA o a quien administra tu empresa.`,
+      );
     }
 
     // ── Recién acá se consulta el resto. Solo para usuarios que ya entraron. ─

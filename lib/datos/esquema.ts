@@ -52,6 +52,8 @@ export interface TablaUsuarios {
   activo: Generated<boolean>;
   es_admin_principal: Generated<boolean>;
   debe_cambiar_password: Generated<boolean>;
+  /** Cuándo se emitió la temporal vigente (138): la sella un disparador. Nulo = sin temporal, o una vieja (no vence). */
+  temporal_emitida_el: Generated<Date | null>;
   intentos_fallidos: Generated<number>;
   bloqueado_hasta: Date | null;
   ultimo_acceso_el: Date | null;

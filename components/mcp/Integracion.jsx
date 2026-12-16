@@ -24,6 +24,16 @@ const ESTADOS = {
   ilegible: { clase: 'crit', texto: 'Hay que volver a cargarla' },
 };
 
+const CLASE_DE_LA_PRUEBA = { ok: 'bien', rechazado: 'mal', falta: 'falta', sin_respuesta: 'falta', probando: 'falta' };
+
+function BotonProbar({ cuentaId, prueba, alProbar }) {
+  return (
+    <button type="button" className="fd-btn sec" disabled={prueba?.resultado === 'probando'} onClick={() => void alProbar(cuentaId)}>
+      {prueba?.resultado === 'probando' ? 'Probando…' : 'Probar con GoHighLevel'}
+    </button>
+  );
+}
+
 function motivo(r) {
   if (r.tipo === 'rechazado') return r.detalle ?? `El servidor respondió ${r.estado} · ${r.codigo}.`;
   return 'No se pudo contactar al servidor. No se guardó nada.';
@@ -46,6 +56,18 @@ export default function Integracion({ sesion }) {
   useEffect(() => {
     void leer();
   }, [leer]);
+
+  /* «Conectada» sólo dice que hay un token guardado. Probar le pregunta a GoHighLevel si ese token abre esa subcuenta
+     (tanda C, 2026-12-16): se corre sola después de guardar, y con el botón. */
+  const [pruebas, setPruebas] = useState({});
+  const probar = useCallback(async (cuentaId) => {
+    setPruebas((p) => ({ ...p, [cuentaId]: { resultado: 'probando', texto: 'Probando con GoHighLevel…' } }));
+    const r = await pedir('/api/panel-mcp/integracion/probar', { metodo: 'POST', cuerpo: { cuentaId } });
+    setPruebas((p) => ({
+      ...p,
+      [cuentaId]: r.tipo === 'datos' ? r.datos : { resultado: 'sin_respuesta', texto: motivo(r) },
+    }));
+  }, []);
 
   const integraciones = datos?.integraciones ?? [];
 
@@ -79,6 +101,14 @@ export default function Integracion({ sesion }) {
                 <dd>{i.avisoDelCrm ? 'secreto configurado' : 'sin configurar'}</dd>
               </dl>
               {i.texto ? <p className="aj-ayuda">{i.texto}</p> : null}
+              {pruebas[i.cuentaId] ? (
+                <div
+                  className={`fd-aviso ${CLASE_DE_LA_PRUEBA[pruebas[i.cuentaId].resultado] ?? 'falta'}`}
+                  role={pruebas[i.cuentaId].resultado === 'rechazado' ? 'alert' : 'status'}
+                >
+                  {pruebas[i.cuentaId].texto}
+                </div>
+              ) : null}
               {datos.puedeEditar ? (
                 editando === i.cuentaId ? (
                   <EditarIntegracion
@@ -88,16 +118,24 @@ export default function Integracion({ sesion }) {
                       setEditando(null);
                       void leer();
                     }}
-                    alGuardar={() => void leer()}
+                    alGuardar={() => {
+                      void leer();
+                      void probar(i.cuentaId);
+                    }}
                   />
                 ) : (
                   <div className="aj-fila">
                     <button type="button" className="fd-btn sec" onClick={() => setEditando(i.cuentaId)}>
                       Editar
                     </button>
+                    <BotonProbar cuentaId={i.cuentaId} prueba={pruebas[i.cuentaId]} alProbar={probar} />
                   </div>
                 )
-              ) : null}
+              ) : (
+                <div className="aj-fila">
+                  <BotonProbar cuentaId={i.cuentaId} prueba={pruebas[i.cuentaId]} alProbar={probar} />
+                </div>
+              )}
             </div>
           );
         })}
