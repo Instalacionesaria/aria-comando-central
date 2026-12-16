@@ -170,7 +170,7 @@ export default function PanelMcp() {
             <Paso numero={3} titulo="Conecta el ARIA MCP en tu agente" ayuda="Copia la dirección y sigue los pasos dentro de GoHighLevel.">
               <Conectar />
             </Paso>
-            <Paso numero={4} titulo="Revisa las conexiones" ayuda="Las subcuentas de GoHighLevel que ya están conectadas, y desde cuándo.">
+            <Paso numero={4} titulo="Revisa las conexiones" ayuda="Las subcuentas de GoHighLevel conectadas: si están vivas, qué agentes las usan y desde cuándo. Una conexión sirve a todos los agentes de su subcuenta.">
               <Conexiones />
             </Paso>
             <Paso numero={5} titulo="Comprueba tus agentes" ayuda="Un agente queda activo cuando el ARIA MCP le responde bien. Si dice «Falta conectar», vuelve al paso 3; si dice «Con errores», avisa a ARIA.">

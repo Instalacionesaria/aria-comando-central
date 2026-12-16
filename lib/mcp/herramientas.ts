@@ -263,7 +263,11 @@ export function validarArgumentos(h: Herramienta, crudos: unknown): Valor[] | st
   const valores: Valor[] = [];
   for (const a of h.argumentos) {
     const v = recibidos[a.nombre];
-    if (v === undefined || v === null) {
+    /* Un opcional que llega como texto vacío es «no vino» (tanda D, 2026-12-16). GoHighLevel guarda el esquema de las
+       herramientas al conectar y no se entera de los cambios: si un argumento era obligatorio y pasó a opcional, el
+       agente con el esquema viejo lo sigue mandando, y lo manda vacío (pasó con la clave de la corrida, 137). Así ese
+       cambio no lo rompe. Ver la regla entera en `pruebas/codigo/514-el-esquema-de-las-herramientas-no-se-rompe`. */
+    if (v === undefined || v === null || (!a.requerido && typeof v === 'string' && v.trim() === '')) {
       if (a.requerido) return `Falta ${a.nombre}.`;
       continue;
     }

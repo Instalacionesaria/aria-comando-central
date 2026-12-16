@@ -470,39 +470,122 @@ export interface ConexionDelPanel {
   id: string;
   cuentaId: string;
   cuenta: string;
+  /** La location de GoHighLevel de la cuenta: con varias subcuentas, es lo que dice cuál es cuál. */
+  subcuenta: string | null;
   persona: string;
   porLaPlataforma: boolean;
   cliente: string;
   creadaEl: Date;
   ultimoUsoEl: Date | null;
+  /**
+   * Viva o no, con la MISMA regla que el MCP aplica en cada llamada (`consultaDelInquilino`) más los tokens (tanda D,
+   * 2026-12-16). Antes el panel decía «en uso» si alguna vez se usó, aunque la persona que la aprobó estuviera
+   * desactivada o la cuenta pausada: el agente recibía 401 y el panel no lo explicaba.
+   */
+  estado: 'viva' | 'cortada' | 'vencida';
+  /** Por qué no está viva, en palabras del panel. Nulo si está viva. */
+  motivo: string | null;
+  /** Los agentes que la usaron en 30 días. En GoHighLevel UNA conexión sirve a todos los agentes de la subcuenta. */
+  agentes: string[];
+  /** La última llamada, si falló: la herramienta y su código. Nulo si salió bien o no hubo ninguna. */
+  ultimoError: { herramienta: string; codigo: string | null; el: Date } | null;
+  /** Hay una conexión más nueva en la misma cuenta y ésta no se usó desde entonces: se puede desconectar. */
+  reemplazada: boolean;
 }
 
-/** Las conexiones activas de esas cuentas de la organización, la más reciente primero. */
+interface FilaDeConexion {
+  id: string;
+  cuenta_id: string;
+  cuenta: string;
+  subcuenta: string | null;
+  persona: string;
+  por_la_plataforma: boolean;
+  cliente: string;
+  creada_el: Date;
+  ultimo_uso_el: Date | null;
+  persona_activa: boolean;
+  con_permiso: boolean;
+  con_acceso: boolean;
+  empresa_activa: boolean;
+  cuenta_activa: boolean;
+  tokens_vivos: boolean;
+  agentes: string[] | null;
+  ultima_ok: boolean | null;
+  ultima_herramienta: string | null;
+  ultimo_codigo: string | null;
+  ultima_el: Date | null;
+  reemplazada: boolean;
+}
+
+/** Por qué una conexión no está viva. El orden es el de lo primero que hay que arreglar. */
+function motivoDeLaConexion(f: FilaDeConexion): { estado: ConexionDelPanel['estado']; motivo: string | null } {
+  const quien = f.por_la_plataforma ? 'la persona de ARIA que la aprobó' : `${f.persona}, que la aprobó,`;
+  if (!f.persona_activa) return { estado: 'cortada', motivo: `${quien} está desactivada. Vuelve a conectar con otra persona.` };
+  if (!f.con_permiso || !f.con_acceso) return { estado: 'cortada', motivo: `${quien} ya no tiene acceso a esta cuenta. Vuelve a conectar con otra persona.` };
+  if (!f.empresa_activa) return { estado: 'cortada', motivo: 'La empresa está desactivada.' };
+  if (!f.cuenta_activa) return { estado: 'cortada', motivo: 'La cuenta está pausada o de baja.' };
+  if (!f.subcuenta) return { estado: 'cortada', motivo: 'La cuenta no tiene su subcuenta de GoHighLevel vinculada.' };
+  if (!f.tokens_vivos) return { estado: 'vencida', motivo: 'Sus tokens vencieron sin uso. Vuelve a conectar el ARIA MCP desde GoHighLevel.' };
+  return { estado: 'viva', motivo: null };
+}
+
+/** Las conexiones activas de esas cuentas de la organización, la más reciente primero, con su estado real. */
 export async function conexionesDe(db: Trx, orgId: string, cuentaIds: readonly string[]): Promise<ConexionDelPanel[]> {
   if (cuentaIds.length === 0) return [];
-  const filas = await db
-    .selectFrom('conexiones_del_mcp as c')
-    .innerJoin('cuentas as cu', (j) => j.onRef('cu.org_id', '=', 'c.org_id').onRef('cu.id', '=', 'c.cuenta_id'))
-    .innerJoin('usuarios as u', 'u.id', 'c.usuario_id')
-    .innerJoin('clientes_de_oauth as k', 'k.client_id', 'c.client_id')
-    .select(['c.id', 'c.cuenta_id', 'cu.nombre as cuenta', 'u.nombre as persona', 'c.por_la_plataforma', 'k.nombre as cliente', 'c.creada_el', 'c.ultimo_uso_el'])
-    .where('c.org_id', '=', orgId)
-    .where('c.cuenta_id', 'in', [...cuentaIds])
-    .where('c.revocada_el', 'is', null)
-    .orderBy('c.creada_el', 'desc')
-    .orderBy('c.id')
-    .execute();
-  return filas.map((f) => ({
-    id: f.id,
-    cuentaId: f.cuenta_id,
-    cuenta: f.cuenta,
-    // A nombre del cliente lo hizo alguien de ARIA: el cliente no ve su nombre, ve «ARIA».
-    persona: f.por_la_plataforma ? 'ARIA' : f.persona,
-    porLaPlataforma: f.por_la_plataforma,
-    cliente: f.cliente,
-    creadaEl: f.creada_el,
-    ultimoUsoEl: f.ultimo_uso_el,
-  }));
+  const cuentas = [...cuentaIds];
+  const { rows } = await sql<FilaDeConexion>`
+    select c.id, c.cuenta_id, cu.nombre as cuenta, cu.crm_cuenta_id as subcuenta, u.nombre as persona, c.por_la_plataforma,
+           k.nombre as cliente, c.creada_el, c.ultimo_uso_el,
+           u.activo as persona_activa,
+           exists (select 1 from identidad.usuarios_permisos p where p.usuario_id = u.id and p.permiso = 'mcp.usar') as con_permiso,
+           (case when c.por_la_plataforma
+                 then exists (select 1 from identidad.usuarios_roles ur join identidad.roles r on r.id = ur.rol_id
+                               where ur.usuario_id = u.id and r.solo_principal)
+                 else u.org_id = c.org_id end
+            and (not u.limitado_a_cuentas
+                 or exists (select 1 from identidad.usuarios_cuentas x where x.usuario_id = u.id and x.cuenta_id = c.cuenta_id))) as con_acceso,
+           o.activa as empresa_activa,
+           cu.estado = 'activa' as cuenta_activa,
+           exists (select 1 from identidad.tokens_del_mcp t
+                    where t.conexion_id = c.id and t.vence_el > now() and t.reemplazado_el is null) as tokens_vivos,
+           (select array_agg(distinct l.agente order by l.agente) from identidad.llamadas_del_mcp l
+             where l.conexion_id = c.id and l.agente is not null and l.ocurrio_el > now() - interval '30 days') as agentes,
+           ul.ok as ultima_ok, ul.herramienta as ultima_herramienta, ul.codigo as ultimo_codigo, ul.ocurrio_el as ultima_el,
+           exists (select 1 from identidad.conexiones_del_mcp n
+                    where n.org_id = c.org_id and n.cuenta_id = c.cuenta_id and n.revocada_el is null and n.id <> c.id
+                      and n.creada_el > c.creada_el and (c.ultimo_uso_el is null or c.ultimo_uso_el < n.creada_el)) as reemplazada
+      from identidad.conexiones_del_mcp c
+      join identidad.cuentas cu on cu.org_id = c.org_id and cu.id = c.cuenta_id
+      join identidad.usuarios u on u.id = c.usuario_id
+      join identidad.organizaciones o on o.id = c.org_id
+      join identidad.clientes_de_oauth k on k.client_id = c.client_id
+      left join lateral (select l.ok, l.herramienta, l.codigo, l.ocurrio_el from identidad.llamadas_del_mcp l
+                          where l.conexion_id = c.id order by l.ocurrio_el desc, l.id desc limit 1) ul on true
+     where c.org_id = ${orgId}::uuid and c.cuenta_id = any(${cuentas}::uuid[]) and c.revocada_el is null
+     order by c.creada_el desc, c.id`.execute(db);
+  return rows.map((f) => {
+    const { estado, motivo } = motivoDeLaConexion(f);
+    return {
+      id: f.id,
+      cuentaId: f.cuenta_id,
+      cuenta: f.cuenta,
+      subcuenta: f.subcuenta,
+      // A nombre del cliente lo hizo alguien de ARIA: el cliente no ve su nombre, ve «ARIA».
+      persona: f.por_la_plataforma ? 'ARIA' : f.persona,
+      porLaPlataforma: f.por_la_plataforma,
+      cliente: f.cliente,
+      creadaEl: f.creada_el,
+      ultimoUsoEl: f.ultimo_uso_el,
+      estado,
+      motivo,
+      agentes: f.agentes ?? [],
+      ultimoError:
+        f.ultima_ok === false && f.ultima_herramienta && f.ultima_el
+          ? { herramienta: f.ultima_herramienta, codigo: f.ultimo_codigo, el: f.ultima_el }
+          : null,
+      reemplazada: f.reemplazada,
+    };
+  });
 }
 
 /** Corta una conexión de esas cuentas: queda revocada y sus tokens se borran. `false` si no es de ellas. */

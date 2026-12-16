@@ -2,10 +2,23 @@
 
 /* Las conexiones del ARIA MCP (panel `/mcp`, Paso 1): qué subcuentas de GoHighLevel están conectadas, con qué persona
  * (o «ARIA», si la conectó el equipo a nombre del cliente), cuándo se usaron por última vez, y «Desconectar».
- * Desconectar corta al agente en su llamada siguiente: pide confirmación. */
+ * Desconectar corta al agente en su llamada siguiente: pide confirmación.
+ *
+ * Desde la tanda D (2026-12-16) dice el estado REAL: viva, cortada (y por qué) o vencida, con la misma regla que el MCP
+ * aplica en cada llamada; qué agentes la usan (en GoHighLevel una conexión sirve a todos los agentes de la subcuenta),
+ * el último error si lo hubo, y si quedó reemplazada por una más nueva de la misma cuenta. */
 
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
+import { AGENTES_DEL_CASCARON } from '../../lib/mcp/cascaron.ts';
+
+const ESTADOS = {
+  viva: { clase: 'ok', texto: 'Viva' },
+  cortada: { clase: 'crit', texto: 'Cortada' },
+  vencida: { clase: 'warn', texto: 'Vencida' },
+};
+
+const NOMBRE_DEL_AGENTE = new Map(AGENTES_DEL_CASCARON.map((a) => [a.clave, a.nombreEnGhl.replace(/^MCP · /, '')]));
 
 function fecha(valor) {
   if (!valor) return 'nunca';
@@ -64,9 +77,22 @@ export default function Conexiones() {
           <div className="mcp-cuenta" key={c.id}>
             <div className="mcp-cuenta-cabeza">
               <span className="mcp-cuenta-nombre">{c.cuenta}</span>
-              <span className={`chip ${c.ultimoUsoEl ? 'ok' : 'warn'}`}>{c.ultimoUsoEl ? 'en uso' : 'sin uso todavía'}</span>
+              <span className="mcp-agente-resumen">
+                {c.reemplazada ? <span className="chip warn">Reemplazada</span> : null}
+                <span className={`chip ${ESTADOS[c.estado]?.clase ?? 'warn'}`}>{ESTADOS[c.estado]?.texto ?? c.estado}</span>
+              </span>
             </div>
+            {c.motivo ? (
+              <div className={`fd-aviso ${c.estado === 'cortada' ? 'mal' : 'falta'}`}>{c.motivo}</div>
+            ) : null}
+            {c.reemplazada ? (
+              <p className="aj-ayuda">Hay una conexión más nueva en esta cuenta y ésta no se usó desde entonces: puedes desconectarla.</p>
+            ) : null}
             <dl className="mcp-datos">
+              <dt>Subcuenta</dt>
+              <dd>{c.subcuenta ?? 'sin vincular'}</dd>
+              <dt>Agentes</dt>
+              <dd>{c.agentes?.length ? c.agentes.map((a) => NOMBRE_DEL_AGENTE.get(a) ?? a).join(' · ') : 'ninguno en 30 días'}</dd>
               <dt>Conectó</dt>
               <dd>{c.porLaPlataforma ? 'ARIA, a tu nombre' : c.persona}</dd>
               <dt>Desde</dt>
@@ -75,6 +101,15 @@ export default function Conexiones() {
               <dd>{fecha(c.creadaEl)}</dd>
               <dt>Último uso</dt>
               <dd>{fecha(c.ultimoUsoEl)}</dd>
+              {c.ultimoError ? (
+                <>
+                  <dt>Último error</dt>
+                  <dd>
+                    {c.ultimoError.herramienta}
+                    {c.ultimoError.codigo ? ` · ${c.ultimoError.codigo}` : ''} · {fecha(c.ultimoError.el)}
+                  </dd>
+                </>
+              ) : null}
             </dl>
             <div className="aj-fila">
               {confirmando === c.id ? (
