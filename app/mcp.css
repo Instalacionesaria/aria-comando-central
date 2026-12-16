@@ -163,6 +163,15 @@
 .mcp-filas { list-style: none; margin: 0; padding: 0; }
 .mcp-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
+/* Personas y empresas (tanda B, 2026-12-15): una fila con el nombre y sus datos, y a la derecha el estado y los botones. */
+.mcp-personas .mcp-fila { flex-wrap: wrap; }
+.mcp-persona { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 240px; }
+.mcp-persona-datos { font-size: 12px; color: var(--txt-dim); overflow-wrap: anywhere; }
+.mcp-persona-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mcp-gestion { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mcp-gestion:first-child { border-top: 0; padding-top: 0; }
+.mcp-gestion-titulo { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--txt); }
+
 .mcp-cuenta {
   display: flex;
   flex-direction: column;

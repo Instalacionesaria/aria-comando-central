@@ -1,7 +1,10 @@
 'use client';
 
 /* El alta de una persona desde el panel de ARIA MCP (F0): lo esencial de administración que el equipo de ARIA
- * necesita mientras las pantallas viejas están apagadas. Sólo se monta para la plataforma (`puedeCambiarDeEmpresa`).
+ * necesita mientras las pantallas viejas están apagadas. Desde la tanda B (2026-12-15) la usa también la
+ * administración de la empresa (`puedeCrearPersonas`), que sólo puede dar de alta clientes finales: el servidor sólo
+ * le deja otorgar el rol usuario (`lib/autorizacion/delegacion.ts`), así que el tipo «Administración de la empresa»
+ * se le esconde en vez de ofrecerle un 403.
  *
  * Va a la ruta de siempre, `POST /api/admin/usuarios`, con sus barreras de siempre (capacidad, delegación, frontera
  * del cliente final). La persona entra en la empresa que la sesión está mirando —se cambia con el selector de la
@@ -27,10 +30,12 @@ const TIPOS = {
   },
 };
 
-export default function AltaDePersona({ sesion }) {
+export default function AltaDePersona({ sesion, alCrear }) {
+  const deLaPlataforma = sesion?.puedeCambiarDeEmpresa === true;
+  const tipos = Object.entries(TIPOS).filter(([clave]) => deLaPlataforma || clave !== 'empresa');
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
-  const [tipo, setTipo] = useState('empresa');
+  const [tipo, setTipo] = useState(deLaPlataforma ? 'empresa' : 'cliente');
   const [cuentas, setCuentas] = useState(() => new Set());
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
@@ -75,7 +80,8 @@ export default function AltaDePersona({ sesion }) {
     setNombre('');
     setEmail('');
     setCuentas(new Set());
-  }, [cuentas, email, empresa, nombre, tipo]);
+    alCrear?.();
+  }, [alCrear, cuentas, email, empresa, nombre, tipo]);
 
   return (
     <div className="card mcp-tarjeta">
@@ -95,7 +101,7 @@ export default function AltaDePersona({ sesion }) {
         </div>
         <fieldset className="mcp-tipos">
           <legend>Qué es</legend>
-          {Object.entries(TIPOS).map(([clave, t]) => (
+          {tipos.map(([clave, t]) => (
             <label className="mcp-tipo" key={clave}>
               <input type="radio" name="altaTipo" value={clave} checked={tipo === clave} onChange={() => setTipo(clave)} />
               <span>

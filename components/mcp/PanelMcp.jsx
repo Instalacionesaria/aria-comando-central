@@ -9,7 +9,9 @@
  *     dirección para conectar el ARIA MCP, las conexiones y el estado de los agentes. Es lo único que ven la
  *     administración de una empresa (nivel 2) y el cliente final (nivel 3); con una sola sección no se dibuja el menú.
  *   · «Instrucciones y skills» — sólo ARIA (`puedeAdministrarElMcp`): lo que recibe cada agente.
- *   · «Personas» — sólo ARIA (`puedeCambiarDeEmpresa`): el alta de una persona.
+ *   · «Empresas» — sólo ARIA (tanda B, 2026-12-15): crear una empresa, editarla y entrar a ella.
+ *   · «Personas» — ARIA y, desde la tanda B, la administración de la empresa (`puedeCrearPersonas` o
+ *     `puedeVerPersonas`): el alta y la lista de la empresa que se está mirando, con restablecer, activar y desactivar.
  *
  * Las secciones ocultas siguen MONTADAS (`hidden`): cambiar de pestaña no pierde un formulario a medio llenar ni una
  * subida en curso. La abierta va en el `#` de la dirección, para que recargar no la cierre.
@@ -28,6 +30,8 @@ import Conexiones from './Conexiones.jsx';
 import Integracion from './Integracion.jsx';
 import Agentes from './Agentes.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
+import Personas from './Personas.jsx';
+import { AltaDeEmpresa, ListaDeEmpresas } from './EmpresasDelPanel.jsx';
 import EditorDeInstrucciones from './EditorDeInstrucciones.jsx';
 import Paso from './Paso.jsx';
 
@@ -47,11 +51,18 @@ export function seccionesDelPanel(sesion) {
       bajada: 'Lo que recibe cada agente cuando pide sus instrucciones. Subes el .md y el agente lo usa en su próxima corrida, sin tocar código.',
     });
   }
-  if (sesion?.puedeCambiarDeEmpresa === true) {
+  if (sesion?.puedeCambiarDeEmpresa === true && sesion?.puedeCrearEmpresas === true) {
+    lista.push({
+      clave: 'empresas',
+      nombre: 'Empresas',
+      bajada: 'Tus clientes. Crea una empresa y entra a ella para darle sus personas y su integración.',
+    });
+  }
+  if (sesion?.puedeCambiarDeEmpresa === true || sesion?.puedeCrearPersonas === true || sesion?.puedeVerPersonas === true) {
     lista.push({
       clave: 'personas',
       nombre: 'Personas',
-      bajada: 'Crea el acceso de una persona a la empresa que estás mirando.',
+      bajada: 'Quién entra a la empresa que estás mirando: crea su acceso, restablece su contraseña o desactívalo.',
     });
   }
   return lista;
@@ -81,6 +92,8 @@ export default function PanelMcp() {
   }, [clavesJuntas]);
 
   const elegida = secciones.find((s) => s.clave === abierta) ?? secciones[0];
+  const [vueltaDePersonas, setVueltaDePersonas] = useState(0);
+  const [vueltaDeEmpresas, setVueltaDeEmpresas] = useState(0);
 
   /* Un aviso de «Instrucciones y skills» (una subida que terminó) que llega con otra pestaña
      abierta: la sección está oculta y su aviso no se ve ni se anuncia. Se marca la pestaña y se anuncia aquí. */
@@ -171,11 +184,41 @@ export default function PanelMcp() {
             </div>
           ) : null}
 
+          {claves.includes('empresas') ? (
+            <div className="mcp-seccion" id="mcpSeccion-empresas" role="tabpanel" aria-labelledby="mcpPestana-empresas" hidden={elegida.clave !== 'empresas'}>
+              <Paso numero={1} titulo="Crea una empresa" ayuda="Un cliente nuevo de ARIA. Nace con su cuenta; después le das sus personas y su integración.">
+                <AltaDeEmpresa alCrear={() => setVueltaDeEmpresas((v) => v + 1)} />
+              </Paso>
+              <Paso numero={2} titulo="Tus empresas" ayuda="Entra a una para administrarla, o edítala.">
+                <ListaDeEmpresas sesion={sesion} vuelta={vueltaDeEmpresas} />
+              </Paso>
+            </div>
+          ) : null}
+
           {claves.includes('personas') ? (
             <div className="mcp-seccion" id="mcpSeccion-personas" role="tabpanel" aria-labelledby="mcpPestana-personas" hidden={elegida.clave !== 'personas'}>
-              <Paso numero={1} titulo="Dar de alta a una persona" ayuda="Entra en la empresa que estás mirando. Para otra empresa, cámbiala en la barra de la izquierda.">
-                <AltaDePersona sesion={sesion} />
-              </Paso>
+              {sesion?.puedeCrearPersonas === true || esDeLaPlataforma ? (
+                <Paso
+                  numero={1}
+                  titulo="Dar de alta a una persona"
+                  ayuda={
+                    esDeLaPlataforma
+                      ? 'Entra en la empresa que estás mirando. Para otra empresa, cámbiala en la barra de la izquierda.'
+                      : 'Un cliente final de tu empresa: ve sólo las cuentas que marques.'
+                  }
+                >
+                  <AltaDePersona sesion={sesion} alCrear={() => setVueltaDePersonas((v) => v + 1)} />
+                </Paso>
+              ) : null}
+              {sesion?.puedeVerPersonas === true ? (
+                <Paso
+                  numero={sesion?.puedeCrearPersonas === true || esDeLaPlataforma ? 2 : 1}
+                  titulo="Las personas de la empresa"
+                  ayuda="Abre «Gestionar» para restablecer una contraseña, cambiar sus cuentas o desactivarla."
+                >
+                  <Personas sesion={sesion} vuelta={vueltaDePersonas} />
+                </Paso>
+              ) : null}
             </div>
           ) : null}
         </div>

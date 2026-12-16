@@ -185,6 +185,14 @@ export async function GET(peticion: Request): Promise<Response> {
     puedeVincularClientes: contexto.permisos.has('cuentas.vincular'),
     // El editor de instrucciones de los agentes del panel ARIA MCP (Paso 2): sólo ARIA.
     puedeAdministrarElMcp: contexto.permisos.has('mcp.administrar') && deLaPrincipal,
+    /* Las personas y las empresas del panel ARIA MCP (tanda B, 2026-12-15). Con la capacidad EXACTA de cada ruta, por el
+       motivo de `puedeConfigurarComisiones`: un botón que va a recibir 403 no se ofrece. */
+    puedeVerPersonas: contexto.permisos.has('usuarios.ver'),
+    puedeCrearPersonas: contexto.permisos.has('usuarios.crear'),
+    puedeEditarPersonas: contexto.permisos.has('usuarios.editar'),
+    puedeDesactivarPersonas: contexto.permisos.has('usuarios.desactivar'),
+    puedeCrearEmpresas: contexto.permisos.has('organizaciones.crear'),
+    puedeEditarEmpresas: contexto.permisos.has('organizaciones.editar'),
   });
 }
 

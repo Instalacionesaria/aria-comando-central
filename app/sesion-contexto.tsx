@@ -113,6 +113,13 @@ export interface DatosDeSesion {
   puedeVincularClientes: boolean;
   /** Si ve el editor de instrucciones y skills de los agentes del panel ARIA MCP (Paso 2): sólo ARIA. */
   puedeAdministrarElMcp: boolean;
+  /** Tanda B: personas y empresas en el panel ARIA MCP. */
+  puedeVerPersonas: boolean;
+  puedeCrearPersonas: boolean;
+  puedeEditarPersonas: boolean;
+  puedeDesactivarPersonas: boolean;
+  puedeCrearEmpresas: boolean;
+  puedeEditarEmpresas: boolean;
 }
 
 const SesionContexto = createContext<DatosDeSesion | null>(null);

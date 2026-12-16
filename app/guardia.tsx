@@ -59,6 +59,12 @@ interface Sesion {
   puedeEditarClientes?: boolean;
   puedeVincularClientes?: boolean;
   puedeAdministrarElMcp?: boolean;
+  puedeVerPersonas?: boolean;
+  puedeCrearPersonas?: boolean;
+  puedeEditarPersonas?: boolean;
+  puedeDesactivarPersonas?: boolean;
+  puedeCrearEmpresas?: boolean;
+  puedeEditarEmpresas?: boolean;
 }
 
 type Situacion = 'preguntando' | 'adentro' | 'sin_respuesta';
@@ -134,6 +140,12 @@ export default function Guardia({ children }: { children: React.ReactNode }) {
         puedeEditarClientes: r.datos.puedeEditarClientes ?? false,
         puedeVincularClientes: r.datos.puedeVincularClientes ?? false,
         puedeAdministrarElMcp: r.datos.puedeAdministrarElMcp ?? false,
+        puedeVerPersonas: r.datos.puedeVerPersonas ?? false,
+        puedeCrearPersonas: r.datos.puedeCrearPersonas ?? false,
+        puedeEditarPersonas: r.datos.puedeEditarPersonas ?? false,
+        puedeDesactivarPersonas: r.datos.puedeDesactivarPersonas ?? false,
+        puedeCrearEmpresas: r.datos.puedeCrearEmpresas ?? false,
+        puedeEditarEmpresas: r.datos.puedeEditarEmpresas ?? false,
       });
       setSituacion('adentro');
       return;
