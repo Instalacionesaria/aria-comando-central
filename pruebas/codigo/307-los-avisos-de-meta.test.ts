@@ -88,7 +88,8 @@ test('el proxy deja ver sin sesión las páginas que pide Meta, y sólo ésas', 
   for (const camino of ['/privacidadx', '/terminos-viejos', '/meta/retorno', '/meta/borradox', '/', '/ajustes', '/api/meta/borrado']) {
     assert.equal(esCaminoPublico(camino), false, `${camino} se vería sin sesión`);
   }
-  assert.deepEqual([...CAMINOS_PUBLICOS].sort(), ['/borrado-de-datos', '/meta/borrado', '/privacidad', '/terminos']);
+  // '/onboarding' se sumó en la tanda F del nivel 2: el onboarding del comprador, protegido por su token firmado.
+  assert.deepEqual([...CAMINOS_PUBLICOS].sort(), ['/borrado-de-datos', '/meta/borrado', '/onboarding', '/privacidad', '/terminos']);
   // Y el proxy la usa ANTES de mirar la cookie (Node no importa `next/server`, así que se lee su fuente).
   const fuente = readFileSync(join(RAIZ, 'proxy.ts'), 'utf8');
   const usa = fuente.indexOf('if (esCaminoPublico(pathname)) return NextResponse.next();');

@@ -10,7 +10,14 @@
  * código). Una lista y no un prefijo suelto, para que agregar una sea una decisión: una pantalla de la aplicación que
  * cayera acá por error se vería sin entrar.
  */
-export const CAMINOS_PUBLICOS: readonly string[] = ['/privacidad', '/terminos', '/borrado-de-datos', '/meta/borrado'];
+export const CAMINOS_PUBLICOS: readonly string[] = [
+  '/privacidad',
+  '/terminos',
+  '/borrado-de-datos',
+  '/meta/borrado',
+  // El onboarding del comprador de cada empresa (tanda F del nivel 2): lo abre sin sesión; lo protege el token firmado.
+  '/onboarding',
+];
 
 /** Si un camino es una de las páginas públicas: ella misma o algo debajo, nunca un nombre que sólo empieza igual. */
 export function esCaminoPublico(camino: string): boolean {

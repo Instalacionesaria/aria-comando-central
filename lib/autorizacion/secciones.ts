@@ -562,6 +562,9 @@ export const SIN_PANTALLA: readonly string[] = [
   /* ── EL WEBHOOK DE FATHOM (la 116) ─────────────────────────────
      No muestra nada y su único cliente es Fathom: el mismo motivo que el aviso del CRM y el cron. */
   'app/api/fathom/webhook/route.ts',
+  // El onboarding del comprador de una empresa (tanda F del nivel 2): lo abre sin sesión, con el token firmado del
+  // enlace. No es de ninguna pantalla del panel.
+  'app/api/onboarding/[token]/route.ts',
   // El login. No pertenece a una pantalla: es la puerta.
   'app/api/auth/login/route.ts',
   // El segundo factor: son trámites de la propia cuenta, no de una pantalla del producto.

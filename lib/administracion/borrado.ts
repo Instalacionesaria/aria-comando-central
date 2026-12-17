@@ -236,6 +236,8 @@ export const QUE_LO_IMPIDE: Readonly<Record<string, string>> = {
   respuestas_de_los_agentes_org_id_fkey: 'tiene fichas y cuadrantes guardados por sus agentes',
   /* Lo que respondieron sus leads, en columnas (la 132). */
   inputs_de_los_agentes_org_id_fkey: 'tiene respuestas de sus leads guardadas para los agentes',
+  /* El onboarding que llenaron sus compradores (la 142). */
+  onboardings_org_id_fkey: 'tiene onboardings de sus compradores guardados',
   transcripciones_org_id_fkey: 'tiene transcripciones de llamadas',
 };
 

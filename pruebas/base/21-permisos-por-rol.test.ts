@@ -294,6 +294,9 @@ test('toda tabla de negocio es accesible para el inquilino, con las cuatro opera
     // 132: lo que el lead respondió, en columnas; lo escribe el disparador de contactos con INSERT y UPDATE de columna
     // (sólo los inputs), no de tabla. No se borra: se va en cascada con el contacto.
     inputs_de_los_agentes: ['SELECT'],
+    // 142: el onboarding del comprador. El inquilino inserta y actualiza sólo las columnas del onboarding (de columna, no
+    // de tabla), y no lo borra: se va en cascada con el contacto.
+    onboardings: ['SELECT'],
   };
 
   for (const { relname } of tablas) {

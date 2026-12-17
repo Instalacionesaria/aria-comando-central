@@ -906,6 +906,32 @@ export type ValorDelCuadranteEnElCrm = 'Prioriza' | 'Valida' | 'Financia' | 'Des
 export const VALORES_DEL_CUADRANTE_EN_EL_CRM: readonly ValorDelCuadranteEnElCrm[] = ['Prioriza', 'Valida', 'Financia', 'Descarta', ''];
 
 /**
+ * Escribe VARIOS campos personalizados de un contacto: las respuestas del onboarding de una empresa (tanda F del nivel 2,
+ * 2026-12-17). `PUT /contacts/{id}` con `customFields` y NADA más: en un PUT de contacto `tags` reemplaza la lista
+ * entera (ver abajo), así que el cuerpo se arma acá con esa sola clave. Las etiquetas se suman aparte, con
+ * `ponerEtiquetas` (que es un POST que agrega).
+ *
+ * El valor va en la forma del tipo del campo (lo decide `lib/onboarding/respuestas.ts`): número, lista o texto. Como en
+ * el de abajo, un 200 dice que GHL aceptó la petición, no que cada campo quedó: lo confirma la relectura del contacto.
+ */
+export async function escribirCamposDelContacto(
+  acceso: { token: string },
+  ghlContactId: string,
+  campos: readonly { id: string; valor: string | number | string[] }[],
+): Promise<ResultadoDeGhl<{ escritos: number }>> {
+  if (typeof ghlContactId !== 'string' || ghlContactId.trim() === '') throw new Error('escribirCamposDelContacto: falta el contacto');
+  if (campos.length === 0) return { tipo: 'datos', datos: { escritos: 0 } };
+  if (campos.some((c) => typeof c.id !== 'string' || c.id.trim() === '')) throw new Error('escribirCamposDelContacto: un campo sin id');
+  const r = await pedirExterno<unknown>(`${BASE}/contacts/${encodeURIComponent(ghlContactId)}`, {
+    metodo: 'PUT',
+    cabeceras: cabeceras(acceso.token, VERSION_CONTACTOS),
+    cuerpo: { customFields: campos.map((c) => ({ id: c.id, field_value: c.valor })) },
+  });
+  if (r.tipo !== 'datos') return { tipo: 'fallo', fallo: traducirFallo(r) };
+  return { tipo: 'datos', datos: { escritos: campos.length } };
+}
+
+/**
  * Escribe UN campo personalizado de un contacto: el del cuadrante del ICP. `PUT /contacts/{id}`.
  *
  * ── SÓLO `customFields`, NUNCA `tags` ───────────────────────────────────────
@@ -927,7 +953,7 @@ export const VALORES_DEL_CUADRANTE_EN_EL_CRM: readonly ValorDelCuadranteEnElCrm[
  * comprobación real es la relectura (`refrescarUnContacto`), y por eso el relleno relee cada contacto después del PUT.
  *
  * Es la tercera escritura de contactos al CRM (después de poner y quitar etiquetas) y la usa SÓLO el relleno del
- * cuadrante: ninguna ruta ni tarea del producto escribe campos del CRM.
+ * cuadrante. La otra escritura de campos es la del onboarding de cada empresa (`escribirCamposDelContacto`, arriba).
  */
 export async function escribirCampoDelContacto(
   acceso: { token: string },

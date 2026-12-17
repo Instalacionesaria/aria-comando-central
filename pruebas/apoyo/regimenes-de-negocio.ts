@@ -34,6 +34,8 @@ export const AGENTES_GESTIONADOS = [
   'respuestas_de_los_agentes',
   // 132: lo que el lead respondió, en columnas, al lado de lo que dejan los agentes.
   'inputs_de_los_agentes',
+  // 142: el onboarding del comprador de cada empresa (sus respuestas y la ficha de cliente 2 que lee el Research).
+  'onboardings',
 ] as const;
 
 /**

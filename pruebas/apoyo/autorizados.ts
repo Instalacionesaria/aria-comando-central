@@ -521,6 +521,9 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   'app/api/panel-mcp/requisitos/route.ts',
   // Traer de GHL al lead antes de abrir su corrida (tanda E): resuelve el acceso de la cuenta de la conexión del MCP.
   'lib/mcp/asegurarElContacto.ts',
+  // El onboarding del comprador de una empresa (tanda F): lee de identidad la cuenta y su acceso a GHL (descifra el token
+  // sólo para escribir los campos del contacto y sumar la etiqueta), de la cuenta que dice el token firmado del enlace.
+  'lib/onboarding/enviar.ts',
   // ── El ARIA MCP (Paso 1): las cinco tablas de la 130 son de identidad ──
   // El endpoint del MCP valida el token contra las conexiones y anota cada llamada; las herramientas corren aparte,
   // como inquilino, en `lib/mcp/ejecutar.ts`.
@@ -561,6 +564,11 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
  * defiende para la escotilla.
  */
 export const CRUZAN_LOS_DOS_DOMINIOS: readonly string[] = [
+  /* El onboarding del comprador (tanda F, 2026-12-17). **Qué queda a medias si la segunda mitad falla: nada que haya que
+     deshacer.** De identidad sólo LEE (la cuenta y su acceso a GHL). La escritura de negocio va PRIMERO y es una sola: las
+     respuestas y la ficha de cliente 2. Después se escribe en GHL; si eso falla, el resultado queda en `en_ghl` y el panel
+     lo muestra, y reenviar el formulario lo vuelve a intentar. */
+  'lib/onboarding/enviar.ts',
   /* «¿Está todo listo?» de una cuenta (tanda E, 2026-12-16). **Qué queda a medias si la segunda mitad falla: NADA**: no
      escribe en ningún lado. De negocio lee los campos, el catálogo y los leads con cuadrante de la cuenta; de identidad,
      las conexiones del MCP y el acceso a GHL (para un `GET` de la subcuenta). Si una de las dos lecturas falla, la ruta
@@ -1087,6 +1095,14 @@ export const RUTAS_CON_SECRETO_PROPIO: readonly string[] = [
   // el guardia de «el secreto no está» antes, el timestamp a menos de 5 minutos y las longitudes comparadas antes. Fathom
   // no deja agregar cabeceras propias, así que no hay pimienta: la firma es el portón, y va antes de tocar la base.
   'app/api/fathom/webhook/route.ts',
+  // ── El onboarding del comprador (tanda F del nivel 2, 2026-12-17) ────────────
+  //
+  // La séptima, por las mismas dos razones: **no puede pasar por el portero** —la abre el comprador desde el enlace que le
+  // manda el Brief, sin sesión— y **no puede ser pública**: cualquiera podría llenar el onboarding de otro lead y
+  // disparar su Research. Su autenticación es el TOKEN del enlace, firmado con una clave derivada de la maestra
+  // (`lib/onboarding/token.ts`): la firma se compara con `timingSafeEqual` en la ruta, con las longitudes antes, y un
+  // token inventado o cambiado es un 404 antes de tocar la base.
+  'app/api/onboarding/[token]/route.ts',
 ];
 
 /**

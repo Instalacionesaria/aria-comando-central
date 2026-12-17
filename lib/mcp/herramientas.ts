@@ -41,7 +41,7 @@ export interface Herramienta {
   argumentos: readonly Argumento[];
   /** Los parámetros que pone el servidor desde la conexión, nunca el agente. */
   delInquilino?: readonly 'p_location_id'[];
-  /** Sólo la organización principal (ARIA) la ve y la usa: lee la tabla del onboarding de ARIA. */
+  /** Sólo la organización principal (ARIA) la ve y la usa. Hoy ninguna: `leer_ficha_de_cliente_2` se abrió en la 142. */
   soloPrincipal?: true;
 }
 
@@ -139,8 +139,9 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   {
     nombre: 'leer_ficha_de_cliente_2',
     funcion: 'leer_ficha_de_cliente_2',
-    descripcion: 'Lee la ficha de cliente 2 del onboarding de ARIA para el lead de la corrida.',
-    soloPrincipal: true,
+    // 142 (tanda F): ya no es sólo de ARIA. Lee primero el onboarding del lead en la plataforma (cada empresa) y, si no
+    // hay, la tabla de Walter (sólo ARIA, adentro de la función).
+    descripcion: 'Lee la ficha de cliente 2 (las respuestas del onboarding) del lead de la corrida.',
     argumentos: [corrida],
   },
   {

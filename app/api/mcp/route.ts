@@ -12,6 +12,7 @@ import { conIdentidad } from '../../../lib/datos/capa.ts';
 import { anotarLlamada, validarTokenDelMcp } from '../../../lib/mcp/autorizacion.ts';
 import { ejecutarHerramienta, type Resultado } from '../../../lib/mcp/ejecutar.ts';
 import { asegurarElContacto } from '../../../lib/mcp/asegurarElContacto.ts';
+import { enlaceDelOnboardingDeLaCorrida } from '../../../lib/onboarding/enlaceDelExpediente.ts';
 import { conLaVersionDeLaCorrida, ejecutarDelServidor, esHerramientaDelServidor } from '../../../lib/mcp/instrucciones.ts';
 import { urlDeLosMetadatosDelRecurso } from '../../../lib/mcp/oauth.ts';
 import { ERROR_DE_PARSEO, procesarCuerpo, versionNegociada } from '../../../lib/mcp/protocolo.ts';
@@ -89,6 +90,18 @@ export async function POST(peticion: Request): Promise<Response> {
         }
       }
       r = await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' ? args : argumentos, inquilino);
+      /* La corrida del Brief lleva el enlace de onboarding del lead (tanda F): ARIA, welcome.ariaia.com; las demás
+         empresas, la página de la plataforma (`lib/onboarding/enlaceDelExpediente.ts`). Mejor esfuerzo: sin él, la
+         corrida se abre igual y el Brief deja la línea sin enlace. */
+      const corridaAbierta = r.ok && typeof r.valor === 'object' && r.valor !== null ? (r.valor as Record<string, unknown>).corrida_id : null;
+      if (nombre === 'abrir_corrida' && args.agente === 'brief' && typeof corridaAbierta === 'string') {
+        try {
+          const enlace = await enlaceDelOnboardingDeLaCorrida(inquilino, corridaAbierta);
+          if (enlace && r.ok) r = { ok: true, valor: { ...(r.valor as Record<string, unknown>), enlace_de_onboarding: enlace } };
+        } catch (e) {
+          console.error('[mcp] no se pudo armar el enlace de onboarding', e);
+        }
+      }
     }
     const valor = (r.ok && typeof r.valor === 'object' && r.valor !== null ? r.valor : {}) as Record<string, unknown>;
     const corrida = [args.corrida_id, valor.corrida_id].find((x) => typeof x === 'string');

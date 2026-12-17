@@ -234,7 +234,8 @@ test('sin token el MCP anuncia los metadatos; con token corre las herramientas e
   );
   const nombres = lista.cuerpo.result.tools.map((x) => x.name);
   assert.ok(nombres.includes('abrir_corrida'));
-  assert.ok(!nombres.includes('leer_ficha_de_cliente_2'), 'una organización que no es la principal vio la ficha 2');
+  // 142 (tanda F): la ficha de cliente 2 la ve toda empresa (lee su propio onboarding); antes era sólo de ARIA.
+  assert.ok(nombres.includes('leer_ficha_de_cliente_2'), 'una empresa no ve la ficha de cliente 2 de su onboarding');
   for (const h of lista.cuerpo.result.tools) assert.ok(!('location_id' in h.inputSchema.properties), `${h.name} pide la location`);
 
   const abierta = await leerRespuesta<{ result: { content: { text: string }[]; isError: boolean } }>(

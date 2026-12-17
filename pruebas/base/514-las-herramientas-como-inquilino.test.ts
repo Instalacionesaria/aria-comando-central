@@ -198,17 +198,19 @@ test('la location la pone el servidor: un agente que la manda es rechazado', asy
   assert.equal(b.ok, false);
 });
 
-test('fuera de la lista no hay herramientas, y la de la principal no la ve otra organización', async () => {
+test('fuera de la lista no hay herramientas, y la ficha de cliente 2 la ve toda organización (142)', async () => {
   // registrar_cuadrante y registrar_agendamiento salieron de la lista en la 132 (el Triage se retiró; la cita está en los inputs).
   for (const nombre of ['registrar_llamada', 'ver_corrida', 'cancelar_corrida', '_escribir_respuesta', 'pg_sleep',
     'registrar_cuadrante', 'registrar_agendamiento']) {
     const r = await ejecutarHerramienta(nombre, {}, empresa);
     assert.equal(r.ok, false, `${nombre} se pudo llamar`);
   }
-  assert.ok(!herramientasDe(empresa).some((h) => h.nombre === 'leer_ficha_de_cliente_2'));
+  // 142 (tanda F): cada empresa lee la ficha de cliente 2 de su propio onboarding; la tabla de Walter sigue siendo de ARIA
+  // adentro de la función.
+  assert.ok(herramientasDe(empresa).some((h) => h.nombre === 'leer_ficha_de_cliente_2'));
   assert.ok(herramientasDe({ esDeLaPrincipal: true }).some((h) => h.nombre === 'leer_ficha_de_cliente_2'));
   const r = await ejecutarHerramienta('leer_ficha_de_cliente_2', { corrida_id: '00000000-0000-4000-8000-000000000000' }, empresa);
-  assert.equal(r.ok, false);
+  assert.equal(r.ok, false, 'una corrida que no existe no se puede leer');
 });
 
 test('un argumento mal formado vuelve como error de la herramienta, sin tocar la base', async () => {

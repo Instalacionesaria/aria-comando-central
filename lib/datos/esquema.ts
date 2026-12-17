@@ -2785,6 +2785,24 @@ export interface TablaRecepcionesDeFathom {
  * la 132 también `agentes.registrar_cuadrante`, del Triage retirado; la 134 borró su columna y la función); la
  * aplicación sólo la lee.
  */
+/**
+ * El onboarding del comprador de una empresa (142): lo que respondió en `app.ariaia.com/onboarding/[token]`, la ficha de
+ * cliente 2 armada con eso y lo que se escribió en GHL. Una fila por lead. La escribe la página como inquilino.
+ */
+export interface TablaOnboardings {
+  org_id: ColumnaInquilino;
+  cuenta_id: ColumnaCuenta;
+  contacto_id: string;
+  respuestas: Generated<Record<string, unknown>>;
+  ficha_html: string | null;
+  borrador_el: Date | null;
+  enviado_el: Date | null;
+  en_ghl: Generated<Record<string, unknown>>;
+  en_ghl_el: Date | null;
+  creado_el: Generated<Date>;
+  actualizado_el: Generated<Date>;
+}
+
 export interface TablaRespuestasDeLosAgentes {
   org_id: ColumnaInquilino;
   cuenta_id: ColumnaCuenta;
@@ -2973,6 +2991,8 @@ export interface BaseDeDatos {
   respuestas_de_los_agentes: TablaRespuestasDeLosAgentes;
   // 132: lo que el lead respondió, en columnas.
   inputs_de_los_agentes: TablaInputsDeLosAgentes;
+  // 142: el onboarding del comprador de cada empresa.
+  onboardings: TablaOnboardings;
 
   // El catálogo común (079): lo leen todos los roles y no lo escribe ninguno de la aplicación. Calificado, porque
   // `catalogo` no está en la ruta de búsqueda de ningún rol.
