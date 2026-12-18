@@ -17,8 +17,8 @@
 //   4 · las reglas del HTML valen para lo que se guarda: un <script> en el contenido se rechaza, y el vacío también;
 //   5 · la ficha del Sales Coach (121) es la ficha del lead vigente entera más lo que él manda, con el mismo estilo y
 //       su propio título; sin ficha del lead (o con una que no envolvió la base) va sólo lo suyo; la ficha de cliente
-//       del Brief (122) tiene su propio estilo simple y no incluye ninguna ficha interna — mutación: guardar_respuesta
-//       que no incluye la ficha 1;
+//       del Brief (122; desde la 144, con el estilo de la ficha del lead sobre su propio contenido) no incluye ninguna
+//       ficha interna — mutación: guardar_respuesta que no incluye la ficha 1;
 //   6 · la envoltura es sólo de columnas HTML y pasa las reglas del HTML (CHECK); las cinco columnas HTML la tienen,
 //       también el market research y la oferta (124, con su envoltura provisoria y su título) — mutación: sin el CHECK.
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -241,11 +241,16 @@ test('5 · el Sales Coach guarda envuelto con su propio título (121), y el Brie
     assert.equal(rc.incluye, null);
     assert.equal((await fila(c.id))!.sales_coach_ficha_de_lead_2, `${sc.envoltura}\n<div class="hoja" id="post-llamada">Sola</div>${FIN}`);
 
-    // La ficha de cliente (122): su propio estilo simple, y NO incluye la ficha 2 (es interna: el cliente no la ve).
+    // La ficha de cliente (122): su propio título y, desde la 144, el estilo de la ficha del lead puesto sobre las
+    // clases de la plantilla del Brief; NO incluye la ficha 2 (es interna: el cliente no la ve).
     const env3 = (await comoAdmin(() => unaFila<{ envoltura: string }>(admin,
       `select envoltura from catalogo.salidas_de_los_agentes where clave = 'brief_ficha_de_cliente_1'`)))!.envoltura;
     assert.match(env3, /<title>Tu ficha de cliente/);
-    assert.doesNotMatch(env3, /@import|gradient/, 'la ficha de cliente tiene que ser simple para el PDF');
+    assert.match(env3, /@page \{ size: A4;/, 'la ficha de cliente se imprime en A4');
+    for (const pieza of ['--accent: #0B6F93', 'Geist', '.marca::before', 'h1::before', '.seccion .n::before', 'counter(llenas)',
+      'tr:has(td.falta)::after', '#para-revisar']) {
+      assert.ok(env3.includes(pieza), `la ficha de cliente no tiene el estilo de la 144 (falta ${pieza})`);
+    }
     const br = await abrir('brief', b.ghl);
     const rb = await guardar(br.corrida_id, '<div class="hoja" id="ficha-de-cliente">Brief</div>');
     assert.equal(rb.ok, true, JSON.stringify(rb));
