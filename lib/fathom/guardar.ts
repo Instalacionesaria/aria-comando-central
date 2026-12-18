@@ -48,7 +48,7 @@ import { HORAS_DEL_VINCULO_POR_CITA } from '../negocio/vinculoDeLlamadas.ts';
 import { cancelada } from '../negocio/citasAlcanzables.ts';
 import type { FathomMeeting } from '../analizadores/nucleo/fathom.ts';
 import type { TablaRecepcionesDeFathom } from '../datos/esquema.ts';
-import { esVentaPorTitulo, mismoNombre } from './clasificar.ts';
+import { SUFIJO_DE_ARIA, esVentaPorTitulo, mismoNombre } from './clasificar.ts';
 import { correoComparable, participantesDe, type Participante } from './participantes.ts';
 import { duracionDe, transcripcionDe } from './transcripcion.ts';
 
@@ -68,8 +68,10 @@ export interface MiembroDelEquipo {
 }
 
 export interface EntradaDeFathom {
-  /** La subcuenta de ARIA: la cuenta por omisión de la organización principal. */
+  /** La subcuenta de la empresa: la cuenta por omisión de su organización (ARIA, o la empresa de su Fathom, la 143). */
   cuentaId: string;
+  /** El sufijo del título de venta («[nombre] - [sufijo]»). Sin él, «ARIA». La 143: cada empresa el suyo. */
+  sufijo?: string;
   reunion: FathomMeeting;
   webhookId: string | null;
   equipo: readonly MiembroDelEquipo[];
@@ -377,7 +379,8 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
   if (!recordingId) throw new Error('guardarReunionDeFathom: la grabación no trae un recording_id válido');
 
   const r = e.reunion;
-  const clasificacion = esVentaPorTitulo(r.meeting_title, r.title);
+  const sufijo = e.sufijo ?? SUFIJO_DE_ARIA;
+  const clasificacion = esVentaPorTitulo(r.meeting_title, r.title, sufijo);
   const { participantes, candidatos, externos } = participantesDe(r, e.equipo.map((m) => m.email));
   const vinculo = await buscarLead(
     e.cuentaId,
@@ -393,7 +396,7 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
   let motivo: string | null = vinculo.motivo;
   if (!clasificacion.esVenta) {
     estado = 'no_es_venta';
-    motivo = `Ningún título tiene la forma «<nombre> - ARIA» (calendario: ${JSON.stringify(r.meeting_title ?? null)}, grabación: ${JSON.stringify(r.title ?? null)}).`;
+    motivo = `Ningún título tiene la forma «<nombre> - ${sufijo}» (calendario: ${JSON.stringify(r.meeting_title ?? null)}, grabación: ${JSON.stringify(r.title ?? null)}).`;
   } else if (!vinculo.contactoId) {
     estado = vinculo.ambiguo ? 'ambiguo' : candidatos.length > 0 ? 'sin_lead' : 'sin_correo_externo';
   } else if (!transcripcion) {

@@ -160,6 +160,12 @@ test('«¿está todo listo?» dice qué falta en una cuenta sin nada', async () 
   );
   assert.equal(r.estado, 200, JSON.stringify(r.cuerpo));
   const porClave = Object.fromEntries(r.cuerpo.requisitos.map((x) => [x.clave, x.ok]));
-  assert.deepEqual(porClave, { campos: false, formulario: false, cuadrante: false, token: false, mcp: false });
+  // Tanda F4: una empresa (no la principal) suma el onboarding y las apps de GHL (a mano). Fathom, no: esta empresa no
+  // cargó el secreto de su webhook, y sólo se mira en su cuenta por omisión cuando lo tiene… o cuando es la por omisión.
+  const { onboarding, apps, fathom, ...deSiempre } = porClave;
+  assert.deepEqual(deSiempre, { campos: false, formulario: false, cuadrante: false, token: false, mcp: false });
+  assert.equal(onboarding, false);
+  assert.equal(apps, false);
+  assert.ok(fathom === undefined || fathom === false);
   assert.ok(r.cuerpo.requisitos.every((x) => x.texto.length > 0));
 });

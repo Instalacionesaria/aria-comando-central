@@ -10,7 +10,7 @@
 import { exigir } from '../../../../lib/autorizacion/portero.ts';
 import { ok } from '../../../../lib/autorizacion/respuesta.ts';
 import { conIdentidad } from '../../../../lib/datos/capa.ts';
-import { integracionDeLasCuentas } from '../../../../lib/panelMcp/integracion.ts';
+import { fathomDelPanel, integracionDeLasCuentas } from '../../../../lib/panelMcp/integracion.ts';
 
 /** A qué pantalla pertenece esta operación. Es un `export`, no un comentario. */
 export const PANTALLA = 'mcp';
@@ -18,8 +18,12 @@ export const PANTALLA = 'mcp';
 export async function GET(peticion: Request): Promise<Response> {
   const contexto = await exigir(peticion, ['mcp.usar'], PANTALLA);
   if (contexto instanceof Response) return contexto;
-  const integraciones = await conIdentidad((db) =>
-    integracionDeLasCuentas(db, contexto.orgEfectiva, contexto.cuentas.visibles),
-  );
-  return ok({ integraciones, puedeEditar: contexto.permisos.has('credenciales.editar') });
+  const puedeEditar = contexto.permisos.has('credenciales.editar');
+  const { integraciones, fathom } = await conIdentidad(async (db) => ({
+    integraciones: await integracionDeLasCuentas(db, contexto.orgEfectiva, contexto.cuentas.visibles),
+    // El Fathom de la empresa (la 143). `null` para ARIA, que tiene el suyo en Vercel.
+    // La dirección lleva la clave que deja pasar al webhook: nunca al cliente final, aunque su rol traiga la capacidad.
+    fathom: await fathomDelPanel(db, contexto.orgEfectiva, puedeEditar && !contexto.cuentas.limitado),
+  }));
+  return ok({ integraciones, fathom, puedeEditar });
 }

@@ -180,6 +180,10 @@ export interface Credenciales {
    * nunca el valor.
    */
   tldv: CredencialVisible;
+  /** El secreto del webhook de Fathom de la empresa (`143`): su estado y una vista previa, nunca el valor. */
+  fathom: CredencialVisible;
+  /** El sufijo del título de sus llamadas de venta (`143`). No es secreto. `null` = «ARIA». */
+  fathomSufijo: string | null;
   /**
    * El token de Meta de Creative (`064`): el de un usuario del sistema del Business Manager, sólo
    * lectura. Como la de IA: su estado y una vista previa, nunca el valor.
@@ -253,6 +257,8 @@ export async function resolverCredenciales(db: Trx, orgId: string): Promise<Cred
       'ia_clave_cifrada',
       'pagos_clave_cifrada',
       'tldv_clave_cifrada',
+      'fathom_secreto_cifrado',
+      'fathom_sufijo',
       'meta_token_cifrado',
       'meta_cuenta_id',
       'crm_cuenta_id',
@@ -279,6 +285,8 @@ export async function resolverCredenciales(db: Trx, orgId: string): Promise<Cred
   const pagos = verCredencial(fila?.pagos_clave_cifrada ?? null, 'activa');
   // La de tl;dv es de la misma clase: sin columna de estado propio, se deriva de la presencia.
   const tldv = verCredencial(fila?.tldv_clave_cifrada ?? null, 'activa');
+  // Y el secreto del webhook de Fathom de la empresa (`143`), también sin columna de estado.
+  const fathom = verCredencial(fila?.fathom_secreto_cifrado ?? null, 'activa');
   // Y la de Meta (`064`), también sin columna de estado: se deriva de la presencia.
   const meta = verCredencial(fila?.meta_token_cifrado ?? null, 'activa');
 
@@ -295,7 +303,7 @@ export async function resolverCredenciales(db: Trx, orgId: string): Promise<Cred
   // maestra cambió— y el mismo síntoma para quien la sufre: la pantalla dice que no puede
   // generar y nadie sabe por qué. Emitir solo por una de las tres dejaría dos tercios de la
   // señal sin cablear, que es el cero indistinguible que `ADR-0809` existe para impedir.
-  if (crm.estado === ILEGIBLE || ia.estado === ILEGIBLE || pagos.estado === ILEGIBLE || tldv.estado === ILEGIBLE || meta.estado === ILEGIBLE) {
+  if (crm.estado === ILEGIBLE || ia.estado === ILEGIBLE || pagos.estado === ILEGIBLE || tldv.estado === ILEGIBLE || meta.estado === ILEGIBLE || fathom.estado === ILEGIBLE) {
     await auditar(db, { accion: 'credencial_ilegible', orgId: org.id });
   }
 
@@ -307,6 +315,8 @@ export async function resolverCredenciales(db: Trx, orgId: string): Promise<Cred
     pagos,
     tldv,
     meta,
+    fathom,
+    fathomSufijo: fila?.fathom_sufijo ?? null,
     metaCuentaId: fila?.meta_cuenta_id ?? null,
     crmCuentaId: fila?.crm_cuenta_id ?? null,
     crmCalendarioId: fila?.crm_calendario_id ?? null,

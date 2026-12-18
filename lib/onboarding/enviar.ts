@@ -53,6 +53,11 @@ export interface OnboardingAbierto {
 async function destinoVigente(token: string): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean } | null> {
   const d = leerElToken(token);
   if (!d) return null;
+  return vigente(d);
+}
+
+/** La misma condición que el MCP: empresa activa (y no la principal) y cuenta activa. */
+async function vigente(d: DestinoDelOnboarding): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean } | null> {
   const fila = await conIdentidad((db) =>
     db
       .selectFrom('cuentas as cu')
@@ -150,6 +155,8 @@ export interface EscritoresDeGhl {
 interface EnGhl {
   resultado?: string;
   etiqueta?: 'puesta' | 'ya_estaba' | 'fallo';
+  /** Un reenvío que no quedó escrito: su reintento tiene que vaciar en GHL lo que el comprador borró. */
+  vaciar_pendiente?: boolean;
 }
 
 export async function enviarElOnboarding(
@@ -196,7 +203,7 @@ export async function enviarElOnboarding(
             en_ghl_el: ahora,
             actualizado_el: ahora,
           } as never)
-          .where(sql<boolean>`onboardings.en_ghl_el is null or onboardings.en_ghl_el < ${limite}`),
+          .where(sql<boolean>`(onboardings.en_ghl_el is null or onboardings.en_ghl_el < ${limite})`),
       )
       .returning('contacto_id')
       .executeTakeFirst();
@@ -207,6 +214,27 @@ export async function enviarElOnboarding(
   if (tomado === 'muy_seguido') return { tipo: 'muy_seguido' };
   const { ghlContactId, reenvio, antes } = tomado;
 
+  const r = await pasoEnGhl({ d, esPorOmision, respuestas, ghlContactId, vaciar: reenvio, antes, ghl, ahora });
+  return { tipo: 'enviado', ghl: r.resultado, sinCampo: r.sinCampo };
+}
+
+interface PasoEnGhl {
+  d: DestinoDelOnboarding;
+  esPorOmision: boolean;
+  respuestas: Respuestas;
+  ghlContactId: string | null;
+  /** Un reenvío: lo que ya no tiene respuesta se vacía en GHL. */
+  vaciar: boolean;
+  /** Lo que pasó con GHL antes (para no volver a poner la etiqueta). */
+  antes: EnGhl | null;
+  ghl: EscritoresDeGhl;
+  ahora: Date;
+}
+
+/** Escribe los campos y suma la etiqueta en la subcuenta, y anota el resultado en `en_ghl`. Lo usan enviar y reintentar. */
+async function pasoEnGhl(p: PasoEnGhl): Promise<{ resultado: 'escrito' | 'sin_acceso' | 'fallo'; sinCampo: string[] }> {
+  const { d, esPorOmision, respuestas, ghlContactId, vaciar: reenvio, antes, ghl, ahora } = p;
+  const ambito = ambitoDeUnCliente(d.orgId, d.cuentaId);
   // 2 · Lo que hace falta para GHL: los campos de la cuenta (por fieldKey; si hay dos con la misma clave —uno borrado en
   //     GHL y vuelto a crear—, el visto más recientemente) y el acceso.
   const campos = await conOrganizacion(ambito, async () => {
@@ -265,9 +293,57 @@ export async function enviarElOnboarding(
   await conOrganizacion(ambito, () =>
     datos()
       .updateTable('onboardings')
-      .set({ en_ghl: JSON.stringify({ resultado, ...detalle }), en_ghl_el: ahora } as never)
+      .set({
+        en_ghl: JSON.stringify({ resultado, ...detalle, ...(reenvio && resultado !== 'escrito' ? { vaciar_pendiente: true } : {}) }),
+        en_ghl_el: ahora,
+      } as never)
       .where('contacto_id', '=', d.contactoId)
       .execute(),
   );
-  return { tipo: 'enviado', ghl: resultado, sinCampo };
+  return { resultado, sinCampo };
+}
+
+export type ResultadoDelReintento =
+  | { tipo: 'no_existe' }
+  | { tipo: 'nada_que_reintentar' }
+  | { tipo: 'reintentado'; ghl: 'escrito' | 'sin_acceso' | 'fallo' };
+
+/**
+ * «Reintentar» del panel (tanda F4): vuelve a escribir en GHL un onboarding ENVIADO cuyo resultado no fue `escrito` (GHL
+ * falló, o la cuenta no tenía acceso cuando el comprador lo envió). Usa las respuestas guardadas, no pide nada al
+ * comprador, y la etiqueta sigue yendo una sola vez. La toma es la misma del envío: si hubo uno hace menos de
+ * `ESPERA_ENTRE_ENVIOS_S`, no hace nada (un doble clic no son dos escrituras).
+ */
+export async function reintentarElOnboarding(
+  orgId: string,
+  cuentaId: string,
+  contactoId: string,
+  ghl: EscritoresDeGhl = { escribir: escribirCamposDelContacto, etiquetar: ponerEtiquetas },
+  ahora: Date = new Date(),
+): Promise<ResultadoDelReintento> {
+  const v = await vigente({ orgId, cuentaId, contactoId });
+  if (!v) return { tipo: 'no_existe' };
+  const { d, esPorOmision } = v;
+  const limite = new Date(ahora.getTime() - ESPERA_ENTRE_ENVIOS_S * 1000);
+  const tomado = await conOrganizacion(ambitoDeUnCliente(orgId, cuentaId), async () => {
+    const fila = await datos()
+      .updateTable('onboardings')
+      .set({ en_ghl_el: ahora } as never)
+      .where('contacto_id', '=', contactoId)
+      .where('enviado_el', 'is not', null)
+      .where(sql<boolean>`coalesce(onboardings.en_ghl->>'resultado', '') <> 'escrito'`)
+      // Entre paréntesis: Kysely no los pone alrededor de un `sql` crudo, y sin ellos el `or` se comería el resto de las
+      // condiciones (la del contacto incluida) y la toma alcanzaría a todos los onboardings de la cuenta.
+      .where(sql<boolean>`(onboardings.en_ghl_el is null or onboardings.en_ghl_el < ${limite})`)
+      .returning(['respuestas', 'en_ghl'])
+      .executeTakeFirst();
+    if (!fila) return null;
+    const lead = await datos().selectFrom('contactos').select('ghl_contact_id').where('id', '=', contactoId).executeTakeFirst();
+    return { respuestas: fila.respuestas as Respuestas, antes: (fila.en_ghl ?? null) as EnGhl | null, ghlContactId: lead?.ghl_contact_id ?? null };
+  });
+  if (!tomado) return { tipo: 'nada_que_reintentar' };
+  // Si lo que falló fue un reenvío, el reintento también vacía lo que el comprador borró.
+  const vaciar = tomado.antes?.vaciar_pendiente === true;
+  const r = await pasoEnGhl({ d, esPorOmision, respuestas: tomado.respuestas, ghlContactId: tomado.ghlContactId, vaciar, antes: tomado.antes, ghl, ahora });
+  return { tipo: 'reintentado', ghl: r.resultado };
 }

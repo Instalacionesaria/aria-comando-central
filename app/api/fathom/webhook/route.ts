@@ -29,6 +29,19 @@
 // Todos los rechazos de autenticación son el mismo `sin_permiso`, y el motivo va sólo al registro.
 //
 // ═══════════════════════════════════════════════════════════════════════════════
+// EL FATHOM DE CADA EMPRESA (la 143, tanda F2 del nivel 2, 2026-12-17)
+//
+// Con `?empresa=[org]&clave=[…]` la grabación es de esa empresa, no de ARIA:
+//
+//   0. la `clave` de la dirección se compara ANTES de todo, sin tocar la base (`lib/fathom/deLaEmpresa.ts`): nada sin
+//      ella llega al agrupador de identidad, que es la misma regla de siempre;
+//   3. la firma se comprueba con el secreto de ESA empresa (lo lee de la base, cifrado), no con el de Vercel;
+//   5. la llamada va a la cuenta por omisión de esa empresa, su equipo son sus usuarios, el título de venta termina en
+//      SU sufijo, y «asistio» se pone en SU subcuenta.
+//
+// Sin `?empresa=`, todo sigue como en la 116: ARIA no cambia.
+//
+// ═══════════════════════════════════════════════════════════════════════════════
 // 200 SIEMPRE, SALVO QUE NUESTRA BASE NO ESTÉ
 //
 // Fathom reintenta todo lo que no sea 2xx y no dice cuántas veces; un endpoint que falla seguido puede quedar
@@ -49,6 +62,7 @@ import {
   secretosDeFathom,
   timestampVigente,
 } from '../../../../lib/fathom/firma.ts';
+import { clavesDeLaDireccion, fathomDeLaEmpresa, type FathomDeLaEmpresa } from '../../../../lib/fathom/deLaEmpresa.ts';
 import {
   esFallaDeLaBase,
   guardarReunionDeFathom,
@@ -88,9 +102,19 @@ function coincide(dada: Buffer, esperada: Buffer): boolean {
 }
 
 export async function POST(peticion: Request): Promise<Response> {
+  // ── 0 · ¿De una empresa? Su dirección se comprueba sin tocar la base ──
+  const url = new URL(peticion.url);
+  const empresa = url.searchParams.get('empresa');
+  if (empresa !== null) {
+    const claves = clavesDeLaDireccion(empresa, url.searchParams.get('clave') ?? '');
+    if (!claves || !coincide(claves.dada, claves.esperada)) {
+      console.warn('fathom/webhook: la dirección de empresa no es válida.');
+      return rechazo('sin_permiso');
+    }
+  }
+
   // ── 1 · El secreto y las cabeceras, sin leer el cuerpo ──
-  const secretos = secretosDeFathom();
-  if (secretos.length === 0) {
+  if (empresa === null && secretosDeFathom().length === 0) {
     console.error('fathom/webhook: FATHOM_SECRETO_WEBHOOK no está definido (o ninguno empieza con whsec_): se rechaza todo.');
     return rechazo('sin_permiso');
   }
@@ -118,7 +142,27 @@ export async function POST(peticion: Request): Promise<Response> {
   }
   const cuerpo = leido.texto;
 
-  // ── 3 · La firma, antes de tocar la base ──
+  // ── 3 · La firma: ARIA, antes de tocar la base; una empresa, con su secreto (su dirección ya se comprobó en el 0) ──
+  let deLaEmpresa: FathomDeLaEmpresa | null = null;
+  let secretos: string[];
+  if (empresa !== null) {
+    try {
+      deLaEmpresa = await conIdentidad((db) => fathomDeLaEmpresa(db, empresa));
+    } catch (e) {
+      if (esFallaDeLaBase(e)) {
+        console.error('fathom/webhook: la base no responde; Fathom va a reintentar.');
+        return rechazo('base_no_disponible');
+      }
+      throw e;
+    }
+    if (!deLaEmpresa) {
+      console.warn('fathom/webhook: la empresa no está activa o no cargó el secreto de su Fathom.');
+      return rechazo('sin_permiso');
+    }
+    secretos = deLaEmpresa.secretos;
+  } else {
+    secretos = secretosDeFathom();
+  }
   const dadas = firmasDeLaCabecera(firma);
   const valida = secretos.some((s) => {
     const esperada = firmaEsperadaDeFathom(s, id, timestamp, cuerpo);
@@ -152,7 +196,7 @@ export async function POST(peticion: Request): Promise<Response> {
   // en `error` para que se vea.
   let entrada: EntradaDeFathom;
   try {
-    const { orgId, equipo } = await conIdentidad(async (db) => {
+    const { orgId, equipo } = deLaEmpresa ?? await conIdentidad(async (db) => {
       const principal = await db
         .selectFrom('organizaciones')
         .select('id')
@@ -169,8 +213,8 @@ export async function POST(peticion: Request): Promise<Response> {
       return { orgId: principal.id, equipo: miembros };
     });
     const ambito = await porOmisionDe(orgId);
-    entrada = { cuentaId: ambito.cuentas[0], reunion, webhookId: id, equipo };
-    // El token de GHL de ESE cliente (la subcuenta de ARIA), para el paso 6: se pide con el cliente, nunca «la de la
+    entrada = { cuentaId: ambito.cuentas[0], reunion, webhookId: id, equipo, ...(deLaEmpresa ? { sufijo: deLaEmpresa.sufijo } : {}) };
+    // El token de GHL de ESE cliente (la subcuenta de ARIA, o la de la empresa), para el paso 6: se pide con el cliente, nunca «la de la
     // empresa» a secas (pruebas/codigo/277). Sólo lectura, salvo la auditoría que el resolver deja si no se descifra.
     const acceso = await conIdentidad((db) => resolverAccesoAGhl(db, orgId, { id: ambito.cuentas[0], esPorOmision: true }));
 

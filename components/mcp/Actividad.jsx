@@ -53,7 +53,9 @@ export function Requisitos({ sesion }) {
         {cuentas.length === 0 ? <p className="aj-ayuda">No hay cuentas a la vista.</p> : null}
         {cuentas.map((c) => {
           const rev = revisiones[c.id];
-          const listos = rev?.requisitos ? rev.requisitos.filter((x) => x.ok).length : null;
+          // Lo que se revisa a mano no cuenta: desde aquí no se puede saber si está (tanda F4).
+          const comprobables = rev?.requisitos ? rev.requisitos.filter((x) => !x.aMano) : null;
+          const listos = comprobables ? comprobables.filter((x) => x.ok).length : null;
           return (
             <div className="mcp-cuenta" key={c.id}>
               <div className="mcp-cuenta-cabeza">
@@ -63,8 +65,8 @@ export function Requisitos({ sesion }) {
                 </span>
                 <span className="mcp-agente-resumen">
                   {listos !== null ? (
-                    <span className={`chip ${listos === rev.requisitos.length ? 'ok' : 'warn'}`}>
-                      {listos} de {rev.requisitos.length} listos
+                    <span className={`chip ${listos === comprobables.length ? 'ok' : 'warn'}`}>
+                      {listos} de {comprobables.length} listos
                     </span>
                   ) : null}
                   <button type="button" className="fd-btn sec" disabled={rev?.cargando} onClick={() => void revisar(c.id)}>
@@ -80,13 +82,13 @@ export function Requisitos({ sesion }) {
               {rev?.requisitos ? (
                 <ul className="mcp-requisitos">
                   {rev.requisitos.map((x) => (
-                    <li key={x.clave} className={x.ok ? 'ok' : 'falta'}>
+                    <li key={x.clave} className={x.aMano ? 'a-mano' : x.ok ? 'ok' : 'falta'}>
                       <span className="mcp-requisito-marca" aria-hidden="true">
-                        {x.ok ? '✓' : '!'}
+                        {x.aMano ? '?' : x.ok ? '✓' : '!'}
                       </span>
                       <span>
                         <b>{x.nombre}</b>
-                        <span className="para-lectores">{x.ok ? ': listo.' : ': falta.'}</span> {x.texto}
+                        <span className="para-lectores">{x.aMano ? ': revisar a mano.' : x.ok ? ': listo.' : ': falta.'}</span> {x.texto}
                       </span>
                     </li>
                   ))}
@@ -166,6 +168,114 @@ export function Corridas({ sesion }) {
     </div>
   );
 }
+
+const RESULTADOS_EN_GHL = {
+  escrito: { clase: 'ok', texto: 'Escrito en GHL' },
+  fallo: { clase: 'crit', texto: 'GHL falló' },
+  sin_acceso: { clase: 'warn', texto: 'Sin acceso a GHL' },
+};
+
+/* Los onboardings que enviaron los compradores (tanda F4): el lead, cuándo, qué pasó en GHL y si el Research ya se
+   disparó. «Reintentar» vuelve a escribirlo en GHL con las respuestas guardadas, para los que no quedaron escritos. */
+export function Onboardings({ sesion }) {
+  const [lista, setLista] = useState(null);
+  const [causa, setCausa] = useState(null);
+  const [reintentando, setReintentando] = useState(null);
+  const [avisos, setAvisos] = useState({});
+  const nombreDeLaCuenta = new Map((sesion?.cuentas?.visibles ?? []).map((c) => [c.id, c.nombre]));
+  const variasCuentas = (sesion?.cuentas?.visibles ?? []).length > 1;
+
+  const leer = useCallback(async () => {
+    const r = await pedir('/api/panel-mcp/onboardings');
+    if (r.tipo === 'datos') {
+      setLista(r.datos.onboardings ?? []);
+      setCausa(null);
+    } else setCausa(motivo(r));
+  }, []);
+
+  useEffect(() => {
+    void leer();
+  }, [leer]);
+
+  const reintentar = useCallback(
+    async (contactoId) => {
+      setReintentando(contactoId);
+      const r = await pedir('/api/panel-mcp/onboardings/reintentar', { metodo: 'POST', cuerpo: { contactoId }, espera: ESPERA_DEL_REINTENTO_MS });
+      setReintentando(null);
+      setAvisos((a) => ({
+        ...a,
+        [contactoId]:
+          r.tipo !== 'datos'
+            ? { tipo: 'mal', texto: motivo(r) }
+            : r.datos.reintentado
+              ? r.datos.ghl === 'escrito'
+                ? { tipo: 'bien', texto: 'Quedó escrito en GHL.' }
+                : r.datos.ghl === 'sin_acceso'
+                  ? { tipo: 'mal', texto: 'Sigue sin acceso a GHL: revisa el token de la cuenta, o que el lead esté en su subcuenta.' }
+                  : { tipo: 'mal', texto: 'GHL volvió a fallar: el motivo queda en la fila.' }
+              : { tipo: 'falta', texto: r.datos.texto },
+      }));
+      void leer();
+    },
+    [leer],
+  );
+
+  return (
+    <div className="card mcp-tarjeta">
+      {causa ? (
+        <div className="card-body">
+          <div className="fd-aviso mal" role="alert">
+            {causa}
+          </div>
+        </div>
+      ) : lista === null ? (
+        <div className="card-body">
+          <p className="aj-ayuda">Cargando…</p>
+        </div>
+      ) : lista.length === 0 ? (
+        <div className="card-body">
+          <p className="aj-ayuda">Ningún comprador envió su onboarding todavía.</p>
+        </div>
+      ) : (
+        <ul className="rows mcp-filas mcp-personas">
+          {lista.map((o) => {
+            const r = RESULTADOS_EN_GHL[o.resultado] ?? { clase: 'warn', texto: 'Sin intentar' };
+            const aviso = avisos[o.contactoId];
+            return (
+              <li className="row-i mcp-fila" key={o.contactoId}>
+                <span className="mcp-persona">
+                  <span className="rn">{o.lead ?? 'sin nombre'}</span>
+                  <span className="mcp-persona-datos">
+                    {fecha(o.enviadoEl)}
+                    {variasCuentas ? ` · ${nombreDeLaCuenta.get(o.cuentaId) ?? 'otra cuenta'}` : ''}
+                    {o.researchDisparado ? ' · Research disparado' : ' · Research sin disparar'}
+                  </span>
+                  {o.motivo ? <span className="mcp-persona-datos mcp-error">{o.motivo}</span> : null}
+                  {aviso ? (
+                    <span className={`fd-aviso ${aviso.tipo}`} role={aviso.tipo === 'mal' ? 'alert' : 'status'}>
+                      {aviso.texto}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="mcp-persona-acciones">
+                  <span className={`chip ${r.clase}`}>{r.texto}</span>
+                  {o.resultado !== 'escrito' ? (
+                    <button type="button" className="fd-btn sec" disabled={reintentando === o.contactoId} onClick={() => void reintentar(o.contactoId)}>
+                      {reintentando === o.contactoId ? 'Reintentando…' : 'Reintentar'}
+                    </button>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Un poco más que el `maxDuration` de la ruta del reintento (120 s), que escribe en GHL. */
+const ESPERA_DEL_REINTENTO_MS = 125_000;
 
 function VentanaDeLaFicha({ corrida, alCerrar }) {
   const [html, setHtml] = useState(null);

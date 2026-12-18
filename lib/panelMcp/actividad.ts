@@ -88,12 +88,28 @@ export interface LoDeLaCuenta {
   faltan: string[];
   /** Los leads con cuadrante que entraron en los últimos 30 días. */
   conCuadrante: number;
+  /** Las grabaciones de Fathom que llegaron a la cuenta en 30 días, y cuántas se guardaron en un lead (tanda F4). */
+  fathom30: number;
+  fathomGuardadas30: number;
+  /** Los onboardings que enviaron sus compradores, y cuántos no quedaron escritos en GHL (tanda F4). */
+  onboardingsEnviados: number;
+  onboardingsSinGhl: number;
 }
 
 /** Lo de negocio de una cuenta, dentro del ámbito de esa cuenta que abre la ruta. */
 export async function loDeLaCuenta(cuentaId: string): Promise<LoDeLaCuenta> {
   {
-    const { rows } = await sql<{ campos: number; esperados: number; presentes: number; faltan: string[] | null; con_cuadrante: number }>`
+    const { rows } = await sql<{
+      campos: number;
+      esperados: number;
+      presentes: number;
+      faltan: string[] | null;
+      con_cuadrante: number;
+      fathom30: number;
+      fathom_guardadas30: number;
+      onboardings: number;
+      onboardings_sin_ghl: number;
+    }>`
       select (select count(*)::int from negocio.campos_del_crm cc where cc.cuenta_id = ${cuentaId}::uuid) as campos,
              (select count(*)::int from catalogo.campos_de_los_inputs m where m.vigente and m.grupo in ('formulario', 'setter')) as esperados,
              (select count(*)::int from catalogo.campos_de_los_inputs m
@@ -110,7 +126,15 @@ export async function loDeLaCuenta(cuentaId: string): Promise<LoDeLaCuenta> {
                  order by m.orden limit 3) x) as faltan,
              (select count(*)::int from negocio.contactos k
                where k.cuenta_id = ${cuentaId}::uuid and k.cuadrante is not null
-                 and coalesce(k.alta_en_el_crm, k.creado_el) > now() - interval '30 days') as con_cuadrante`.execute(datos());
+                 and coalesce(k.alta_en_el_crm, k.creado_el) > now() - interval '30 days') as con_cuadrante,
+             (select count(*)::int from negocio.recepciones_de_fathom r
+               where r.cuenta_id = ${cuentaId}::uuid and r.recibido_el > now() - interval '30 days') as fathom30,
+             (select count(*)::int from negocio.recepciones_de_fathom r
+               where r.cuenta_id = ${cuentaId}::uuid and r.recibido_el > now() - interval '30 days' and r.estado = 'guardada') as fathom_guardadas30,
+             (select count(*)::int from negocio.onboardings o where o.cuenta_id = ${cuentaId}::uuid and o.enviado_el is not null) as onboardings,
+             (select count(*)::int from negocio.onboardings o
+               where o.cuenta_id = ${cuentaId}::uuid and o.enviado_el is not null
+                 and coalesce(o.en_ghl->>'resultado', '') <> 'escrito') as onboardings_sin_ghl`.execute(datos());
     const f = rows[0]!;
     return {
       campos: f.campos,
@@ -118,6 +142,58 @@ export async function loDeLaCuenta(cuentaId: string): Promise<LoDeLaCuenta> {
       camposPresentes: f.presentes,
       faltan: f.faltan ?? [],
       conCuadrante: f.con_cuadrante,
+      fathom30: f.fathom30,
+      fathomGuardadas30: f.fathom_guardadas30,
+      onboardingsEnviados: f.onboardings,
+      onboardingsSinGhl: f.onboardings_sin_ghl,
     };
   }
+}
+
+/** Un onboarding enviado, como lo ve el panel (tanda F4): el lead, cuándo, y qué pasó en GHL. Nunca las respuestas. */
+export interface OnboardingDelPanel {
+  contactoId: string;
+  cuentaId: string;
+  lead: string | null;
+  enviadoEl: Date;
+  /** `escrito`, `fallo` o `sin_acceso`; `null` si todavía no se intentó. */
+  resultado: string | null;
+  /** Si la etiqueta del Research ya se puso. */
+  researchDisparado: boolean;
+  /** Por qué no quedó escrito, en una línea. */
+  motivo: string | null;
+}
+
+export const TOPE_DE_ONBOARDINGS = 50;
+
+/** Los últimos onboardings enviados del ámbito abierto, el más reciente primero. */
+export async function onboardingsDelPanel(): Promise<OnboardingDelPanel[]> {
+  const { rows } = await sql<{
+    contacto_id: string;
+    cuenta_id: string;
+    lead: string | null;
+    enviado_el: Date;
+    resultado: string | null;
+    etiqueta: string | null;
+    motivo: string | null;
+  }>`
+    select o.contacto_id, o.cuenta_id, k.nombre as lead, o.enviado_el,
+           o.en_ghl->>'resultado' as resultado, o.en_ghl->>'etiqueta' as etiqueta,
+           left(coalesce(o.en_ghl->>'motivo',
+                         case when o.en_ghl->'campos_fallo' <> 'null'::jsonb then 'GHL rechazó los campos' end,
+                         case when o.en_ghl->'etiqueta_fallo' <> 'null'::jsonb then 'GHL no puso la etiqueta' end), 200) as motivo
+      from negocio.onboardings o
+      left join negocio.contactos k on k.org_id = o.org_id and k.id = o.contacto_id
+     where o.enviado_el is not null
+     order by o.enviado_el desc, o.contacto_id
+     limit ${TOPE_DE_ONBOARDINGS}`.execute(datos());
+  return rows.map((f) => ({
+    contactoId: f.contacto_id,
+    cuentaId: f.cuenta_id,
+    lead: f.lead,
+    enviadoEl: f.enviado_el,
+    resultado: f.resultado,
+    researchDisparado: f.etiqueta === 'puesta',
+    motivo: f.resultado === 'escrito' ? null : f.motivo,
+  }));
 }

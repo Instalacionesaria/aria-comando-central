@@ -33,7 +33,7 @@ import Integracion from './Integracion.jsx';
 import Agentes from './Agentes.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
 import Personas from './Personas.jsx';
-import { Corridas, Requisitos } from './Actividad.jsx';
+import { Corridas, Onboardings, Requisitos } from './Actividad.jsx';
 import { AltaDeEmpresa, ListaDeEmpresas } from './EmpresasDelPanel.jsx';
 import EditorDeInstrucciones from './EditorDeInstrucciones.jsx';
 import Paso from './Paso.jsx';
@@ -197,6 +197,12 @@ export default function PanelMcp() {
               <Paso numero={2} titulo="Corridas de los agentes" ayuda="Las últimas, con su estado y por qué fallaron. «Ver ficha» abre lo que guardó el agente.">
                 <Corridas sesion={sesion} />
               </Paso>
+              {/* ARIA no: sus compradores van por welcome.ariaia.com y el n8n de Walter (tanda F4). */}
+              {sesion?.organizacion?.esPrincipal !== true ? (
+                <Paso numero={3} titulo="Onboardings" ayuda="Los que enviaron los compradores de tus clientes, y si quedaron escritos en GoHighLevel. «Reintentar» vuelve a escribir los que fallaron.">
+                  <Onboardings sesion={sesion} />
+                </Paso>
+              ) : null}
             </div>
           ) : null}
 

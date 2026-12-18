@@ -1094,6 +1094,10 @@ export const RUTAS_CON_SECRETO_PROPIO: readonly string[] = [
   // `FATHOM_SECRETO_WEBHOOK` (varios, separados por coma, para rotarlo), comparado con `timingSafeEqual` en la ruta, con
   // el guardia de «el secreto no está» antes, el timestamp a menos de 5 minutos y las longitudes comparadas antes. Fathom
   // no deja agregar cabeceras propias, así que no hay pimienta: la firma es el portón, y va antes de tocar la base.
+  //
+  // El Fathom de cada empresa (la 143): con `?empresa=[org]&clave=[…]` el secreto de la firma está en la base, así que el
+  // portón previo es la CLAVE de la dirección (un HMAC del id con una clave derivada de la maestra), comparada con
+  // `timingSafeEqual` antes de tocar nada. Sin ella no se lee la base; con ella, se lee el secreto y manda la firma.
   'app/api/fathom/webhook/route.ts',
   // ── El onboarding del comprador (tanda F del nivel 2, 2026-12-17) ────────────
   //

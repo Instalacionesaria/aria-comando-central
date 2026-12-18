@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import AvisoDelCrm from '../ajustes/AvisoDelCrm.jsx';
+import FathomDeLaEmpresa from './FathomDeLaEmpresa.jsx';
 import Ventana from '../Ventana.jsx';
 import { ZONAS } from '../../lib/negocio/zonas.ts';
 
@@ -139,6 +140,7 @@ export default function Integracion({ sesion }) {
             </div>
           );
         })}
+        {datos?.fathom ? <FathomDeLaEmpresa fathom={datos.fathom} puedeEditar={datos.puedeEditar} alGuardar={() => void leer()} /> : null}
         {datos && sesion?.puedeCrearClientes === true ? (
           <div className="aj-fila">
             <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setAgregando(true)}>

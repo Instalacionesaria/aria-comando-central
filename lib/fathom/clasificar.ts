@@ -36,21 +36,42 @@ export function normalizarTitulo(titulo: string): string {
   return titulo.normalize('NFKD').replace(/\p{M}/gu, '').toUpperCase();
 }
 
-/** ¿Este título, solo, es de una llamada de venta («{{contact.name}} - ARIA»)? */
-export function tituloDeVenta(titulo: string | null | undefined): boolean {
+// ═══════════════════════════════════════════════════════════════════════════════
+// EL SUFIJO DE CADA EMPRESA (la 143, tanda F2 del nivel 2, 2026-12-17)
+//
+// Cada empresa de nivel 2 tiene su Fathom, y el título de venta de su calendario es «{{contact.name}} - [sufijo]». El
+// sufijo lo carga la empresa en el panel; sin cargar es «ARIA», que es lo que trae el calendario del snapshot. Para
+// «ARIA» se usa la MISMA regex de siempre (`PLANTILLA_DE_VENTA`): ARIA no cambia.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** El sufijo de ARIA, y el de toda empresa que no cargó el suyo. */
+export const SUFIJO_DE_ARIA = 'ARIA';
+
+/** La plantilla de venta de un sufijo: la de siempre con «ARIA» cambiado por el sufijo (normalizado y escapado). */
+function plantillaDe(sufijo: string): RegExp {
+  const s = normalizarTitulo(sufijo).trim();
+  if (s === '' || s === SUFIJO_DE_ARIA) return PLANTILLA_DE_VENTA;
+  const escapado = s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  // Con una función y no con el texto: en el texto de reemplazo, `$&` y compañía significan otra cosa.
+  const base = PLANTILLA_DE_VENTA.source.replace('ARIA', () => escapado);
+  return new RegExp(base, PLANTILLA_DE_VENTA.flags);
+}
+
+/** ¿Este título, solo, es de una llamada de venta («{{contact.name}} - [sufijo]»; por omisión «- ARIA»)? */
+export function tituloDeVenta(titulo: string | null | undefined, sufijo: string = SUFIJO_DE_ARIA): boolean {
   if (typeof titulo !== 'string' || titulo.trim() === '') return false;
   const t = normalizarTitulo(titulo);
   if (ES_ONBOARDING.test(t)) return false;
-  return PLANTILLA_DE_VENTA.test(t);
+  return plantillaDe(sufijo).test(t);
 }
 
 /**
- * El nombre del lead que trae un título de venta: lo que va antes de « - ARIA» («{{contact.name}}»), normalizado como
- * `normalizarTitulo` (mayúsculas, sin tildes). `null` si el título no es de venta.
+ * El nombre del lead que trae un título de venta: lo que va antes de « - [sufijo]» («{{contact.name}}»), normalizado
+ * como `normalizarTitulo` (mayúsculas, sin tildes). `null` si el título no es de venta.
  */
-export function nombreDelTitulo(titulo: string | null | undefined): string | null {
-  if (!tituloDeVenta(titulo)) return null;
-  const m = PLANTILLA_DE_VENTA.exec(normalizarTitulo(titulo as string));
+export function nombreDelTitulo(titulo: string | null | undefined, sufijo: string = SUFIJO_DE_ARIA): string | null {
+  if (!tituloDeVenta(titulo, sufijo)) return null;
+  const m = plantillaDe(sufijo).exec(normalizarTitulo(titulo as string));
   const nombre = m?.[1]?.trim() ?? '';
   return nombre === '' ? null : nombre;
 }
@@ -93,8 +114,12 @@ export interface Clasificacion {
 }
 
 /** La llamada es de venta si el título del calendario lo es; si no, si lo es el de la grabación. */
-export function esVentaPorTitulo(tituloDelCalendario: string | null | undefined, tituloDeLaGrabacion: string | null | undefined): Clasificacion {
-  if (tituloDeVenta(tituloDelCalendario)) return { esVenta: true, porTitulo: 'calendario', nombre: nombreDelTitulo(tituloDelCalendario) };
-  if (tituloDeVenta(tituloDeLaGrabacion)) return { esVenta: true, porTitulo: 'grabacion', nombre: nombreDelTitulo(tituloDeLaGrabacion) };
+export function esVentaPorTitulo(
+  tituloDelCalendario: string | null | undefined,
+  tituloDeLaGrabacion: string | null | undefined,
+  sufijo: string = SUFIJO_DE_ARIA,
+): Clasificacion {
+  if (tituloDeVenta(tituloDelCalendario, sufijo)) return { esVenta: true, porTitulo: 'calendario', nombre: nombreDelTitulo(tituloDelCalendario, sufijo) };
+  if (tituloDeVenta(tituloDeLaGrabacion, sufijo)) return { esVenta: true, porTitulo: 'grabacion', nombre: nombreDelTitulo(tituloDeLaGrabacion, sufijo) };
   return { esVenta: false, porTitulo: null, nombre: null };
 }

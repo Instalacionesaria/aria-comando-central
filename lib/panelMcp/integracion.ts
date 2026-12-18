@@ -9,6 +9,7 @@
 
 import type { Trx } from '../datos/capa.ts';
 import { resolverCredenciales, resolverCredencialesDelCliente, type CredencialVisible } from '../credenciales/resolver.ts';
+import { direccionDelWebhookDeFathom } from '../fathom/deLaEmpresa.ts';
 
 /** Una cuenta que la sesión ve (`CuentaDeLaSesion`), lo justo para buscar su integración. */
 export interface CuentaDelPanel {
@@ -70,4 +71,29 @@ export async function integracionDeLasCuentas(
     });
   }
   return lista;
+}
+
+/** El Fathom de la empresa como lo ve el panel (la 143). Nunca el secreto. */
+export interface FathomDelPanel {
+  /** `activa` (cargado), `ausente` o `ilegible`. */
+  estado: CredencialVisible['estado'];
+  /** El sufijo del título de venta. `null` = «ARIA». */
+  sufijo: string | null;
+  /** La dirección para pegar en Fathom. Sólo para quien puede editar: lleva la clave de la dirección. */
+  direccion: string | null;
+}
+
+/**
+ * El Fathom de la empresa, o `null` si es la principal: ARIA tiene el suyo en Vercel y no se carga desde el panel. La
+ * dirección sólo va a quien carga credenciales; el cliente final ve el estado.
+ */
+export async function fathomDelPanel(db: Trx, orgId: string, puedeEditar: boolean): Promise<FathomDelPanel | null> {
+  const org = await db.selectFrom('organizaciones').select('es_principal').where('id', '=', orgId).executeTakeFirst();
+  if (!org || org.es_principal) return null;
+  const c = await resolverCredenciales(db, orgId);
+  return {
+    estado: c.fathom.estado,
+    sufijo: c.fathomSufijo,
+    direccion: puedeEditar ? direccionDelWebhookDeFathom(orgId) : null,
+  };
 }

@@ -62,6 +62,7 @@ import { cifrar } from '../../../../lib/credenciales/cifrado.ts';
 import { resolverCredenciales } from '../../../../lib/credenciales/resolver.ts';
 import { copiarMetaManual } from '../../../../lib/meta/conexiones.ts';
 import { auditarAdministracion } from '../../../../lib/autenticacion/auditoria.ts';
+import { secretosDelTexto } from '../../../../lib/fathom/deLaEmpresa.ts';
 
 export const PANTALLA = 'credenciales';
 
@@ -94,6 +95,10 @@ const CAMPOS = [
   { entrada: 'pagosClave', columna: 'pagos_clave_cifrada', secreto: true },
   // La llave de tl;dv de los Analizadores (`057`). Secreto, como la de IA: se cifra y nunca sale.
   { entrada: 'tldvClave', columna: 'tldv_clave_cifrada', secreto: true },
+  // El Fathom de cada empresa (`143`): el secreto de su webhook (`whsec_…`) se cifra y nunca sale; el sufijo de sus
+  // llamadas de venta («[nombre] - [sufijo]») no es secreto.
+  { entrada: 'fathomSecreto', columna: 'fathom_secreto_cifrado', secreto: true },
+  { entrada: 'fathomSufijo', columna: 'fathom_sufijo', secreto: false },
   // El token de Meta de Creative (`064`): un usuario del sistema, sólo lectura. Secreto.
   { entrada: 'metaToken', columna: 'meta_token_cifrado', secreto: true },
   // La cuenta publicitaria (`act_…`). NO es secreto: quien la carga tiene que poder verla.
@@ -197,6 +202,14 @@ export async function PUT(peticion: Request): Promise<Response> {
         'peticion_invalida',
         `El campo ${campo.entrada} supera los ${TOPE} caracteres: eso no es una credencial.`,
       );
+    }
+    /* El secreto de Fathom SÍ se mira: sin `whsec_` el webhook lo descarta y todas las firmas fallarían en silencio
+       (es la única forma que tiene, la de «Standard Webhooks»). Y el sufijo tiene la forma del check de la 143. */
+    if (campo.entrada === 'fathomSecreto' && secretosDelTexto(limpio).length === 0) {
+      return rechazo('peticion_invalida', 'El secreto de Fathom empieza con whsec_: cópialo entero desde Fathom.');
+    }
+    if (campo.entrada === 'fathomSufijo' && (limpio.length > 40 || !/\p{L}/u.test(limpio))) {
+      return rechazo('peticion_invalida', 'El sufijo es lo que va después del guion en el título (por ejemplo ARIA): hasta 40 caracteres, con letras.');
     }
     cambios[campo.columna] = campo.secreto ? cifrar(limpio) : limpio;
   }

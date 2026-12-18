@@ -15,6 +15,7 @@ import { conexionesDe } from '../../../../lib/mcp/autorizacion.ts';
 import { conOrganizacion } from '../../../../lib/datos/contexto.ts';
 import { ambitoDe } from '../../../../lib/autorizacion/ambito.ts';
 import { loDeLaCuenta } from '../../../../lib/panelMcp/actividad.ts';
+import { fathomDelPanel } from '../../../../lib/panelMcp/integracion.ts';
 
 /** A qué pantalla pertenece esta operación. Es un `export`, no un comentario. */
 export const PANTALLA = 'mcp';
@@ -26,6 +27,8 @@ interface Requisito {
   nombre: string;
   ok: boolean;
   texto: string;
+  /** Lo que no se puede comprobar desde aquí: se revisa a mano y no cuenta en «X de Y listos» (tanda F4). */
+  aMano?: true;
 }
 
 export async function POST(peticion: Request): Promise<Response> {
@@ -46,9 +49,11 @@ export async function POST(peticion: Request): Promise<Response> {
 
   // `loDeLaCuenta` filtra por esa cuenta, que ya se comprobó entre las que la sesión ve.
   const negocio = await conOrganizacion(ambitoDe(contexto, PANTALLA), () => loDeLaCuenta(cuenta.id));
-  const { acceso, conexiones } = await conIdentidad(async (db) => ({
+  const { acceso, conexiones, fathom } = await conIdentidad(async (db) => ({
     acceso: await resolverAccesoAGhl(db, contexto.orgEfectiva, { id: cuenta.id, esPorOmision: cuenta.esPorOmision }),
     conexiones: await conexionesDe(db, contexto.orgEfectiva, [cuenta.id]),
+    // El Fathom de la empresa (la 143). `null` para ARIA: su Fathom y su onboarding son los de siempre.
+    fathom: await fathomDelPanel(db, contexto.orgEfectiva, false),
   }));
 
   const requisitos: Requisito[] = [];
@@ -105,6 +110,45 @@ export async function POST(peticion: Request): Promise<Response> {
         ? `Hay ${conexiones.length} conexión(es), ninguna viva: mira el paso 4 de Conexiones.`
         : 'Ninguna: conecta el ARIA MCP en tus agentes (paso 3 de Conexiones).',
   });
+
+  /* ── LO DEL NIVEL 2 (tanda F4, 2026-12-17): sólo para las empresas. ARIA tiene su Fathom en Vercel y su onboarding en
+     welcome, y su lista no cambia. ── */
+  if (fathom) {
+    if (cuenta.esPorOmision) {
+      // Las grabaciones de la empresa llegan a su cuenta por omisión.
+      const conectado = fathom.estado === 'activa';
+      requisitos.push({
+        clave: 'fathom',
+        nombre: 'Fathom de la empresa',
+        ok: conectado && negocio.fathomGuardadas30 > 0,
+        texto: !conectado
+          ? 'Falta cargar el secreto de su webhook (Conexiones › Integración › Fathom de la empresa).'
+          : negocio.fathom30 === 0
+            ? 'Conectado, pero no llegó ninguna grabación en 30 días.'
+            : negocio.fathomGuardadas30 === 0
+              ? `Llegaron ${negocio.fathom30} grabación(es) en 30 días y ninguna se guardó en un lead: revisa que el título sea «[nombre] - ${fathom.sufijo ?? 'ARIA'}».`
+              : `${negocio.fathomGuardadas30} llamada(s) de venta guardadas en 30 días.`,
+      });
+    }
+    requisitos.push({
+      clave: 'onboarding',
+      nombre: 'Onboarding de los compradores',
+      ok: negocio.onboardingsEnviados > 0 && negocio.onboardingsSinGhl === 0,
+      texto:
+        negocio.onboardingsEnviados === 0
+          ? 'Ningún comprador lo llenó todavía. El enlace lo pone el Brief en la ficha de cliente.'
+          : negocio.onboardingsSinGhl > 0
+            ? `${negocio.onboardingsEnviados} enviado(s); ${negocio.onboardingsSinGhl} no quedaron escritos en GoHighLevel: mira «Onboardings» y reinténtalos.`
+            : `${negocio.onboardingsEnviados} enviado(s), todos escritos en GoHighLevel.`,
+    });
+    requisitos.push({
+      clave: 'apps',
+      nombre: 'Las apps de cada agente en GoHighLevel',
+      ok: false,
+      aMano: true,
+      texto: 'Se revisa a mano: en cada agente, el ARIA MCP conectado; en el Research, también la app de Apify con su token.',
+    });
+  }
 
   return ok({ cuentaId: cuenta.id, requisitos });
 }

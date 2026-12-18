@@ -179,6 +179,8 @@
 .mcp-requisito-marca { flex: 0 0 1.2em; font-weight: 700; text-align: center; }
 .mcp-requisitos li.ok .mcp-requisito-marca { color: var(--ok); }
 .mcp-requisitos li.falta .mcp-requisito-marca { color: var(--warn); }
+/* Lo que se revisa a mano (tanda F4): ni listo ni falta. */
+.mcp-requisitos li.a-mano .mcp-requisito-marca { color: var(--txt-dim); }
 .mcp-error { color: var(--crit); }
 .vt.mcp-ficha .vt-caja { max-width: 1000px; }
 .mcp-ficha-marco { width: 100%; height: min(70vh, 720px); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-raise); }
@@ -335,3 +337,6 @@
 @media (max-width: 760px) {
   .ob-pagina .fd-campo input, .ob-pagina .fd-campo textarea { font-size: 16px; }
 }
+
+/* El Fathom de la empresa (la 143). */
+.mcp-pasos-fathom { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
