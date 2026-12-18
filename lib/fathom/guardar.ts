@@ -4,7 +4,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // QUIÉN LO LLAMA Y DÓNDE CORRE
 //
-// Sólo la ruta `app/api/fathom/webhook`, DENTRO de `conOrganizacion(` con el ámbito de la subcuenta de ARIA: todo lo de
+// Sólo la ruta `app/api/fathom/webhook`, DENTRO de `conOrganizacion(` con el ámbito de la subcuenta de ARIA (o, para una
+// empresa de nivel 2 con su Fathom, la organización entera: la 143 y la búsqueda en sus cuentas): todo lo de
 // acá usa `datos()`, que es la transacción de ese contexto, y por eso la recepción, la llamada y la transcripción
 // quedan juntas o no queda ninguna. Las inserciones van con `insertInto` (el plugin pone `org_id`; un `sql` crudo no lo
 // recibe y la RLS lo rechazaría) y con `cuenta_id` explícito. No emite eventos (la 332) ni toca el analizador de tl;dv.
@@ -70,6 +71,12 @@ export interface MiembroDelEquipo {
 export interface EntradaDeFathom {
   /** La subcuenta de la empresa: la cuenta por omisión de su organización (ARIA, o la empresa de su Fathom, la 143). */
   cuentaId: string;
+  /**
+   * Las cuentas donde se busca al lead (por correo, por cita y por nombre). Sin esto, sólo `cuentaId`: ARIA, como
+   * siempre. Una empresa de nivel 2 con varios clientes pasa todas sus cuentas activas, y la llamada queda en la cuenta
+   * de SU lead (decisión del usuario del 2026-12-17). La recepción sin lead queda en `cuentaId`.
+   */
+  cuentasDelLead?: readonly string[];
   /** El sufijo del título de venta («[nombre] - [sufijo]»). Sin él, «ARIA». La 143: cada empresa el suyo. */
   sufijo?: string;
   reunion: FathomMeeting;
@@ -95,6 +102,8 @@ export interface ResultadoDeFathom {
   llamadaId: string | null;
   /** El lead de la base, si se encontró (también en las que no se guardaron). */
   contactoId: string | null;
+  /** La cuenta de ese lead (donde quedó la llamada). `null` si no hay lead. */
+  cuentaDelLead: string | null;
   /** Los correos candidatos a lead, en orden (los externos primero): la ruta los busca en GHL si quedó `sin_lead`. */
   candidatos: string[];
   /** El nombre del lead que trae el título de venta (para desempatar en GHL). `null` si no es venta. */
@@ -103,6 +112,8 @@ export interface ResultadoDeFathom {
 
 interface Vinculo {
   contactoId: string | null;
+  /** La cuenta del contacto elegido. */
+  cuentaId: string | null;
   citaId: string | null;
   por: 'correo' | 'cita' | null;
   /** Quedó más de un contacto posible y no se eligió ninguno (`contactoId` es null). */
@@ -130,14 +141,14 @@ function texto(v: unknown, tope: number): string | null {
 }
 
 /** Las citas vigentes de la subcuenta a ±12 h de la llamada: contacto → sus citas. */
-async function citasCercanas(cuentaId: string, fecha: Date | null): Promise<Map<string, string[]>> {
+async function citasCercanas(cuentas: readonly string[], fecha: Date | null): Promise<Map<string, string[]>> {
   const porContacto = new Map<string, string[]>();
   if (!fecha) return porContacto;
   const filas = (
     await sql<{ id: string; contacto_id: string }>`
       select ci.id, ci.contacto_id
         from negocio.citas ci
-       where ci.cuenta_id = ${cuentaId}
+       where ci.cuenta_id = any(${cuentas}::uuid[])
          and ci.baja_en_el_crm is null
          and not ${cancelada('ci')}
          and ci.inicio_el between ${fecha}::timestamptz - make_interval(hours => ${HORAS_DEL_VINCULO_POR_CITA})
@@ -156,18 +167,19 @@ function citaUnica(citas: Map<string, string[]>, contactoId: string): string | n
 
 interface Posible {
   id: string;
+  cuenta_id: string;
   email: string | null;
   nombre: string;
 }
 
 /** Los nombres de los contactos (vigentes) con esos ids. */
-async function contactosPorId(cuentaId: string, ids: string[]): Promise<Posible[]> {
+async function contactosPorId(cuentas: readonly string[], ids: string[]): Promise<Posible[]> {
   if (ids.length === 0) return [];
   return (
     await sql<Posible>`
-      select k.id, lower(btrim(k.email)) as email, k.nombre
+      select k.id, k.cuenta_id, lower(btrim(k.email)) as email, k.nombre
         from negocio.contactos k
-       where k.cuenta_id = ${cuentaId}
+       where k.cuenta_id = any(${cuentas}::uuid[])
          and k.baja_en_el_crm is null
          and k.id = any(${ids}::uuid[])
        order by k.id`.execute(datos())
@@ -175,7 +187,7 @@ async function contactosPorId(cuentaId: string, ids: string[]): Promise<Posible[
 }
 
 function sinElegir(motivo: string, correo: string | null): Vinculo {
-  return { contactoId: null, citaId: null, por: null, ambiguo: true, correo, motivo };
+  return { contactoId: null, cuentaId: null, citaId: null, por: null, ambiguo: true, correo, motivo };
 }
 
 function lista(posibles: Posible[]): string {
@@ -186,14 +198,14 @@ function lista(posibles: Posible[]): string {
 }
 
 async function buscarLead(
-  cuentaId: string,
+  cuentas: readonly string[],
   candidatos: string[],
   externos: string[],
   fecha: Date | null,
   nombreDelTitulo: string | null,
   dejarLaCitaParaDespues: boolean,
 ): Promise<Vinculo> {
-  const citas = await citasCercanas(cuentaId, fecha);
+  const citas = await citasCercanas(cuentas, fecha);
   const delTitulo = nombreDelTitulo ? `«${nombreDelTitulo}»` : '(el título no trae nombre)';
 
   const todosPorCorreo =
@@ -201,9 +213,9 @@ async function buscarLead(
       ? []
       : (
           await sql<Posible>`
-            select k.id, lower(btrim(k.email)) as email, k.nombre
+            select k.id, k.cuenta_id, lower(btrim(k.email)) as email, k.nombre
               from negocio.contactos k
-             where k.cuenta_id = ${cuentaId}
+             where k.cuenta_id = any(${cuentas}::uuid[])
                and k.baja_en_el_crm is null
                and lower(btrim(k.email)) = any(${candidatos}::text[])
              order by k.alta_en_el_crm desc nulls last, k.id`.execute(datos())
@@ -215,7 +227,7 @@ async function buscarLead(
   const primero = porCorreo[0];
   if (porCorreo.length === 1 && primero) {
     const k = primero;
-    return { contactoId: k.id, citaId: citaUnica(citas, k.id), por: 'correo', ambiguo: false, correo: k.email, motivo: null };
+    return { contactoId: k.id, cuentaId: k.cuenta_id, citaId: citaUnica(citas, k.id), por: 'correo', ambiguo: false, correo: k.email, motivo: null };
   }
   if (porCorreo.length > 1) {
     // 1º la cita: el único con una cita a ±12 h.
@@ -224,6 +236,7 @@ async function buscarLead(
     if (conCita.length === 1 && unico) {
       return {
         contactoId: unico.id,
+        cuentaId: unico.cuenta_id,
         citaId: citaUnica(citas, unico.id),
         por: 'correo',
         ambiguo: false,
@@ -238,6 +251,7 @@ async function buscarLead(
     if (porNombre.length === 1 && elDelNombre) {
       return {
         contactoId: elDelNombre.id,
+        cuentaId: elDelNombre.cuenta_id,
         citaId: citaUnica(citas, elDelNombre.id),
         por: 'correo',
         ambiguo: false,
@@ -257,6 +271,7 @@ async function buscarLead(
   if (candidatos.length > 0 && dejarLaCitaParaDespues) {
     return {
       contactoId: null,
+      cuentaId: null,
       citaId: null,
       por: null,
       ambiguo: false,
@@ -266,7 +281,7 @@ async function buscarLead(
   }
 
   // La cita: entre los contactos con cita a ±12 h, el único que se llama como el título.
-  const citados = await contactosPorId(cuentaId, [...citas.keys()]);
+  const citados = await contactosPorId(cuentas, [...citas.keys()]);
   const sinCorreo = candidatos.length > 0 ? 'Ningún correo casó' : 'Sin correo de invitados';
   if (nombreDelTitulo) {
     const porNombre = citados.filter((k) => mismoNombre(k.nombre, nombreDelTitulo));
@@ -274,6 +289,7 @@ async function buscarLead(
     if (porNombre.length === 1 && k) {
       return {
         contactoId: k.id,
+        cuentaId: k.cuenta_id,
         citaId: citaUnica(citas, k.id),
         por: 'cita',
         ambiguo: false,
@@ -292,6 +308,7 @@ async function buscarLead(
     if (citados.length === 1 && k) {
       return {
         contactoId: k.id,
+        cuentaId: k.cuenta_id,
         citaId: citaUnica(citas, k.id),
         por: 'cita',
         ambiguo: false,
@@ -306,6 +323,7 @@ async function buscarLead(
       : ` ${citados.length} ${citados.length === 1 ? 'contacto' : 'contactos'} con cita a ±12 h y ninguno se llama ${delTitulo}.`;
   return {
     contactoId: null,
+    cuentaId: null,
     citaId: null,
     por: null,
     ambiguo: false,
@@ -371,8 +389,8 @@ async function insertarRecepcion(valores: ValoresDeRecepcion, reprocesarSinLead 
 }
 
 /**
- * Procesa una grabación. Corre dentro de `conOrganizacion(` con el ámbito de la subcuenta de ARIA. Lanza si la base
- * falla: la ruta decide si es para reintentar o para registrar el error.
+ * Procesa una grabación. Corre dentro de `conOrganizacion(` con el ámbito de la subcuenta de ARIA (o de la empresa
+ * entera, si es de su Fathom). Lanza si la base falla: la ruta decide si es para reintentar o para registrar el error.
  */
 export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<ResultadoDeFathom> {
   const recordingId = idDeLaGrabacion(e.reunion);
@@ -383,7 +401,7 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
   const clasificacion = esVentaPorTitulo(r.meeting_title, r.title, sufijo);
   const { participantes, candidatos, externos } = participantesDe(r, e.equipo.map((m) => m.email));
   const vinculo = await buscarLead(
-    e.cuentaId,
+    e.cuentasDelLead && e.cuentasDelLead.length > 0 ? e.cuentasDelLead : [e.cuentaId],
     candidatos,
     externos,
     fechaDe(r),
@@ -391,6 +409,8 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
     e.dejarLaCitaParaDespues === true,
   );
   const transcripcion = transcripcionDe(r);
+  // La cuenta de SU lead (una empresa con varios clientes); sin lead, la de la entrada.
+  const cuentaDelLead = vinculo.cuentaId ?? e.cuentaId;
 
   let estado: EstadoDeFathom;
   let motivo: string | null = vinculo.motivo;
@@ -409,6 +429,7 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
 
   const recepcionId = await insertarRecepcion({
     ...columnasDeLaRecepcion(e, recordingId, participantes),
+    cuenta_id: cuentaDelLead,
     correo_del_lead: vinculo.correo,
     contacto_id: vinculo.contactoId,
     cita_id: vinculo.citaId,
@@ -417,7 +438,7 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
     estado,
     motivo: motivo ? motivo.slice(0, 2000) : null,
   }, e.reprocesarSinLead === true);
-  const base = { contactoId: vinculo.contactoId, candidatos, nombreDelTitulo: clasificacion.nombre };
+  const base = { contactoId: vinculo.contactoId, cuentaDelLead: vinculo.cuentaId, candidatos, nombreDelTitulo: clasificacion.nombre };
   if (!recepcionId) return { estado, yaEstaba: true, recepcionId: null, llamadaId: null, ...base };
   if (estado !== 'guardada' || !vinculo.contactoId || !transcripcion) {
     return { estado, yaEstaba: false, recepcionId, llamadaId: null, ...base };
@@ -430,7 +451,7 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
   const insertada = await datos()
     .insertInto('llamadas')
     .values({
-      cuenta_id: e.cuentaId,
+      cuenta_id: cuentaDelLead,
       externa_id: externaId,
       contacto_id: vinculo.contactoId,
       contestada: true,
@@ -465,7 +486,7 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
     await datos()
       .insertInto('transcripciones')
       .values({
-        cuenta_id: e.cuentaId,
+        cuenta_id: cuentaDelLead,
         llamada_id: llamadaId,
         contacto_id: vinculo.contactoId,
         texto: transcripcion.texto,

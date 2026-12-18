@@ -14,7 +14,7 @@ import { probarLaSubcuenta } from '../../../../lib/ghl/cliente.ts';
 import { conexionesDe } from '../../../../lib/mcp/autorizacion.ts';
 import { conOrganizacion } from '../../../../lib/datos/contexto.ts';
 import { ambitoDe } from '../../../../lib/autorizacion/ambito.ts';
-import { loDeLaCuenta } from '../../../../lib/panelMcp/actividad.ts';
+import { fathomDeLaEmpresa30, loDeLaCuenta } from '../../../../lib/panelMcp/actividad.ts';
 import { fathomDelPanel } from '../../../../lib/panelMcp/integracion.ts';
 
 /** A qué pantalla pertenece esta operación. Es un `export`, no un comentario. */
@@ -115,19 +115,22 @@ export async function POST(peticion: Request): Promise<Response> {
      welcome, y su lista no cambia. ── */
   if (fathom) {
     if (cuenta.esPorOmision) {
-      // Las grabaciones de la empresa llegan a su cuenta por omisión.
+      // Con la organización entera a la vista (lo abre la función): el foco de la sesión en un cliente la recortaría a
+      // ése. El cliente final ya quedó afuera al principio de la ruta.
+      const deLaEmpresa = await fathomDeLaEmpresa30(contexto.orgEfectiva);
+      // El Fathom es de la empresa (uno solo); sus llamadas quedan en la cuenta de cada lead: se cuenta la empresa entera.
       const conectado = fathom.estado === 'activa';
       requisitos.push({
         clave: 'fathom',
         nombre: 'Fathom de la empresa',
-        ok: conectado && negocio.fathomGuardadas30 > 0,
+        ok: conectado && deLaEmpresa.guardadas > 0,
         texto: !conectado
           ? 'Falta cargar el secreto de su webhook (Conexiones › Integración › Fathom de la empresa).'
-          : negocio.fathom30 === 0
+          : deLaEmpresa.llegaron === 0
             ? 'Conectado, pero no llegó ninguna grabación en 30 días.'
-            : negocio.fathomGuardadas30 === 0
-              ? `Llegaron ${negocio.fathom30} grabación(es) en 30 días y ninguna se guardó en un lead: revisa que el título sea «[nombre] - ${fathom.sufijo ?? 'ARIA'}».`
-              : `${negocio.fathomGuardadas30} llamada(s) de venta guardadas en 30 días.`,
+            : deLaEmpresa.guardadas === 0
+              ? `Llegaron ${deLaEmpresa.llegaron} grabación(es) en 30 días y ninguna se guardó en un lead: revisa que el título sea «[nombre] - ${fathom.sufijo ?? 'ARIA'}».`
+              : `${deLaEmpresa.guardadas} llamada(s) de venta guardadas en 30 días.`,
       });
     }
     requisitos.push({

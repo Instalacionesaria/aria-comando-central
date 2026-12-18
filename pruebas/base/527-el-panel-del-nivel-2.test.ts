@@ -21,7 +21,7 @@ import { conOrganizacion } from '../../lib/datos/contexto.ts';
 import { cifrar } from '../../lib/credenciales/cifrado.ts';
 import { ambitoDeUnCliente } from '../../lib/negocio/ambitoDelCliente.ts';
 import { reintentarElOnboarding, ETIQUETA_DEL_RESEARCH } from '../../lib/onboarding/enviar.ts';
-import { loDeLaCuenta, onboardingsDelPanel } from '../../lib/panelMcp/actividad.ts';
+import { fathomDeLaEmpresa30, loDeLaCuenta, onboardingsDelPanel } from '../../lib/panelMcp/actividad.ts';
 
 const SLUG = 'mu-527';
 const LOCATION = 'loc527AbCdEfGhIjKlMn';
@@ -198,6 +198,11 @@ test('la lista del panel y los conteos de «¿Está todo listo?»', async () => 
   const lo = await conOrganizacion(ambito, () => loDeLaCuenta(cuenta));
   assert.equal(lo.fathom30, 2);
   assert.equal(lo.fathomGuardadas30, 1);
+  // El Fathom es de la empresa: también se cuenta entero, con la organización a la vista (sus llamadas quedan en la
+  // cuenta de cada lead; el foco en un cliente lo recortaría).
+  const deLaEmpresa = await fathomDeLaEmpresa30(org);
+  assert.equal(deLaEmpresa.llegaron, 2);
+  assert.equal(deLaEmpresa.guardadas, 1);
   assert.ok(lo.onboardingsEnviados >= 1);
   assert.ok(lo.onboardingsSinGhl >= 1);
 });

@@ -9,7 +9,7 @@
 // lo leen las rutas con `conIdentidad`.
 
 import { sql } from 'kysely';
-import { datos } from '../datos/contexto.ts';
+import { conOrganizacion, datos } from '../datos/contexto.ts';
 
 /** Una corrida como la ve el panel: sin la entrada ni la salida, que pueden ser grandes. */
 export interface CorridaDelPanel {
@@ -196,4 +196,23 @@ export async function onboardingsDelPanel(): Promise<OnboardingDelPanel[]> {
     researchDisparado: f.etiqueta === 'puesta',
     motivo: f.resultado === 'escrito' ? null : f.motivo,
   }));
+}
+
+/**
+ * Las grabaciones de Fathom de TODA la empresa en 30 días, y cuántas se guardaron en un lead (tanda F4).
+ *
+ * La única función de este archivo que abre su PROPIO contexto, y a propósito: el Fathom es de la empresa y sus llamadas
+ * quedan en la cuenta de cada lead, así que se cuenta con la organización entera a la vista (`cuentas: '*'`). Con el
+ * ámbito de la sesión, un foco en un cliente dejaría que la RLS cuente sólo ése (revisión del 2026-12-17). Sólo dos
+ * números, nada de un lead. **Quien la llama tiene que haber dejado afuera al cliente final** (la ruta de requisitos lo
+ * hace antes que nada): él no ve la organización entera.
+ */
+export async function fathomDeLaEmpresa30(orgId: string): Promise<{ llegaron: number; guardadas: number }> {
+  return conOrganizacion({ orgId, todaLaOrganizacion: true, cuentas: '*' }, async () => {
+    const { rows } = await sql<{ llegaron: number; guardadas: number }>`
+      select count(*)::int as llegaron, (count(*) filter (where r.estado = 'guardada'))::int as guardadas
+        from negocio.recepciones_de_fathom r
+       where r.recibido_el > now() - interval '30 days'`.execute(datos());
+    return rows[0] ?? { llegaron: 0, guardadas: 0 };
+  });
 }

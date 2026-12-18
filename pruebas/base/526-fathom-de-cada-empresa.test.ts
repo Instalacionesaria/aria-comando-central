@@ -40,6 +40,11 @@ let admin: Client;
 let org: string;
 let cuenta: string;
 let closer: string;
+let cuentaDos: string;
+/** Lo que el GHL de cada subcuenta (por su token) tiene: correo → contacto. */
+let enGhl: Record<string, Record<string, { id: string; email: string; firstName: string; lastName: string }>> = {};
+/** Los tokens que GHL rechaza (revocados allá, sin que la base lo sepa). */
+let rechazados = new Set<string>();
 let siguienteId = BASE_DE_IDS;
 let secretoPrevio: string | undefined;
 let pedidos: { metodo: string; ruta: string; autorizacion: string | null }[] = [];
@@ -53,6 +58,8 @@ async function limpiar(): Promise<void> {
   }
   await admin.query(`delete from identidad.usuarios_roles where usuario_id in (select id from identidad.usuarios where org_id = $1)`, [o.id]);
   await admin.query(`delete from identidad.usuarios where org_id = $1`, [o.id]);
+  await admin.query(`delete from identidad.cuentas_credenciales where org_id = $1`, [o.id]);
+  await admin.query(`delete from identidad.cuentas where org_id = $1 and not es_por_omision`, [o.id]);
   await admin.query(`delete from identidad.organizaciones_credenciales where org_id = $1`, [o.id]);
   await admin.query(`delete from identidad.organizaciones where id = $1`, [o.id]);
 }
@@ -85,17 +92,48 @@ before(async () => {
     hashear('una-clave-de-prueba-526'),
   ]);
 
+  // Una segunda cuenta de la empresa (otro cliente suyo), con su propia subcuenta y su propio token.
+  const dos = await unaFila<{ id: string }>(
+    admin,
+    `insert into identidad.cuentas (org_id, nombre, slug, crm, crm_cuenta_id) values ($1, 'Segunda 526', 'segunda-526', 'ghl', 'loc526DosAbCdEfGhIj') returning id`,
+    [org],
+  );
+  assert.ok(dos);
+  cuentaDos = dos.id;
+  await admin.query(
+    `insert into identidad.cuentas_credenciales (org_id, cuenta_id, crm_token_cifrado, crm_estado) values ($1, $2, $3, 'activa')`,
+    [org, cuentaDos, cifrar('pit-526-dos')],
+  );
+
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     if (!u.startsWith(GHL)) throw new Error(`fetch inesperado: ${u}`);
     const headers = new Headers(init?.headers);
-    pedidos.push({ metodo: init?.method ?? 'GET', ruta: u.slice(GHL.length), autorizacion: headers.get('authorization') });
-    return new Response(JSON.stringify({ tags: ['asistio'] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const metodo = init?.method ?? 'GET';
+    const ruta = u.slice(GHL.length);
+    const autorizacion = headers.get('authorization');
+    pedidos.push({ metodo, ruta, autorizacion });
+    const json = (estado: number, c: unknown) => new Response(JSON.stringify(c), { status: estado, headers: { 'content-type': 'application/json' } });
+    const token = (autorizacion ?? '').replace(/^Bearer /, '');
+    if (rechazados.has(token)) return json(401, { message: 'token revocado' });
+    const delToken = enGhl[token] ?? {};
+    if (metodo === 'POST' && ruta === '/contacts/search') {
+      const correo = (JSON.parse(String(init?.body)) as { filters: { value: string }[] }).filters[0]!.value;
+      return json(200, { contacts: delToken[correo] ? [delToken[correo]] : [] });
+    }
+    const uno = ruta.match(/^\/contacts\/([^/?]+)$/);
+    if (metodo === 'GET' && uno) {
+      const c = Object.values(delToken).find((x) => x.id === decodeURIComponent(uno[1]!));
+      return c ? json(200, { contact: { ...c, tags: [] } }) : json(404, { message: 'no existe' });
+    }
+    return json(200, { tags: ['asistio'] });
   }) as typeof fetch;
 });
 
 afterEach(() => {
   pedidos = [];
+  enGhl = {};
+  rechazados = new Set();
 });
 
 after(async () => {
@@ -110,12 +148,12 @@ after(async () => {
   }
 });
 
-async function lead(email: string, nombre: string): Promise<string> {
+async function lead(email: string, nombre: string, enLaCuenta = cuenta): Promise<string> {
   const f = await unaFila<{ id: string }>(
     admin,
     `insert into negocio.contactos (org_id, cuenta_id, ghl_contact_id, nombre, email, alta_en_el_crm)
      values ($1, $2, $3, $4, $5, now() - interval '1 day') returning id`,
-    [org, cuenta, `ghl526-${randomUUID().slice(0, 8)}`, nombre, email],
+    [org, enLaCuenta, `ghl526-${randomUUID().slice(0, 8)}`, nombre, email],
   );
   assert.ok(f);
   return f.id;
@@ -240,4 +278,63 @@ test('el panel: la empresa ve su Fathom (la dirección, sólo quien edita); ARIA
   const principal = await unaFila<{ id: string }>(admin, `select id from identidad.organizaciones where es_principal`);
   assert.ok(principal);
   assert.equal(await conIdentidad((db) => fathomDelPanel(db, principal.id, true)), null);
+});
+
+test('una empresa con varios clientes: la llamada va a la cuenta de SU lead, y «asistio» a SU subcuenta', async () => {
+  const correo = `lead-526f-${randomUUID().slice(0, 6)}@cliente.test`;
+  const contactoId = await lead(correo, 'Fede Seis', cuentaDos);
+  const g = grabacion(correo, 'Fede Seis - Quantum');
+  const r = await enviar(g, direccionDelWebhookDeFathom(org, 'https://app.ejemplo.test'));
+  assert.equal(r.cuerpo.estado, 'guardada', JSON.stringify(r.cuerpo));
+  const rec = await unaFila<{ cuenta_id: string; contacto_id: string; llamada_id: string }>(
+    admin,
+    `select cuenta_id, contacto_id, llamada_id from negocio.recepciones_de_fathom where recording_id = $1`,
+    [g.recording_id],
+  );
+  assert.equal(rec?.contacto_id, contactoId);
+  assert.equal(rec?.cuenta_id, cuentaDos, 'la recepción no quedó en la cuenta del lead');
+  const llamada = await unaFila<{ cuenta_id: string }>(admin, `select cuenta_id from negocio.llamadas where id = $1`, [rec?.llamada_id]);
+  assert.equal(llamada?.cuenta_id, cuentaDos, 'la llamada no quedó en la cuenta del lead');
+  const etiquetas = pedidos.filter((p) => p.metodo === 'POST' && p.ruta.endsWith('/tags'));
+  assert.equal(etiquetas.length, 1);
+  assert.equal(etiquetas[0]?.autorizacion, 'Bearer pit-526-dos', '«asistio» no fue a la subcuenta del lead');
+});
+
+test('un lead que sólo está en el GHL de otro cliente de la empresa se trae a ESA cuenta', async () => {
+  const correo = `lead-526g-${randomUUID().slice(0, 6)}@cliente.test`;
+  const ghlId = `ghl526g-${randomUUID().slice(0, 8)}`;
+  enGhl = { 'pit-526-dos': { [correo]: { id: ghlId, email: correo, firstName: 'Gabi', lastName: 'Siete' } } };
+  const g = grabacion(correo, 'Gabi Siete - Quantum');
+  const r = await enviar(g, direccionDelWebhookDeFathom(org, 'https://app.ejemplo.test'));
+  assert.equal(r.cuerpo.estado, 'guardada', JSON.stringify(r.cuerpo));
+  const traido = await unaFila<{ id: string; cuenta_id: string }>(admin, `select id, cuenta_id from negocio.contactos where ghl_contact_id = $1`, [ghlId]);
+  assert.equal(traido?.cuenta_id, cuentaDos, 'el lead se trajo a otra cuenta');
+  const rec = await unaFila<{ contacto_id: string; cuenta_id: string }>(
+    admin,
+    `select contacto_id, cuenta_id from negocio.recepciones_de_fathom where recording_id = $1`,
+    [g.recording_id],
+  );
+  assert.equal(rec?.contacto_id, traido?.id);
+  assert.equal(rec?.cuenta_id, cuentaDos);
+  // Se buscó primero en la cuenta por omisión (no estaba) y después en la segunda.
+  const busquedas = pedidos.filter((p) => p.ruta === '/contacts/search').map((p) => p.autorizacion);
+  assert.deepEqual(busquedas, ['Bearer pit-526', 'Bearer pit-526-dos']);
+});
+
+test('si el GHL de la cuenta por omisión falla, se sigue buscando en los demás clientes y queda anotado', async () => {
+  const correo = `lead-526h-${randomUUID().slice(0, 6)}@cliente.test`;
+  const ghlId = `ghl526h-${randomUUID().slice(0, 8)}`;
+  rechazados = new Set(['pit-526']);
+  enGhl = { 'pit-526-dos': { [correo]: { id: ghlId, email: correo, firstName: 'Hugo', lastName: 'Ocho' } } };
+  const g = grabacion(correo, 'Hugo Ocho - Quantum');
+  const r = await enviar(g, direccionDelWebhookDeFathom(org, 'https://app.ejemplo.test'));
+  assert.equal(r.cuerpo.estado, 'guardada', 'un token roto de la cuenta por omisión dejó sin buscar a los demás clientes');
+  const rec = await unaFila<{ cuenta_id: string; resultado_en_ghl: string }>(
+    admin,
+    `select cuenta_id, resultado_en_ghl from negocio.recepciones_de_fathom where recording_id = $1`,
+    [g.recording_id],
+  );
+  assert.equal(rec?.cuenta_id, cuentaDos);
+  assert.match(rec?.resultado_en_ghl ?? '', /busqueda_fallo/, 'el fallo de la cuenta por omisión no quedó anotado');
+  assert.match(rec?.resultado_en_ghl ?? '', /traido_de_ghl/);
 });

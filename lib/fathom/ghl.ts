@@ -24,6 +24,7 @@
 import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { contactoPorCorreo, nombreDe, ponerEtiquetas, type FalloDeGhl } from '../ghl/cliente.ts';
 import { mismoNombre } from './clasificar.ts';
+import type { Ambito } from '../datos/contexto.ts';
 import type { AmbitoDeUnCliente } from '../negocio/ambitoDelCliente.ts';
 import { refrescarUnContacto } from '../negocio/sincronizar.ts';
 
@@ -105,7 +106,7 @@ export async function traerElLeadDeGhl(
 }
 
 /** Le pone «asistio» en GHL al contacto de la base. Devuelve lo que se anota en la recepción. */
-export async function etiquetarElLead(acceso: AccesoListo, ambito: AmbitoDeUnCliente, contactoId: string): Promise<string> {
+export async function etiquetarElLead(acceso: AccesoListo, ambito: Ambito, contactoId: string): Promise<string> {
   const fila = await conOrganizacion(ambito, () =>
     datos().selectFrom('contactos').select('ghl_contact_id').where('id', '=', contactoId).executeTakeFirst(),
   );
@@ -115,7 +116,7 @@ export async function etiquetarElLead(acceso: AccesoListo, ambito: AmbitoDeUnCli
 }
 
 /** Anota en la recepción lo que pasó en GHL (se suma a lo que ya decía, separado por « · »). */
-export async function anotarResultadoEnGhl(ambito: AmbitoDeUnCliente, recordingId: string, texto: string): Promise<void> {
+export async function anotarResultadoEnGhl(ambito: Ambito, recordingId: string, texto: string): Promise<void> {
   await conOrganizacion(ambito, async () => {
     const previa = await datos()
       .selectFrom('recepciones_de_fathom')

@@ -36,8 +36,10 @@
 //   0. la `clave` de la dirección se compara ANTES de todo, sin tocar la base (`lib/fathom/deLaEmpresa.ts`): nada sin
 //      ella llega al agrupador de identidad, que es la misma regla de siempre;
 //   3. la firma se comprueba con el secreto de ESA empresa (lo lee de la base, cifrado), no con el de Vercel;
-//   5. la llamada va a la cuenta por omisión de esa empresa, su equipo son sus usuarios, el título de venta termina en
-//      SU sufijo, y «asistio» se pone en SU subcuenta.
+//   5. el lead se busca en TODAS las cuentas activas de esa empresa (sus clientes; en la base, todas; en GHL, la por
+//      omisión primero y con tope), y la recepción, la llamada y la transcripción quedan en la cuenta de SU lead (sin
+//      lead, en la por omisión). Su equipo son sus usuarios, el título de venta termina en SU sufijo, y «asistio» se pone
+//      en el GHL de la cuenta del lead, con su token. La transacción ve la organización entera (`cuentas: '*'`).
 //
 // Sin `?empresa=`, todo sigue como en la 116: ARIA no cambia.
 //
@@ -53,7 +55,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { ok, rechazo } from '../../../../lib/autorizacion/respuesta.ts';
 import { conIdentidad } from '../../../../lib/datos/capa.ts';
-import { conOrganizacion } from '../../../../lib/datos/contexto.ts';
+import { conOrganizacion, type Ambito } from '../../../../lib/datos/contexto.ts';
 import { leerCuerpoAcotado } from '../../../../lib/http/cuerpoAcotado.ts';
 import type { FathomMeeting } from '../../../../lib/analizadores/nucleo/fathom.ts';
 import {
@@ -62,7 +64,15 @@ import {
   secretosDeFathom,
   timestampVigente,
 } from '../../../../lib/fathom/firma.ts';
-import { clavesDeLaDireccion, fathomDeLaEmpresa, type FathomDeLaEmpresa } from '../../../../lib/fathom/deLaEmpresa.ts';
+import {
+  MAXIMO_DE_CUENTAS_EN_GHL,
+  clavesDeLaDireccion,
+  fathomDeLaEmpresa,
+  type FathomDeLaEmpresa,
+} from '../../../../lib/fathom/deLaEmpresa.ts';
+
+/** Cuánto puede llevar la búsqueda del lead en el GHL de las cuentas de una empresa antes de cortarse (de los 60 s). */
+const PLAZO_DE_LA_BUSQUEDA_EN_GHL_MS = 25_000;
 import {
   esFallaDeLaBase,
   guardarReunionDeFathom,
@@ -71,7 +81,7 @@ import {
   type EntradaDeFathom,
   type MiembroDelEquipo,
 } from '../../../../lib/fathom/guardar.ts';
-import { porOmisionDe, type AmbitoDeUnCliente } from '../../../../lib/negocio/ambitoDelCliente.ts';
+import { ambitoDeUnCliente, porOmisionDe } from '../../../../lib/negocio/ambitoDelCliente.ts';
 import { resolverAccesoAGhl } from '../../../../lib/credenciales/resolver.ts';
 import {
   anotarResultadoEnGhl,
@@ -85,6 +95,10 @@ import {
  * pública con 300 s multiplica el agotamiento. Sesenta alcanzan para leer hasta 4 MiB, dos consultas a identidad, una
  * transacción de negocio con tres inserciones y, desde la 123, hasta tres pedidos a GHL (buscar el correo, leer el
  * contacto y poner la etiqueta).
+ *
+ * Con el Fathom de una empresa (la 143) y varios clientes, la búsqueda del lead en GHL recorre sus cuentas: por eso
+ * tiene su propio tope de cuentas y de tiempo (`MAXIMO_DE_CUENTAS_EN_GHL`, `PLAZO_DE_LA_BUSQUEDA_EN_GHL_MS`), dentro
+ * de estos sesenta.
  */
 export const maxDuration = 60;
 
@@ -212,19 +226,35 @@ export async function POST(peticion: Request): Promise<Response> {
       const miembros: MiembroDelEquipo[] = usuarios.flatMap((u) => (u.email ? [{ id: u.id, email: u.email }] : []));
       return { orgId: principal.id, equipo: miembros };
     });
-    const ambito = await porOmisionDe(orgId);
-    entrada = { cuentaId: ambito.cuentas[0], reunion, webhookId: id, equipo, ...(deLaEmpresa ? { sufijo: deLaEmpresa.sufijo } : {}) };
-    // El token de GHL de ESE cliente (la subcuenta de ARIA, o la de la empresa), para el paso 6: se pide con el cliente, nunca «la de la
-    // empresa» a secas (pruebas/codigo/277). Sólo lectura, salvo la auditoría que el resolver deja si no se descifra.
-    const acceso = await conIdentidad((db) => resolverAccesoAGhl(db, orgId, { id: ambito.cuentas[0], esPorOmision: true }));
+    const porOmision = await porOmisionDe(orgId);
+    // Las cuentas donde se busca al lead: ARIA, sólo la suya (como siempre); una empresa, todas sus cuentas activas, y
+    // la llamada queda en la cuenta de SU lead (decisión del usuario del 2026-12-17). El ámbito de la transacción es
+    // entonces la organización entera.
+    const cuentas: CuentaDeFathom[] = deLaEmpresa ? deLaEmpresa.cuentas : [{ id: porOmision.cuentas[0], esPorOmision: true }];
+    const ambito: Ambito = deLaEmpresa ? { orgId, todaLaOrganizacion: true, cuentas: '*' } : porOmision;
+    entrada = {
+      cuentaId: porOmision.cuentas[0],
+      reunion,
+      webhookId: id,
+      equipo,
+      ...(deLaEmpresa ? { sufijo: deLaEmpresa.sufijo, cuentasDelLead: cuentas.map((c) => c.id) } : {}),
+    };
+    // El token de GHL de CADA cuenta, para el paso 6: se pide con el cliente, nunca «la de la empresa» a secas
+    // (pruebas/codigo/277). Sólo lectura, salvo la auditoría que el resolver deja si no se descifra.
+    const accesos = await conIdentidad(async (db) => {
+      const m = new Map<string, Awaited<ReturnType<typeof resolverAccesoAGhl>>>();
+      for (const c of cuentas) m.set(c.id, await resolverAccesoAGhl(db, orgId, { id: c.id, esPorOmision: c.esPorOmision }));
+      return m;
+    });
 
     try {
       // Con acceso a GHL, la primera pasada deja la cita para después: si ningún correo casa en la base, se buscan en
       // GHL antes (un correo es más seguro que una cita), y la cita entra recién al volver a procesar.
-      const primera = { ...entrada, dejarLaCitaParaDespues: acceso.tipo === 'listo' };
+      const conGhl = [...accesos.values()].some((a) => a.tipo === 'listo');
+      const primera = { ...entrada, dejarLaCitaParaDespues: conGhl };
       let r = await conOrganizacion(ambito, () => guardarReunionDeFathom(primera));
       // ── 6 · GoHighLevel (la 123): traer al lead que falta y poner la etiqueta ──
-      r = await pasoEnGhl(ambito, acceso, entrada, r);
+      r = await pasoEnGhl(ambito, orgId, cuentas, accesos, entrada, r);
       return ok({ recibido: true, estado: r.estado, ya_estaba: r.yaEstaba });
     } catch (e) {
       if (esFallaDeLaBase(e)) throw e;
@@ -245,56 +275,96 @@ export async function POST(peticion: Request): Promise<Response> {
   }
 }
 
+interface CuentaDeFathom {
+  id: string;
+  esPorOmision: boolean;
+}
+
 /**
  * El paso en GoHighLevel. Nunca lanza por GHL: lo que pasa queda en `resultado_en_ghl` y la respuesta sigue siendo 200.
  * Sí deja pasar una falla de NUESTRA base al volver a procesar (la ruta decide qué hacer con ella).
  *
- *   · `sin_lead` (era venta, había correo y ningún contacto casó): busca todos los correos en GHL; si queda UN lead
- *     (uno solo en GHL, o uno solo con el nombre del título), lo trae. Haya traído o no, vuelve a procesar la
- *     grabación, ahora con la cita permitida: con el lead traído casa por correo; si no, puede casar por cita y nombre.
- *   · `guardada` (y no repetida): le pone «asistio» al contacto en GHL.
+ *   · `sin_lead` (era venta, había correo y ningún contacto casó): busca todos los correos en el GHL de cada cuenta
+ *     (ARIA: la suya; una empresa: las suyas, la por omisión primero) y se queda en la primera que lo resuelva. Si
+ *     queda UN lead (uno solo en GHL, o uno solo con el nombre del título), lo trae A ESA cuenta. Haya traído o no,
+ *     vuelve a procesar la grabación, ahora con la cita permitida.
+ *   · `guardada` (y no repetida): le pone «asistio» al contacto en el GHL de SU cuenta.
  */
 async function pasoEnGhl(
-  ambito: AmbitoDeUnCliente,
-  acceso: Awaited<ReturnType<typeof resolverAccesoAGhl>>,
+  ambito: Ambito,
+  orgId: string,
+  cuentas: readonly CuentaDeFathom[],
+  accesos: ReadonlyMap<string, Awaited<ReturnType<typeof resolverAccesoAGhl>>>,
   entrada: EntradaDeFathom,
   r: Awaited<ReturnType<typeof guardarReunionDeFathom>>,
 ): Promise<Awaited<ReturnType<typeof guardarReunionDeFathom>>> {
   const recordingId = idDeLaGrabacion(entrada.reunion);
   if (r.yaEstaba || !recordingId) return r;
   if (r.estado !== 'sin_lead' && r.estado !== 'guardada') return r;
-  if (acceso.tipo !== 'listo') {
-    await anotarResultadoEnGhl(ambito, recordingId, `sin_acceso: ${acceso.que}`);
+  const listos = cuentas.flatMap((c) => {
+    const a = accesos.get(c.id);
+    return a && a.tipo === 'listo' ? [{ cuentaId: c.id, acceso: { token: a.token, locationId: a.locationId } as AccesoListo }] : [];
+  });
+  if (listos.length === 0) {
+    const a = accesos.get(cuentas[0]?.id ?? '');
+    await anotarResultadoEnGhl(ambito, recordingId, `sin_acceso: ${a && a.tipo !== 'listo' ? a.que : 'ninguna cuenta con acceso'}`);
     return r;
   }
-  const listo: AccesoListo = { token: acceso.token, locationId: acceso.locationId };
 
   let actual = r;
   if (actual.estado === 'sin_lead' && actual.candidatos.length > 0) {
-    let traido;
-    try {
-      traido = await traerElLeadDeGhl(listo, ambito, actual.candidatos, actual.nombreDelTitulo);
-    } catch (e) {
-      traido = { tipo: 'fallo' as const, texto: e instanceof Error ? e.message : String(e) };
+    const notas: string[] = [];
+    // En GHL se busca con tope de cuentas y de tiempo: la ruta tiene `maxDuration` y la recepción ya quedó guardada.
+    const enGhl = listos.slice(0, MAXIMO_DE_CUENTAS_EN_GHL);
+    const inicio = Date.now();
+    let resuelto = false;
+    for (const [n, { cuentaId, acceso }] of enGhl.entries()) {
+      if (n > 0 && Date.now() - inicio > PLAZO_DE_LA_BUSQUEDA_EN_GHL_MS) {
+        notas.push(`busqueda_cortada: ${enGhl.length - n} cuenta(s) sin buscar en GHL por tiempo`);
+        break;
+      }
+      let traido;
+      try {
+        traido = await traerElLeadDeGhl(acceso, ambitoDeUnCliente(orgId, cuentaId), actual.candidatos, actual.nombreDelTitulo);
+      } catch (e) {
+        traido = { tipo: 'fallo' as const, texto: e instanceof Error ? e.message : String(e) };
+      }
+      const prefijo = listos.length > 1 ? `[${cuentaId.slice(0, 8)}] ` : '';
+      notas.push(
+        prefijo +
+          (traido.tipo === 'traido'
+            ? `traido_de_ghl: ${traido.correo}`
+            : traido.tipo === 'no_esta'
+              ? 'no_esta_en_ghl'
+              : traido.tipo === 'ambiguo'
+                ? `ambiguo_en_ghl: ${traido.texto}`
+                : `busqueda_fallo: ${traido.texto}`),
+      );
+      // Traído o ambiguo cortan (no se adivina entre cuentas). Un FALLO de GHL en una cuenta (un token revocado allá, un
+      // 429) no deja sin buscar a los demás clientes: queda anotado y se sigue (revisión del 2026-12-17).
+      if (traido.tipo === 'traido' || traido.tipo === 'ambiguo') {
+        resuelto = true;
+        break;
+      }
     }
-    const nota =
-      traido.tipo === 'traido'
-        ? `traido_de_ghl: ${traido.correo}`
-        : traido.tipo === 'no_esta'
-          ? 'no_esta_en_ghl'
-          : traido.tipo === 'ambiguo'
-            ? `ambiguo_en_ghl: ${traido.texto}`
-            : `busqueda_fallo: ${traido.texto}`;
+    if (!resuelto && listos.length > enGhl.length) {
+      notas.push(`busqueda_recortada: ${listos.length - enGhl.length} cuenta(s) sin buscar en GHL (tope ${MAXIMO_DE_CUENTAS_EN_GHL})`);
+    }
     actual = await conOrganizacion(ambito, () => guardarReunionDeFathom({ ...entrada, reprocesarSinLead: true }));
-    await anotarResultadoEnGhl(ambito, recordingId, nota);
+    await anotarResultadoEnGhl(ambito, recordingId, notas.join(' · '));
   }
 
   if (actual.estado === 'guardada' && actual.contactoId) {
+    const deSuCuenta = listos.find((l) => l.cuentaId === (actual.cuentaDelLead ?? entrada.cuentaId));
     let texto: string;
-    try {
-      texto = await etiquetarElLead(listo, ambito, actual.contactoId);
-    } catch (e) {
-      texto = `etiqueta_fallo: ${e instanceof Error ? e.message : String(e)}`;
+    if (!deSuCuenta) {
+      texto = 'etiqueta_fallo: la cuenta del lead no tiene acceso a GHL';
+    } else {
+      try {
+        texto = await etiquetarElLead(deSuCuenta.acceso, ambito, actual.contactoId);
+      } catch (e) {
+        texto = `etiqueta_fallo: ${e instanceof Error ? e.message : String(e)}`;
+      }
     }
     if (texto.startsWith('etiqueta_fallo')) console.warn(`fathom/webhook: la grabación ${recordingId}: ${texto}`);
     await anotarResultadoEnGhl(ambito, recordingId, texto);

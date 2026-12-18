@@ -65,7 +65,15 @@ export interface FathomDeLaEmpresa {
   secretos: string[];
   sufijo: string;
   equipo: MiembroDelEquipo[];
+  /**
+   * Sus cuentas activas, la por omisión primero y después las más nuevas: en la base se busca al lead en TODAS (es una
+   * consulta); en GHL, en orden y con tope (`MAXIMO_DE_CUENTAS_EN_GHL`, y el tiempo de la ruta).
+   */
+  cuentas: { id: string; esPorOmision: boolean }[];
 }
+
+/** Cuántas cuentas de una empresa se buscan como mucho en GHL para una grabación (en la base, todas). */
+export const MAXIMO_DE_CUENTAS_EN_GHL = 10;
 
 /**
  * Lo que el webhook necesita de una empresa: sus secretos (descifrados), el sufijo de sus llamadas y su equipo (los
@@ -95,10 +103,21 @@ export async function fathomDeLaEmpresa(db: Trx, orgId: string): Promise<FathomD
     .where('org_id', '=', orgId)
     .where('email', 'is not', null)
     .execute();
+  const cuentas = await db
+    .selectFrom('cuentas')
+    .select(['id', 'es_por_omision'])
+    .where('org_id', '=', orgId)
+    .where('estado', '=', 'activa')
+    .orderBy('es_por_omision', 'desc')
+    // Después de la por omisión, las más nuevas: son las que están arrancando con llamadas.
+    .orderBy('creado_el', 'desc')
+    .execute();
+  if (!cuentas.some((c) => c.es_por_omision)) return null;
   return {
     orgId: fila.id,
     secretos,
     sufijo: fila.fathom_sufijo?.trim() || SUFIJO_DE_ARIA,
     equipo: usuarios.flatMap((u) => (u.email ? [{ id: u.id, email: u.email }] : [])),
+    cuentas: cuentas.map((c) => ({ id: c.id, esPorOmision: c.es_por_omision })),
   };
 }
