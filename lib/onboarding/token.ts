@@ -1,4 +1,6 @@
-// El enlace del onboarding de un comprador (tanda F del nivel 2, 2026-12-17): `app.ariaia.com/onboarding/[token]`.
+// El token del enlace de un comprador (tanda F del nivel 2, 2026-12-17). Desde la tanda G (2026-12-18) es el del enlace
+// de ACTIVACIÓN del Welcome, `app.ariaia.com/welcome/activar/[token]` (`enlaceDeActivacion`, en `enlaceDelExpediente.ts`):
+// la página pública de F1 (`/onboarding/[token]`) se quitó, y el Welcome mismo se abre con sesión.
 //
 // El token lleva la empresa, la cuenta, el contacto y el día en que se emitió, y una firma HMAC con una clave derivada de
 // la clave maestra. Así:
@@ -7,12 +9,11 @@
 //   · vence a los `DIAS_DE_VIGENCIA`: un enlace que quedó en un correo viejo deja de abrir;
 //   · el comprador no escribe su correo ni elige nada: el token ya dice de quién es, y no se mezcla con otro lead.
 //
-// Es un enlace con capacidad (como un enlace de Google Docs para quien lo tenga): quien lo recibe puede llenar ESE
-// onboarding y nada más. No da sesión. Muestra lo que el lead ya respondió (para que lo corrija) y su nombre y correo.
+// Es un enlace con capacidad: quien lo recibe puede activar el Welcome de ESE lead (elegir su contraseña la primera vez)
+// y nada más. El token no da sesión por sí mismo: la abre la activación, una sola vez por lead.
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { claveMaestra } from '../credenciales/cifrado.ts';
-import { origenPublico } from '../mcp/oauth.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -88,9 +89,4 @@ export function leerElToken(token: string, ahora: Date = new Date()): DestinoDel
   const [orgId, cuentaId, contactoId] = partes.slice(0, 3).map(b64AUuid);
   if (!orgId || !cuentaId || !contactoId) return null;
   return { orgId, cuentaId, contactoId };
-}
-
-/** La dirección pública del onboarding, con el origen público de la aplicación (`DOMINIO_ESPERADO`, como el del MCP). */
-export function enlaceDelOnboarding(d: DestinoDelOnboarding, origen = origenPublico()): string {
-  return `${origen.replace(/\/$/, '')}/onboarding/${tokenDelOnboarding(d)}`;
 }

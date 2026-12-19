@@ -30,14 +30,22 @@ export const SECCION_MCP = 'mcp';
 export const CAMINO_MCP = '/mcp';
 
 /**
+ * El Welcome del comprador (tanda G del nivel 2): las 52 preguntas que responde después de pagar, con su sesión. Es del
+ * panel: la activación lleva ahí, y el comprador (el cliente final de nivel 3) no ve otra cosa por ahora. Su activación,
+ * `/welcome/activar/[token]`, es pública (`caminosPublicos.ts`) y el proxy la deja pasar antes de mirar esto.
+ */
+export const CAMINO_WELCOME = '/welcome';
+
+/**
  * La pantalla donde una persona aprueba la conexión de una subcuenta de GoHighLevel al ARIA MCP (Paso 1). Es del panel:
  * GoHighLevel la abre en medio del login, y si el interruptor la apagara la conexión no se podría aprobar nunca.
  */
 export const CAMINO_CONECTAR = '/conectar';
 
-/** Si un camino es del panel (`/mcp` o `/conectar`, o algo debajo), nunca un nombre que sólo empieza igual (`/mcpx`). */
+/** Si un camino es del panel (`/mcp`, `/conectar` o `/welcome`, o algo debajo), nunca un nombre que sólo empieza igual
+ *  (`/mcpx`, `/welcomex`). */
 export function esDelPanel(camino: string): boolean {
-  return [CAMINO_MCP, CAMINO_CONECTAR].some((c) => camino === c || camino.startsWith(`${c}/`));
+  return [CAMINO_MCP, CAMINO_CONECTAR, CAMINO_WELCOME].some((c) => camino === c || camino.startsWith(`${c}/`));
 }
 
 /**

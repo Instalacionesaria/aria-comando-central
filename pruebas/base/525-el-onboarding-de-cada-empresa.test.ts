@@ -8,9 +8,10 @@
 // contacto en la subcuenta de ESA empresa (por fieldKey, que viene en el snapshot) y SUMA `research-iniciar`.
 //
 //   · el token del enlace: lleva empresa, cuenta y contacto, vence, y un token cambiado no vale — mutación: no comparar
-//     la firma, o no mirar el vencimiento;
-//   · la ruta: un token inventado es 404, sin tocar nada;
+//     la firma, o no mirar el vencimiento (desde la tanda G es el de la activación del Welcome; la ruta, en la 529);
 //   · sólo empresas y cuentas activas (la condición del MCP) — mutación: no mirarlo;
+//   · desde la tanda G, el destino (empresa, cuenta, lead) llega del vínculo de la sesión (la 530 prueba la ruta), y
+//     enviado queda en solo lectura: ni un borrador ni un reenvío lo cambian hasta que la empresa lo reabre;
 //   · enviar valida las obligatorias de TODOS los pasos (welcome sólo el último) — mutación: validar un paso; y dice lo
 //     que no pudo leer («Otra» sin código, un número con letras) en lugar de descartarlo;
 //   · enviar guarda ANTES de escribir en GHL, escribe los campos por fieldKey y en la forma de su tipo (número con
@@ -18,8 +19,8 @@
 //     campos por nombre;
 //   · una pregunta oculta por su condición no se envía — mutación: no filtrar las ocultas;
 //   · un borrador no pisa un envío;
-//   · un reenvío seguido no toca GHL; uno después vacía en GHL lo borrado y NO vuelve a poner la etiqueta — mutación:
-//     sin la toma atómica, o etiquetar siempre;
+//   · reabierto, un reenvío seguido no toca GHL; uno después vacía en GHL lo borrado, NO vuelve a poner la etiqueta y
+//     vuelve a solo lectura — mutación: sin la toma atómica, o etiquetar siempre;
 //   · un campo rechazado o un corte pasajero no dejan al cliente sin su Research (la etiqueta va igual, con un reintento);
 //   · `leer_ficha_de_cliente_2` lee el onboarding de la empresa (y ya no es sólo de ARIA);
 //   · `abrir_corrida` del Brief lleva el enlace de onboarding del lead (ARIA: welcome.ariaia.com).
@@ -32,10 +33,17 @@ import type { Client } from 'pg';
 import { conectar, cerrarTodo, unaFila } from '../apoyo/conexiones.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 import { cifrar } from '../../lib/credenciales/cifrado.ts';
+import { conOrganizacion } from '../../lib/datos/contexto.ts';
+import { ambitoDeUnCliente } from '../../lib/negocio/ambitoDelCliente.ts';
 import { DIAS_DE_VIGENCIA, leerElToken, tokenDelOnboarding } from '../../lib/onboarding/token.ts';
-import { abrirElOnboarding, enviarElOnboarding, guardarElBorrador, ETIQUETA_DEL_RESEARCH } from '../../lib/onboarding/enviar.ts';
+import {
+  abrirElOnboarding,
+  enviarElOnboarding,
+  guardarElBorrador,
+  reabrirElOnboarding,
+  ETIQUETA_DEL_RESEARCH,
+} from '../../lib/onboarding/enviar.ts';
 import { ONBOARDING_DE_ARIA, enlaceDelOnboardingDeLaCorrida } from '../../lib/onboarding/enlaceDelExpediente.ts';
-import { GET as abrirRuta } from '../../app/api/onboarding/[token]/route.ts';
 
 const SLUG = 'mu-525';
 const LOCATION = 'loc525AbCdEfGhIjKlMn';
@@ -46,6 +54,9 @@ let lead: string;
 let lead2: string;
 let ids = { rubro: '', facturacion: '', canales: '', obstaculo: '', tiempoRespuesta: '', fuente: '' };
 const GHL_LEAD = 'ghl525LeadAbCdEf';
+
+/** El destino de un lead de esta empresa: lo que `/api/welcome` saca del vínculo de la sesión. */
+const destino = (contactoId: string) => ({ orgId: org, cuentaId: cuenta, contactoId });
 
 async function limpiar(): Promise<void> {
   const o = await unaFila<{ id: string }>(admin, `select id from identidad.organizaciones where slug = $1`, [SLUG]);
@@ -156,26 +167,25 @@ test('el token lleva empresa, cuenta y contacto, vence, y uno cambiado no vale',
   assert.equal(leerElToken(token, new Date(Date.now() + (DIAS_DE_VIGENCIA + 2) * dia)), null, 'un enlace vencido abrió');
   const delFuturo = tokenDelOnboarding({ orgId: org, cuentaId: cuenta, contactoId: lead }, new Date(Date.now() + 10 * dia));
   assert.equal(leerElToken(delFuturo), null);
-  const r = await abrirRuta(new Request('https://x.test/api/onboarding/x'), {
-    params: Promise.resolve({ token: `${partes.slice(0, 4).join('.')}.AAAAAAAAAAAAAAAAAAAAAAAA` }),
-  });
-  assert.equal(r.status, 404, 'un token con la firma inventada se abrió');
 });
 
 test('abrir trae el nombre del lead, un borrador se retoma, y una empresa inactiva no abre (ni guarda ni envía)', async () => {
-  const token = tokenDelOnboarding({ orgId: org, cuentaId: cuenta, contactoId: lead });
-  const abierto = await abrirElOnboarding(token);
+  const d = destino(lead);
+  const abierto = await abrirElOnboarding(d);
   assert.equal(abierto?.nombreDelLead, 'Comprador 525');
-  assert.equal(abierto?.respuestas.email, 'comprador525@ejemplo.test', 'no se ofreció el correo que ya se sabe');
-  assert.equal(await guardarElBorrador(token, { brief_rubro: 'Educación' }), true);
-  assert.equal((await abrirElOnboarding(token))?.respuestas.brief_rubro, 'Educación');
+  // Lo que ya se sabe se ofrece para confirmar, no como respuesta (tanda G).
+  assert.equal(abierto?.prerelleno.email, 'comprador525@ejemplo.test', 'no se ofreció el correo que ya se sabe');
+  assert.equal(abierto?.respuestas.email, undefined, 'el correo del contacto pasó por respuesta sin que el comprador lo confirmara');
+  assert.equal(abierto?.soloLectura, false);
+  assert.equal(await guardarElBorrador(d, { brief_rubro: 'Educación' }), 'guardado');
+  assert.equal((await abrirElOnboarding(d))?.respuestas.brief_rubro, 'Educación');
 
   // La misma condición que el MCP: empresa activa y cuenta activa.
   await admin.query(`update identidad.organizaciones set activa = false where id = $1`, [org]);
   try {
-    assert.equal(await abrirElOnboarding(token), null, 'una empresa dada de baja abrió su onboarding');
-    assert.equal(await guardarElBorrador(token, { brief_rubro: 'Bienestar' }), false);
-    const r = await enviarElOnboarding(token, completas(), { escribir: async () => assert.fail('escribió'), etiquetar: async () => assert.fail('etiquetó') });
+    assert.equal(await abrirElOnboarding(d), null, 'una empresa dada de baja abrió su onboarding');
+    assert.equal(await guardarElBorrador(d, { brief_rubro: 'Bienestar' }), 'no_existe');
+    const r = await enviarElOnboarding(d, completas(), { escribir: async () => assert.fail('escribió'), etiquetar: async () => assert.fail('etiquetó') });
     assert.equal(r.tipo, 'no_existe');
   } finally {
     await admin.query(`update identidad.organizaciones set activa = true where id = $1`, [org]);
@@ -183,7 +193,7 @@ test('abrir trae el nombre del lead, un borrador se retoma, y una empresa inacti
 });
 
 test('enviar valida TODOS los pasos, y dice qué no pudo leer', async () => {
-  const token = tokenDelOnboarding({ orgId: org, cuentaId: cuenta, contactoId: lead });
+  const token = destino(lead);
   const nunca = { escribir: async () => assert.fail('escribió en GHL'), etiquetar: async () => assert.fail('etiquetó') };
   const sinLeads = completas();
   delete sinLeads.brief_leads_mes; // obligatoria del paso 3
@@ -198,7 +208,7 @@ test('enviar valida TODOS los pasos, y dice qué no pudo leer', async () => {
 });
 
 test('enviar guarda primero, escribe los campos por fieldKey y en su tipo, y la etiqueta después', async () => {
-  const token = tokenDelOnboarding({ orgId: org, cuentaId: cuenta, contactoId: lead });
+  const token = destino(lead);
   ids = {
     rubro: await campo('brief_rubro', 'SINGLE_OPTIONS'),
     facturacion: await campo('brief_facturacion_actual', 'NUMERICAL'),
@@ -253,20 +263,36 @@ test('enviar guarda primero, escribe los campos por fieldKey y en su tipo, y la 
     [lead],
   );
   assert.match(fila?.ficha_html ?? '', /Negocio 525/);
+  // La ficha 2 sale por reglas (G4), con la marca de la empresa que le vendió (`Mu 525`), no la de ARIA.
+  assert.match(fila?.ficha_html ?? '', /<title>Ficha de cliente 2 · Comprador 525 · Mu 525<\/title>/);
+  assert.match(fila?.ficha_html ?? '', /armada por reglas/);
+  assert.match(fila?.ficha_html ?? '', /Arranca en (Foundations|Grow|Sales|Scale)/);
   assert.match(fila?.ficha_html ?? '', /Dependo de referidos/);
   assert.match(fila?.ficha_html ?? '', /\(en USD\)/, 'la ficha no dice en qué moneda están los montos');
   assert.doesNotMatch(fila?.ficha_html ?? '', /\{moneda\}/);
   assert.equal(fila?.en_ghl.resultado, 'escrito');
   assert.equal(fila?.en_ghl.etiqueta, 'puesta');
 
-  // Un borrador después del envío no lo pisa.
-  await guardarElBorrador(token, { brief_rubro: 'Educación' });
+  // Enviado, queda en solo lectura: un borrador no lo pisa, y abrirlo lo dice (sin prerrelleno: ya es lo suyo).
+  assert.equal(await guardarElBorrador(token, { brief_rubro: 'Educación' }), 'solo_lectura');
   const despues = await unaFila<{ r: string }>(admin, `select respuestas->>'brief_rubro' as r from negocio.onboardings where contacto_id = $1`, [lead]);
   assert.equal(despues?.r, 'Salud y clínicas', 'un borrador pisó lo enviado');
+  const abierto = await abrirElOnboarding(token);
+  assert.equal(abierto?.soloLectura, true);
+  assert.equal(abierto?.enviado, true);
+  assert.deepEqual(abierto?.prerelleno, {});
 });
 
-test('un reenvío seguido no toca GHL; uno después corrige, vacía lo borrado y no vuelve a disparar el Research', async () => {
-  const token = tokenDelOnboarding({ orgId: org, cuentaId: cuenta, contactoId: lead });
+test('reabierto, un reenvío seguido no toca GHL; uno después corrige, vacía lo borrado y no vuelve a disparar el Research', async () => {
+  const token = destino(lead);
+  const nunca = { escribir: async () => assert.fail('un reenvío sin reabrir escribió en GHL'), etiquetar: async () => assert.fail('etiquetó') };
+  // Sin reabrir, no se reenvía: solo lectura.
+  assert.deepEqual(await enviarElOnboarding(token, completas({ brief_obstaculo: 'Otra cosa.' }), nunca, new Date(Date.now() + 120_000)), { tipo: 'solo_lectura' });
+  // La empresa lo reabre (una vez: la segunda no hace nada).
+  const ambito = ambitoDeUnCliente(org, cuenta);
+  assert.equal(await conOrganizacion(ambito, () => reabrirElOnboarding(lead)), 'reabierto');
+  assert.equal(await conOrganizacion(ambito, () => reabrirElOnboarding(lead)), 'nada_que_reabrir');
+  assert.equal((await abrirElOnboarding(token))?.soloLectura, false, 'reabierto, sigue en solo lectura');
   const seguido = await enviarElOnboarding(
     token,
     completas({ brief_obstaculo: 'Otra cosa.' }),
@@ -307,10 +333,12 @@ test('un reenvío seguido no toca GHL; uno después corrige, vacía lo borrado y
   );
   assert.equal(fila?.o, null, 'el reenvío no guardó la última versión');
   assert.equal(fila?.en_ghl.etiqueta, 'puesta', 'se perdió que el Research ya se disparó');
+  assert.equal((fila?.en_ghl as Record<string, unknown>).reabierto_el, undefined, 'el reenvío no volvió a solo lectura');
+  assert.equal((await abrirElOnboarding(token))?.soloLectura, true);
 });
 
 test('si GHL rechaza los campos, la etiqueta va igual (con un reintento) y el fallo queda anotado', async () => {
-  const token = tokenDelOnboarding({ orgId: org, cuentaId: cuenta, contactoId: lead2 });
+  const token = destino(lead2);
   const orden: string[] = [];
   const r = await enviarElOnboarding(token, completas({ brief_obstaculo: 'Segundo lead.' }), {
     escribir: async () => {
@@ -351,14 +379,15 @@ test('leer_ficha_de_cliente_2 lee el onboarding de la empresa', async () => {
     const r = await unaFila<{ r: { ok: boolean; valor: string | null; fuente?: string } }>(admin, `select agentes.leer_ficha_de_cliente_2($1) as r`, [c.id]);
     assert.equal(r?.r.ok, true);
     assert.equal(r?.r.fuente, 'onboarding');
-    assert.match(r?.r.valor ?? '', /Ficha de cliente 2 · Negocio 525/);
+    assert.match(r?.r.valor ?? '', /Ficha de cliente 2 · Comprador 525 · Mu 525/);
   } finally {
     await admin.query('rollback');
   }
 
-  // La corrida del Brief lleva el enlace de onboarding del lead (las demás empresas: el de la plataforma; ARIA: welcome).
+  // La corrida del Brief lleva el enlace de onboarding del lead (las demás empresas: desde la tanda G, la activación del
+  // Welcome en la plataforma, con el mismo token; ARIA: welcome).
   const inquilino = { conexionId: randomUUID(), usuarioId: randomUUID(), orgId: org, cuentaId: cuenta, locationId: LOCATION, limitado: false, esDeLaPrincipal: false };
   const enlace = await enlaceDelOnboardingDeLaCorrida(inquilino, c.id);
-  assert.ok(enlace?.includes(`/onboarding/${tokenDelOnboarding({ orgId: org, cuentaId: cuenta, contactoId: lead })}`), String(enlace));
+  assert.ok(enlace?.endsWith(`/welcome/activar/${tokenDelOnboarding({ orgId: org, cuentaId: cuenta, contactoId: lead })}`), String(enlace));
   assert.equal(await enlaceDelOnboardingDeLaCorrida({ ...inquilino, esDeLaPrincipal: true }, c.id), ONBOARDING_DE_ARIA);
 });

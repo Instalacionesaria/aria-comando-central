@@ -144,6 +144,8 @@ export interface CuentaDeLaSesion {
   esPorOmision: boolean;
   estado: 'activa' | 'pausada';
   esPrueba: boolean;
+  /** La cuenta de nivel 3 que creó la activación del Welcome de un comprador (145): no tiene GHL propio. */
+  esDeComprador?: boolean;
 }
 
 export interface CuentasDeLaSesion {
@@ -351,6 +353,11 @@ export async function resolverSesion(token: string | undefined): Promise<Context
           q.where('c.id', 'in', db.selectFrom('usuarios_cuentas as uc').select('uc.cuenta_id').where('uc.usuario_id', '=', fila.usuario_id)),
         )
         .select(['c.id', 'c.nombre', 'c.zona_horaria', 'c.es_por_omision', 'c.estado', 'c.es_prueba'])
+        .select((eb) =>
+          eb
+            .exists(eb.selectFrom('compradores as cp').select('cp.cuenta_id').whereRef('cp.org_id', '=', 'c.org_id').whereRef('cp.cuenta_id', '=', 'c.id'))
+            .as('es_de_comprador'),
+        )
         .orderBy('c.es_por_omision', 'desc')
         .orderBy('c.alta_el')
         .orderBy('c.id')
@@ -362,6 +369,7 @@ export async function resolverSesion(token: string | undefined): Promise<Context
       esPorOmision: c.es_por_omision,
       estado: c.estado === 'pausada' ? 'pausada' : 'activa',
       esPrueba: c.es_prueba,
+      esDeComprador: Boolean(c.es_de_comprador),
     }));
     const activa =
       fila.cuenta_activa !== null && visibles.some((c) => c.id === fila.cuenta_activa) ? fila.cuenta_activa : null;

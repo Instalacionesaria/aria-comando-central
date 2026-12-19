@@ -51,6 +51,7 @@ import {
 import { conIdentidad } from '../../../../lib/datos/capa.ts';
 import { menuPorDepartamentos } from '../../../../lib/autorizacion/departamentos.ts';
 import { SECCIONES_DEL_CLIENTE } from '../../../../lib/autorizacion/cliente.ts';
+import { tieneWelcome } from '../../../../lib/welcome/vinculo.ts';
 
 /**
  * ¿Quién soy? Responde 200 **siempre**, con o sin sesión.
@@ -71,6 +72,15 @@ export async function GET(peticion: Request): Promise<Response> {
      `esDeLaPrincipal`, que explica por qué la pregunta es sobre la organización PROPIA. */
   const deLaPrincipal = esDeLaPrincipal(contexto);
   const menu = menuVisible(contexto.permisos, contexto.alcance, deLaPrincipal);
+  /* ¿Tiene un Welcome? (tanda G del nivel 2) Sólo el comprador: un cliente final con el vínculo que dejó la activación.
+     Si no se pudo preguntar, `false`: el menú no ofrece la entrada, y esta ruta sigue respondiendo 200 —un parpadeo de
+     la base no tiene que parecer «no hay sesión»—. */
+  let conWelcome = false;
+  try {
+    conWelcome = contexto.cuentas.limitado ? await tieneWelcome(contexto) : false;
+  } catch {
+    conWelcome = false;
+  }
 
   return ok({
     autenticado: true,
@@ -173,6 +183,7 @@ export async function GET(peticion: Request): Promise<Response> {
         nombre: c.nombre,
         estado: c.estado,
         esPorOmision: c.esPorOmision,
+        esDeComprador: c.esDeComprador === true,
       })),
     },
     /** Las pantallas que el foco en un cliente filtra (`SECCIONES_DEL_CLIENTE`). En las demás, la cabecera dice
@@ -193,6 +204,9 @@ export async function GET(peticion: Request): Promise<Response> {
     puedeDesactivarPersonas: contexto.permisos.has('usuarios.desactivar'),
     puedeCrearEmpresas: contexto.permisos.has('organizaciones.crear'),
     puedeEditarEmpresas: contexto.permisos.has('organizaciones.editar'),
+    /** El Welcome del comprador (tanda G): la barra lo muestra debajo de «ARIA MCP» sólo con esto. Sale del vínculo de
+     *  la sesión, la MISMA lectura que usa `/api/welcome`, así que la entrada no se ofrece a quien recibiría un 404. */
+    tieneWelcome: conWelcome,
   });
 }
 

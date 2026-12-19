@@ -162,6 +162,8 @@ export interface OnboardingDelPanel {
   researchDisparado: boolean;
   /** Por qué no quedó escrito, en una línea. */
   motivo: string | null;
+  /** «Reabrir» (tanda G): el comprador lo puede volver a editar hasta que lo reenvíe. */
+  reabierto: boolean;
 }
 
 export const TOPE_DE_ONBOARDINGS = 50;
@@ -176,9 +178,11 @@ export async function onboardingsDelPanel(): Promise<OnboardingDelPanel[]> {
     resultado: string | null;
     etiqueta: string | null;
     motivo: string | null;
+    reabierto: boolean;
   }>`
     select o.contacto_id, o.cuenta_id, k.nombre as lead, o.enviado_el,
            o.en_ghl->>'resultado' as resultado, o.en_ghl->>'etiqueta' as etiqueta,
+           (o.en_ghl->>'reabierto_el') is not null as reabierto,
            left(coalesce(o.en_ghl->>'motivo',
                          case when o.en_ghl->'campos_fallo' <> 'null'::jsonb then 'GHL rechazó los campos' end,
                          case when o.en_ghl->'etiqueta_fallo' <> 'null'::jsonb then 'GHL no puso la etiqueta' end), 200) as motivo
@@ -195,7 +199,22 @@ export async function onboardingsDelPanel(): Promise<OnboardingDelPanel[]> {
     resultado: f.resultado,
     researchDisparado: f.etiqueta === 'puesta',
     motivo: f.resultado === 'escrito' ? null : f.motivo,
+    reabierto: f.reabierto,
   }));
+}
+
+/**
+ * La ficha de cliente 2 de un onboarding ENVIADO (su HTML), para «Ver ficha 2» del panel (tanda G). Del ámbito abierto:
+ * la ruta lo abre con el de la sesión, así que sólo de una cuenta que la sesión ve. `null` si no hay.
+ */
+export async function fichaDelOnboarding(contactoId: string): Promise<string | null> {
+  const fila = await datos()
+    .selectFrom('onboardings')
+    .select('ficha_html')
+    .where('contacto_id', '=', contactoId)
+    .where('enviado_el', 'is not', null)
+    .executeTakeFirst();
+  return fila?.ficha_html ?? null;
 }
 
 /**

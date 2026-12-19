@@ -257,11 +257,22 @@ test('ADR-0202 · todo manejador de ruta abre el contexto de su organización', 
     // organización de control. Está en `ARCHIVOS_AUTORIZADOS` y `CRUZAN_LOS_DOS_DOMINIOS` con su
     // justificación; la ruta es una cáscara con autenticación propia.
     if (ruta === 'app/api/sonda/route.ts') continue;
-    // El onboarding del comprador (tanda F): la misma forma. La ruta sólo compara la firma del token; abrir, guardar y
-    // enviar están en `lib/onboarding/enviar.ts`, que SÍ abre el contexto de la organización del token (se afirma acá).
-    if (ruta === 'app/api/onboarding/[token]/route.ts') {
+    // El Welcome del comprador (tanda G): la ruta pasa por el portero y lee el vínculo de la sesión; abrir, guardar y
+    // enviar están en `lib/onboarding/enviar.ts`, que SÍ abre el contexto de la cuenta VENDEDORA del vínculo (se afirma
+    // acá). No es `ambitoDe(contexto)` a propósito: la sesión es la de la cuenta de nivel 3 del comprador, y el lead vive
+    // en la cuenta que le vendió. Por eso tampoco abre el contexto en la ruta misma (la 265 lo exigiría con `ambitoDe(`).
+    if (ruta === 'app/api/welcome/route.ts') {
       const lib = archivosFuente(['lib']).find((a) => a.ruta === 'lib/onboarding/enviar.ts');
-      assert.match(lib?.limpio ?? '', /\bconOrganizacion\s*\(/, 'lib/onboarding/enviar.ts dejó de abrir el contexto');
+      assert.match(lib?.limpio ?? '', /\bconOrganizacion\(ambitoDeUnCliente\(/, 'lib/onboarding/enviar.ts dejó de abrir el contexto de la cuenta vendedora');
+      const ruta_ = archivosFuente(['app']).find((a) => a.ruta === ruta);
+      assert.match(ruta_?.limpio ?? '', /vinculoDeLaSesion\(contexto\)/, 'el Welcome no saca el destino del vínculo de la sesión');
+      continue;
+    }
+    // La activación del Welcome (tanda G): la misma forma. La ruta sólo compara la firma del token; leer al lead y
+    // activar están en `lib/welcome/activar.ts`, que SÍ abre el contexto de la organización del token (se afirma acá).
+    if (ruta === 'app/api/welcome/activar/[token]/route.ts') {
+      const lib = archivosFuente(['lib']).find((a) => a.ruta === 'lib/welcome/activar.ts');
+      assert.match(lib?.limpio ?? '', /\bconOrganizacion\s*\(/, 'lib/welcome/activar.ts dejó de abrir el contexto');
       continue;
     }
     // Los proxies autenticados que no tocan la base. No hay contexto que abrir porque no hay

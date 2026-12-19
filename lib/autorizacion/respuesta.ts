@@ -64,6 +64,9 @@ export const RECHAZOS = {
   cliente_principal: 409,
   // ARIA MCP (Paso 2): alguien subió otra versión de un documento de un agente mientras la persona miraba la anterior.
   version_desactualizada: 409,
+  // El Welcome del comprador (tanda G del nivel 2): ya lo envió y queda en solo lectura hasta que su empresa lo reabra.
+  // Un CONFLICTO con el estado, no un permiso: es su Welcome, pero ya no se edita.
+  solo_lectura: 409,
   // 08 § 5.3. DECISIÓN: la especificación es el único lugar donde da un 403 SIN código de
   // cuerpo —"responder 403 'Origen no permitido'"—, y justo es el que el cliente no podría
   // distinguir de los otros cinco. Se le pone código.

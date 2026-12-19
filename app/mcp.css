@@ -35,6 +35,8 @@
 
 .mcp-nav .mcp-pestana { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; }
 .mcp-nav .mcp-pestana[aria-current='page'] { background: var(--bg-float); color: var(--txt); }
+/* Las pestañas de las OTRAS páginas son enlaces (`BarraDelPanel.jsx`, tanda G): sin el subrayado del enlace. */
+.mcp-nav a.mcp-pestana { text-decoration: none; }
 
 .mcp-main {
   grid-area: main;
@@ -308,10 +310,12 @@
 .mcp-adaptar textarea { width: 100%; font: inherit; }
 .mcp-preguntas { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 
-/* El onboarding del comprador (tanda F del nivel 2, 2026-12-17): la página pública `/onboarding/[token]`. Reusa los
-   campos, las opciones y los botones del panel; esto es sólo su armazón. */
+/* El Welcome del comprador (tanda F del nivel 2, 2026-12-17). Reusa los campos, las opciones y los botones del panel;
+   esto es sólo su armazón. `.ob-lienzo` es el de una página suelta (la activación, `/welcome/activar/[token]`); el
+   Welcome mismo va dentro del armazón del panel (`.ob-en-panel`, tanda G), que es el que se desplaza y pone el margen. */
 .ob-lienzo { height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
 .ob-pagina { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; display: flex; flex-direction: column; gap: 18px; }
+.ob-en-panel .ob-pagina { padding: 0; }
 .ob-cabeza { display: flex; flex-direction: column; gap: 8px; }
 .ob-ceja { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; color: var(--accent); }
 .ob-titulo { margin: 0; font-size: 26px; font-weight: 700; color: var(--txt); }
@@ -333,6 +337,27 @@
 .ob-acciones { justify-content: flex-end; }
 .ob-subtitulo:focus { outline: none; }
 .ob-pregunta { min-width: 0; }
+/* El prerrelleno (tanda G): lo que sale de la llamada, marcado hasta que el comprador lo confirma. */
+.ob-de-tu-llamada {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.ob-pregunta.ob-prerellenada { padding-left: 12px; border-left: 2px solid var(--accent); }
+.ob-confirmar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; border-top: 1px solid var(--line); }
+.ob-confirmar .aj-ayuda { margin: 0; flex: 1 1 260px; }
+/* La solo lectura (tanda G): lo enviado, para leer. */
+.ob-leido { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.ob-leido-fila { display: flex; flex-direction: column; gap: 2px; }
+.ob-leido dt { font-size: 13px; font-weight: 600; color: var(--txt); }
+.ob-leido dd { margin: 0; font-size: 13px; color: var(--txt-dim); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ob-leido dd.sin-respuesta { color: var(--txt-faint); font-style: italic; }
 /* En el teléfono, iOS amplía la página al enfocar un campo con letra menor a 16 px (como `app/closer.css`). */
 @media (max-width: 760px) {
   .ob-pagina .fd-campo input, .ob-pagina .fd-campo textarea { font-size: 16px; }

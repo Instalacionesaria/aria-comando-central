@@ -1,9 +1,18 @@
-// El onboarding del comprador de una empresa, de punta a punta (tanda F del nivel 2, 2026-12-17).
+// El onboarding del comprador de una empresa, de punta a punta (tanda F del nivel 2, 2026-12-17; desde la tanda G,
+// 2026-12-18, el Welcome con sesión de `app.ariaia.com/welcome`).
 //
-//   · `abrirElOnboarding`: lo que la página necesita para mostrarse (el nombre del lead, el borrador, si ya lo envió).
-//   · `guardarElBorrador`: las respuestas a medias, para retomarlas.
+//   · `abrirElOnboarding`: lo que la página necesita para mostrarse (el nombre del lead, el borrador, el prerrelleno de
+//     la ficha 1 con los pasos ya confirmados, y si ya lo envió y queda en solo lectura).
+//   · `guardarElBorrador`: las respuestas a medias y los pasos confirmados, para retomarlos.
 //   · `enviarElOnboarding`: valida TODOS los pasos, guarda las respuestas y la ficha de cliente 2 en la base, escribe los
-//     campos del contacto en la subcuenta de esa empresa y SUMA `research-iniciar`.
+//     campos del contacto en la subcuenta de esa empresa y SUMA `research-iniciar`. Después queda en solo lectura.
+//   · `reabrirElOnboarding`: «Reabrir» del panel: vuelve a editable un Welcome enviado, sin volver a disparar el Research.
+//
+// ── DE QUIÉN ES: EL DESTINO ──────────────────────────────────────────────────
+//
+// Todas reciben el DESTINO (la empresa, la cuenta vendedora y el lead). Desde la tanda G no sale de un token: lo saca la
+// ruta del vínculo de la sesión (`lib/welcome/vinculo.ts`, `identidad.compradores`), nunca de algo que mande el
+// navegador. Acá se vuelve a mirar que la empresa y la cuenta sigan activas y no sean la principal (`vigente`).
 //
 // ── EL ORDEN DE ENVIAR, Y POR QUÉ ────────────────────────────────────────────
 //
@@ -11,18 +20,31 @@
 // `negocio.onboardings`. Por eso primero se guarda en la base y recién después se escribe en GHL: al revés, el Research
 // podría arrancar sin la ficha (le pasó a ARIA con el n8n, que ponía la etiqueta antes de escribir el html).
 //
-// ── LO QUE FRENA EL ABUSO DE UN ENLACE PÚBLICO ───────────────────────────────
+// ── LO QUE FRENA EL ABUSO ────────────────────────────────────────────────────
 //
 //   · sólo empresas y cuentas ACTIVAS, y nunca la principal (ARIA tiene welcome): la misma condición que el MCP;
 //   · un envío por contacto por `ESPERA_ENTRE_ENVIOS_S`: la toma es atómica (el upsert sólo pisa si el anterior es viejo),
 //     así que un bucle de POST no se convierte en un bucle de llamadas a GHL con la credencial de la empresa;
-//   · la etiqueta se pone UNA vez: un reenvío corrige las respuestas y los campos, pero no vuelve a disparar el Research.
+//   · la etiqueta se pone UNA vez: un reenvío (después de «Reabrir») corrige las respuestas y los campos, pero no vuelve a
+//     disparar el Research.
+//
+// ── LA SOLO LECTURA Y «REABRIR» (tanda G) ────────────────────────────────────
+//
+// Enviado, el Welcome queda en solo lectura: ni el borrador ni un reenvío lo cambian (la condición va dentro del upsert,
+// atómica). «Reabrir» anota `reabierto_el` en `en_ghl` —sin migración: es lo que el panel ya lee de cada envío— y deja
+// la ficha 2 y `enviado_el` como estaban, así que el Research y el Estratega siguen leyendo la ficha mientras el
+// comprador corrige. El próximo envío borra la marca y vuelve a solo lectura.
+//
+// Mientras está reabierto, el borrador del comprador NO pisa lo enviado: va aparte, en `en_ghl.borrador_reabierto`, y
+// `respuestas` sigue siendo lo que envió (lo mismo que dicen la ficha 2 y lo escrito en GHL). Así, si el comprador
+// corrige a medias y nunca reenvía, nada queda a medias, y «Reintentar» sigue sirviendo: escribe en GHL lo ENVIADO,
+// nunca el borrador. El reenvío borra las dos marcas.
 //
 // ── LOS DOS DOMINIOS (ADR-0209) ──────────────────────────────────────────────
 //
 // De identidad sólo se LEE (que la empresa y la cuenta sigan activas, y su acceso a GHL). La escritura de la base es una
 // sola, en negocio, antes de GHL. Si GHL falla después, las respuestas y la ficha ya quedaron: el resultado se anota en
-// `en_ghl`, y reenviar el formulario lo vuelve a intentar. No hay nada a medias que deshacer.
+// `en_ghl`, y «Reintentar» del panel lo vuelve a intentar. No hay nada a medias que deshacer.
 
 import { sql } from 'kysely';
 import { conIdentidad } from '../datos/capa.ts';
@@ -30,8 +52,11 @@ import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { resolverAccesoAGhl } from '../credenciales/resolver.ts';
 import { escribirCamposDelContacto, ponerEtiquetas } from '../ghl/cliente.ts';
 import { ambitoDeUnCliente } from '../negocio/ambitoDelCliente.ts';
-import { camposParaGhl, fichaDeCliente2, limpiar, validar, type CampoDeLaCuenta, type Respuestas } from './respuestas.ts';
-import { leerElToken, type DestinoDelOnboarding } from './token.ts';
+import { PASOS_DEL_ONBOARDING } from './formulario.ts';
+import { leerPrerrelleno } from './prerellenoDelLead.ts';
+import { fichaDeCliente2PorReglas } from './fichaDeCliente2.ts';
+import { camposParaGhl, limpiar, validar, type CampoDeLaCuenta, type Respuestas } from './respuestas.ts';
+import type { DestinoDelOnboarding } from './token.ts';
 
 /** La etiqueta que dispara al Research en GHL. */
 export const ETIQUETA_DEL_RESEARCH = 'research-iniciar';
@@ -43,26 +68,41 @@ export const ESPERA_ENTRE_ENVIOS_S = 60;
  *  espacio después de cada `:` y `,`: este tope deja ese margen. */
 export const TOPE_DE_LAS_RESPUESTAS = 190_000;
 
+/** Dónde guarda el borrador los pasos que el comprador ya confirmó. No es una pregunta: `limpiar()` lo descarta, así
+ *  que nunca llega a lo enviado, a la ficha ni a GHL. */
+export const CLAVE_DE_LOS_CONFIRMADOS = '_confirmados';
+
+/** La marca de «Reabrir», dentro de `en_ghl`. */
+const REABIERTO = 'reabierto_el';
+
+/** El borrador del comprador mientras está reabierto, dentro de `en_ghl`: aparte de lo enviado, que no se pisa. */
+export const BORRADOR_REABIERTO = 'borrador_reabierto';
+
 export interface OnboardingAbierto {
   nombreDelLead: string | null;
+  /** El borrador (o lo enviado): lo del comprador. Manda sobre el prerrelleno. */
   respuestas: Respuestas;
+  /** Lo de la ficha 1 y del contacto que el borrador todavía no tiene, en los pasos sin confirmar. Vacío si ya se envió
+   *  alguna vez: lo que está ahí ya lo respondió el comprador. */
+  prerelleno: Respuestas;
+  /** Los pasos (su índice en `PASOS_DEL_ONBOARDING`) cuyo prerrelleno el comprador ya confirmó. */
+  confirmados: number[];
+  /** Se envió alguna vez. */
   enviado: boolean;
+  /** Enviado y no reabierto: la página lo muestra sin poder editarlo, y guardar o enviar se rechaza. */
+  soloLectura: boolean;
 }
 
-/** El destino del token si su empresa y su cuenta siguen activas y no es la principal; si no, `null` (un 404). */
-async function destinoVigente(token: string): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean } | null> {
-  const d = leerElToken(token);
-  if (!d) return null;
-  return vigente(d);
-}
-
-/** La misma condición que el MCP: empresa activa (y no la principal) y cuenta activa. */
-async function vigente(d: DestinoDelOnboarding): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean } | null> {
+/** La misma condición que el MCP: empresa activa (y no la principal) y cuenta activa. También la usa `lib/welcome`.
+ *  `empresa` es el nombre de la empresa que le vendió: la marca de la ficha de cliente 2. */
+export async function vigente(
+  d: DestinoDelOnboarding,
+): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean; empresa: string } | null> {
   const fila = await conIdentidad((db) =>
     db
       .selectFrom('cuentas as cu')
       .innerJoin('organizaciones as o', 'o.id', 'cu.org_id')
-      .select(['cu.es_por_omision'])
+      .select(['cu.es_por_omision', 'o.nombre'])
       .where('cu.id', '=', d.cuentaId)
       .where('cu.org_id', '=', d.orgId)
       .where('cu.estado', '=', 'activa')
@@ -70,65 +110,135 @@ async function vigente(d: DestinoDelOnboarding): Promise<{ d: DestinoDelOnboardi
       .where('o.es_principal', '=', false)
       .executeTakeFirst(),
   );
-  return fila ? { d, esPorOmision: fila.es_por_omision } : null;
+  return fila ? { d, esPorOmision: fila.es_por_omision, empresa: fila.nombre } : null;
 }
 
-/** Lo que necesita la página, o `null` si el token no vale o el lead ya no existe. */
-export async function abrirElOnboarding(token: string): Promise<OnboardingAbierto | null> {
-  const v = await destinoVigente(token);
+function estaReabierto(enGhl: unknown): boolean {
+  return Boolean(enGhl && typeof enGhl === 'object' && (enGhl as Record<string, unknown>)[REABIERTO]);
+}
+
+/** El borrador de la reapertura, si el comprador ya guardó alguno. */
+function borradorReabierto(enGhl: unknown): Record<string, unknown> | undefined {
+  if (!enGhl || typeof enGhl !== 'object') return undefined;
+  const b = (enGhl as Record<string, unknown>)[BORRADOR_REABIERTO];
+  return b && typeof b === 'object' && !Array.isArray(b) ? (b as Record<string, unknown>) : undefined;
+}
+
+/** Los pasos confirmados como los guarda el borrador: índices válidos, sin repetir, en orden. */
+export function pasosConfirmados(crudos: unknown): number[] {
+  if (!Array.isArray(crudos)) return [];
+  const validos = crudos.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < PASOS_DEL_ONBOARDING.length);
+  return [...new Set(validos)].sort((a, b) => a - b);
+}
+
+/** El paso de una clave del formulario (su índice en `PASOS_DEL_ONBOARDING`), o `undefined`. */
+function pasoDeLaClave(clave: string): number | undefined {
+  const i = PASOS_DEL_ONBOARDING.findIndex((p) => p.preguntas.some((q) => q.clave === clave));
+  return i >= 0 ? i : undefined;
+}
+
+/** Lo que el lead respondió, el borrador separado de sus pasos confirmados. */
+function delBorrador(guardadas: unknown): { respuestas: Respuestas; confirmados: number[] } {
+  const g = guardadas && typeof guardadas === 'object' && !Array.isArray(guardadas) ? (guardadas as Record<string, unknown>) : {};
+  const { [CLAVE_DE_LOS_CONFIRMADOS]: crudos, ...resto } = g;
+  return { respuestas: resto as Respuestas, confirmados: pasosConfirmados(crudos) };
+}
+
+/** Lo que la página necesita, o `null` si la empresa o la cuenta ya no están activas, o el lead ya no existe. */
+export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<OnboardingAbierto | null> {
+  const v = await vigente(destino);
   if (!v) return null;
   const { d } = v;
   return conOrganizacion(ambitoDeUnCliente(d.orgId, d.cuentaId), async () => {
     const lead = await datos()
       .selectFrom('contactos')
-      .select(['nombre', 'email'])
+      .select(['nombre'])
       .where('id', '=', d.contactoId)
       .executeTakeFirst();
     if (!lead) return null;
     const fila = await datos()
       .selectFrom('onboardings')
-      .select(['respuestas', 'enviado_el'])
+      .select(['respuestas', 'enviado_el', 'en_ghl'])
       .where('contacto_id', '=', d.contactoId)
       .executeTakeFirst();
-    // Lo que ya se sabe del lead se ofrece de entrada: no se le vuelve a preguntar su nombre ni su correo.
-    const base: Respuestas = {};
-    if (lead.nombre) base.nombre = lead.nombre;
-    if (lead.email) base.email = lead.email;
+    const enviado = Boolean(fila?.enviado_el);
+    const reabierto = enviado && estaReabierto(fila?.en_ghl);
+    // Reabierto, lo que el comprador ve es su borrador de la reapertura si ya guardó uno; si no, lo que envió.
+    const { respuestas, confirmados } = delBorrador((reabierto ? borradorReabierto(fila?.en_ghl) : undefined) ?? fila?.respuestas);
+    // Lo que ya se sabe del lead se ofrece de entrada, marcado para confirmar: no se le vuelve a preguntar. El borrador
+    // manda (lo que el comprador ya escribió no se pisa), y un paso confirmado no se vuelve a ofrecer (si borró un dato
+    // prerrellenado, fue a propósito). Si ya lo envió alguna vez, nada: lo enviado es lo suyo.
+    const prerelleno: Respuestas = {};
+    if (!enviado) {
+      const todo = await leerPrerrelleno(datos(), d);
+      for (const [clave, valor] of Object.entries(todo)) {
+        const paso = pasoDeLaClave(clave);
+        if (paso === undefined || confirmados.includes(paso) || respuestas[clave] !== undefined) continue;
+        prerelleno[clave] = valor;
+      }
+    }
     return {
       nombreDelLead: lead.nombre,
-      respuestas: { ...base, ...((fila?.respuestas as Respuestas | undefined) ?? {}) },
-      enviado: Boolean(fila?.enviado_el),
+      respuestas,
+      prerelleno,
+      confirmados,
+      enviado,
+      soloLectura: enviado && !reabierto,
     };
   });
 }
 
-function bytes(r: Respuestas): number {
+function bytes(r: unknown): number {
   return Buffer.byteLength(JSON.stringify(r), 'utf8');
 }
 
-/** Guarda el borrador. `false` si el token no vale o el lead ya no existe. */
-export async function guardarElBorrador(token: string, crudas: unknown): Promise<boolean> {
-  const v = await destinoVigente(token);
-  if (!v) return false;
+export type ResultadoDelBorrador = 'guardado' | 'no_existe' | 'solo_lectura';
+
+/** Guarda el borrador y los pasos confirmados. */
+export async function guardarElBorrador(destino: DestinoDelOnboarding, crudas: unknown, confirmadosCrudos?: unknown): Promise<ResultadoDelBorrador> {
+  const v = await vigente(destino);
+  if (!v) return 'no_existe';
   const { d } = v;
   const respuestas = limpiar(crudas);
-  if (bytes(respuestas) > TOPE_DE_LAS_RESPUESTAS) return true; // demasiado largo: no se guarda, y el envío lo dirá.
+  const confirmados = pasosConfirmados(confirmadosCrudos);
   return conOrganizacion(ambitoDeUnCliente(d.orgId, d.cuentaId), async () => {
     const lead = await datos().selectFrom('contactos').select('id').where('id', '=', d.contactoId).executeTakeFirst();
-    if (!lead) return false;
+    if (!lead) return 'no_existe';
+    const antes = await datos().selectFrom('onboardings').select(['enviado_el', 'en_ghl']).where('contacto_id', '=', d.contactoId).executeTakeFirst();
+    if (antes?.enviado_el && !estaReabierto(antes.en_ghl)) return 'solo_lectura';
+    // Los pasos confirmados sólo antes del primer envío: después ya no hay prerrelleno.
+    const guardadas: Record<string, unknown> = antes?.enviado_el || confirmados.length === 0 ? respuestas : { ...respuestas, [CLAVE_DE_LOS_CONFIRMADOS]: confirmados };
+    if (bytes(guardadas) > TOPE_DE_LAS_RESPUESTAS) return 'guardado'; // demasiado largo: no se guarda, y el envío lo dirá.
     const ahora = new Date();
+    if (antes?.enviado_el) {
+      // Reabierto: el borrador va APARTE, en `en_ghl`, y lo enviado no se toca (ver el encabezado). La condición va en el
+      // `where`, atómica: si el comprador acaba de reenviar (la marca ya no está), no se escribe nada.
+      const fila = await datos()
+        .updateTable('onboardings')
+        .set({
+          en_ghl: sql`onboardings.en_ghl || jsonb_build_object(${BORRADOR_REABIERTO}::text, ${JSON.stringify(guardadas)}::jsonb)`,
+          borrador_el: ahora,
+          actualizado_el: ahora,
+        } as never)
+        .where('contacto_id', '=', d.contactoId)
+        .where('enviado_el', 'is not', null)
+        .where(sql<boolean>`((onboardings.en_ghl ->> 'reabierto_el') is not null)`)
+        .returning('contacto_id')
+        .executeTakeFirst();
+      return fila ? 'guardado' : 'solo_lectura';
+    }
     await datos()
       .insertInto('onboardings')
       .values({
         // La organización la pone el inyector; la cuenta no tiene valor por omisión y va explícita.
         cuenta_id: d.cuentaId,
         contacto_id: d.contactoId,
-        respuestas: JSON.stringify(respuestas),
+        respuestas: JSON.stringify(guardadas),
         borrador_el: ahora,
       } as never)
       .onConflict((oc) =>
-        // Un borrador no pisa un envío: después de enviar, la página ya no guarda borradores (y si llegara uno, no
-        // cambia lo enviado).
+        // Un borrador no pisa un envío, NUNCA (reabierto, el borrador va aparte: arriba). La condición va acá y no sólo
+        // arriba: es atómica con la escritura (un envío que llega entre la lectura y esto no se pisa).
         oc.columns(['org_id', 'cuenta_id', 'contacto_id']).doUpdateSet({
           respuestas: sql`case when onboardings.enviado_el is null then excluded.respuestas else onboardings.respuestas end`,
           borrador_el: sql`case when onboardings.enviado_el is null then excluded.borrador_el else onboardings.borrador_el end`,
@@ -136,7 +246,7 @@ export async function guardarElBorrador(token: string, crudas: unknown): Promise
         } as never),
       )
       .execute();
-    return true;
+    return 'guardado';
   });
 }
 
@@ -144,6 +254,7 @@ export type ResultadoDelEnvio =
   | { tipo: 'no_existe' }
   | { tipo: 'invalido'; errores: Record<string, string> }
   | { tipo: 'muy_seguido' }
+  | { tipo: 'solo_lectura' }
   | { tipo: 'enviado'; ghl: 'escrito' | 'sin_acceso' | 'fallo'; sinCampo: string[] };
 
 /** Lo que habla con GHL, inyectable para probar sin red. */
@@ -157,32 +268,37 @@ interface EnGhl {
   etiqueta?: 'puesta' | 'ya_estaba' | 'fallo';
   /** Un reenvío que no quedó escrito: su reintento tiene que vaciar en GHL lo que el comprador borró. */
   vaciar_pendiente?: boolean;
+  /** «Reabrir» del panel: el Welcome vuelve a editable hasta el próximo envío. */
+  reabierto_el?: string;
+  /** El borrador del comprador mientras está reabierto (lo enviado sigue en `respuestas`). */
+  borrador_reabierto?: Record<string, unknown>;
 }
 
 export async function enviarElOnboarding(
-  token: string,
+  destino: DestinoDelOnboarding,
   crudas: unknown,
   ghl: EscritoresDeGhl = { escribir: escribirCamposDelContacto, etiquetar: ponerEtiquetas },
   ahora: Date = new Date(),
 ): Promise<ResultadoDelEnvio> {
-  const v = await destinoVigente(token);
+  const v = await vigente(destino);
   if (!v) return { tipo: 'no_existe' };
-  const { d, esPorOmision } = v;
+  const { d, esPorOmision, empresa: empresaVendedora } = v;
   const respuestas = limpiar(crudas);
   const errores = validar(respuestas, crudas);
   if (bytes(respuestas) > TOPE_DE_LAS_RESPUESTAS) errores._formulario = 'Tus respuestas son demasiado largas: acórtalas un poco.';
   if (Object.keys(errores).length > 0) return { tipo: 'invalido', errores };
 
   // 1 · La base primero: las respuestas y la ficha de cliente 2. La toma es atómica: si el envío anterior fue hace menos
-  //     de `ESPERA_ENTRE_ENVIOS_S`, el upsert no pisa nada y no se devuelve fila.
-  const empresa = typeof respuestas.empresa === 'string' ? respuestas.empresa : 'el negocio';
-  const ficha = fichaDeCliente2(respuestas, empresa, ahora);
+  //     de `ESPERA_ENTRE_ENVIOS_S`, o ya se envió y nadie lo reabrió, el upsert no pisa nada y no se devuelve fila.
+  //     La ficha 2 sale por reglas (G4, sin IA), con la marca de la empresa que le vendió, no la de ARIA.
+  const ficha = fichaDeCliente2PorReglas({ respuestas, empresaVendedora, fecha: ahora });
   const ambito = ambitoDeUnCliente(d.orgId, d.cuentaId);
   const limite = new Date(ahora.getTime() - ESPERA_ENTRE_ENVIOS_S * 1000);
   const tomado = await conOrganizacion(ambito, async () => {
     const lead = await datos().selectFrom('contactos').select(['id', 'ghl_contact_id']).where('id', '=', d.contactoId).executeTakeFirst();
     if (!lead) return 'no_existe' as const;
     const antes = await datos().selectFrom('onboardings').select(['enviado_el', 'en_ghl']).where('contacto_id', '=', d.contactoId).executeTakeFirst();
+    if (antes?.enviado_el && !estaReabierto(antes.en_ghl)) return 'solo_lectura' as const;
     const fila = await datos()
       .insertInto('onboardings')
       .values({
@@ -201,9 +317,14 @@ export async function enviarElOnboarding(
             ficha_html: ficha,
             enviado_el: ahora,
             en_ghl_el: ahora,
+            // Enviado otra vez: vuelve a solo lectura, y el borrador de la reapertura ya es lo enviado.
+            en_ghl: sql`onboardings.en_ghl - 'reabierto_el' - 'borrador_reabierto'`,
             actualizado_el: ahora,
           } as never)
-          .where(sql<boolean>`(onboardings.en_ghl_el is null or onboardings.en_ghl_el < ${limite})`),
+          // Cada condición entre paréntesis: Kysely no los pone alrededor de un `sql` crudo, y sin ellos un `or` se
+          // comería la otra condición.
+          .where(sql<boolean>`(onboardings.en_ghl_el is null or onboardings.en_ghl_el < ${limite})`)
+          .where(sql<boolean>`(onboardings.enviado_el is null or (onboardings.en_ghl ->> 'reabierto_el') is not null)`),
       )
       .returning('contacto_id')
       .executeTakeFirst();
@@ -211,11 +332,35 @@ export async function enviarElOnboarding(
     return { ghlContactId: lead.ghl_contact_id, reenvio: Boolean(antes?.enviado_el), antes: (antes?.en_ghl ?? null) as EnGhl | null };
   });
   if (tomado === 'no_existe') return { tipo: 'no_existe' };
+  if (tomado === 'solo_lectura') return { tipo: 'solo_lectura' };
   if (tomado === 'muy_seguido') return { tipo: 'muy_seguido' };
   const { ghlContactId, reenvio, antes } = tomado;
 
   const r = await pasoEnGhl({ d, esPorOmision, respuestas, ghlContactId, vaciar: reenvio, antes, ghl, ahora });
   return { tipo: 'enviado', ghl: r.resultado, sinCampo: r.sinCampo };
+}
+
+export type ResultadoDeReabrir = 'reabierto' | 'nada_que_reabrir';
+
+/**
+ * «Reabrir» del panel (tanda G): un Welcome ENVIADO vuelve a editable hasta el próximo envío. No toca la ficha 2 ni
+ * `enviado_el` (el Research y el Estratega la siguen leyendo), ni la etiqueta: el reenvío no vuelve a disparar el
+ * Research (`pasoEnGhl` mira `etiqueta: 'puesta'`). Se llama DENTRO del ámbito de la sesión que lo pide, que ya decidió
+ * que ese onboarding es de una cuenta que ve. Uno ya reabierto, o sin enviar, no cambia.
+ */
+export async function reabrirElOnboarding(contactoId: string, ahora: Date = new Date()): Promise<ResultadoDeReabrir> {
+  const fila = await datos()
+    .updateTable('onboardings')
+    .set({
+      en_ghl: sql`onboardings.en_ghl || jsonb_build_object('reabierto_el', ${ahora.toISOString()}::text)`,
+      actualizado_el: ahora,
+    } as never)
+    .where('contacto_id', '=', contactoId)
+    .where('enviado_el', 'is not', null)
+    .where(sql<boolean>`((onboardings.en_ghl ->> 'reabierto_el') is null)`)
+    .returning('contacto_id')
+    .executeTakeFirst();
+  return fila ? 'reabierto' : 'nada_que_reabrir';
 }
 
 interface PasoEnGhl {
@@ -289,12 +434,16 @@ async function pasoEnGhl(p: PasoEnGhl): Promise<{ resultado: 'escrito' | 'sin_ac
     };
   }
 
-  // 4 · Lo que pasó con GHL, para el panel.
+  // 4 · Lo que pasó con GHL, para el panel. Si está reabierto, la marca y el borrador del comprador se conservan.
+  const nuevo = JSON.stringify({ resultado, ...detalle, ...(reenvio && resultado !== 'escrito' ? { vaciar_pendiente: true } : {}) });
   await conOrganizacion(ambito, () =>
     datos()
       .updateTable('onboardings')
       .set({
-        en_ghl: JSON.stringify({ resultado, ...detalle, ...(reenvio && resultado !== 'escrito' ? { vaciar_pendiente: true } : {}) }),
+        en_ghl: sql`${nuevo}::jsonb
+          || case when (onboardings.en_ghl ->> 'reabierto_el') is not null then jsonb_build_object('reabierto_el', onboardings.en_ghl -> 'reabierto_el') else '{}'::jsonb end
+          || case when (onboardings.en_ghl ->> 'reabierto_el') is not null and (onboardings.en_ghl -> 'borrador_reabierto') is not null
+                  then jsonb_build_object('borrador_reabierto', onboardings.en_ghl -> 'borrador_reabierto') else '{}'::jsonb end`,
         en_ghl_el: ahora,
       } as never)
       .where('contacto_id', '=', d.contactoId)
@@ -312,7 +461,8 @@ export type ResultadoDelReintento =
  * «Reintentar» del panel (tanda F4): vuelve a escribir en GHL un onboarding ENVIADO cuyo resultado no fue `escrito` (GHL
  * falló, o la cuenta no tenía acceso cuando el comprador lo envió). Usa las respuestas guardadas, no pide nada al
  * comprador, y la etiqueta sigue yendo una sola vez. La toma es la misma del envío: si hubo uno hace menos de
- * `ESPERA_ENTRE_ENVIOS_S`, no hace nada (un doble clic no son dos escrituras).
+ * `ESPERA_ENTRE_ENVIOS_S`, no hace nada (un doble clic no son dos escrituras). Uno REABIERTO también se reintenta: su
+ * `respuestas` sigue siendo lo que envió (el borrador de la reapertura va aparte), y la marca se conserva.
  */
 export async function reintentarElOnboarding(
   orgId: string,

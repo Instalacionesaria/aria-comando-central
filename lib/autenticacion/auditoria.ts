@@ -184,7 +184,12 @@ export type Accion =
   | 'mcp_conexion_aprobada'
   | 'mcp_conexion_revocada'
   // El Paso 2: un .md de un agente subido, restaurado o borrado desde el panel. Lleva el documento.
-  | 'mcp_documento_cambiado';
+  | 'mcp_documento_cambiado'
+  /* El Welcome (tanda G, 145): la activación del enlace del Brief no creó nada porque el correo ya es de otra persona.
+     Lleva el correo y el contacto, y la dirección: es lo que cuenta el freno de `lib/welcome/activar.ts`, para que un
+     enlace no sirva para preguntar en bucle qué correos tienen usuario. Propia, y no `login_fallido`: no se intentó
+     entrar, y contarla ahí bloquearía el login de esa dirección por algo que no es un login. */
+  | 'activacion_rechazada';
 
 /**
  * Lo único que puede ir en `detalle`. Campos todos opcionales y **todos nombrados**: la lista de abajo

@@ -22,6 +22,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { createHmac } from 'node:crypto';
+import { sql } from 'kysely';
 import type { Trx } from '../datos/capa.ts';
 import { claveMaestra, descifrar } from '../credenciales/cifrado.ts';
 import { origenPublico } from '../mcp/oauth.ts';
@@ -77,7 +78,7 @@ export const MAXIMO_DE_CUENTAS_EN_GHL = 10;
 
 /**
  * Lo que el webhook necesita de una empresa: sus secretos (descifrados), el sufijo de sus llamadas y su equipo (los
- * correos de sus usuarios). `null` si la empresa no existe, está inactiva, es la principal (ARIA va por Vercel) o no
+ * correos de sus usuarios, SIN sus compradores). `null` si la empresa no existe, está inactiva, es la principal (ARIA va por Vercel) o no
  * cargó un secreto que se pueda leer. Sólo lectura.
  */
 export async function fathomDeLaEmpresa(db: Trx, orgId: string): Promise<FathomDeLaEmpresa | null> {
@@ -97,11 +98,20 @@ export async function fathomDeLaEmpresa(db: Trx, orgId: string): Promise<FathomD
     return null;
   }
   if (secretos.length === 0) return null;
+  // El equipo, sin los COMPRADORES (tanda G del nivel 2): la activación del Welcome crea al comprador como usuario de
+  // la empresa que le vendió, con el correo del lead. Contado como equipo, en la próxima llamada de venta con él (una
+  // renovación) no quedaba ningún candidato a lead y la grabación terminaba «sin_lead». Comprador = un usuario con una
+  // cuenta que tiene vínculo (`identidad.compradores`).
   const usuarios = await db
-    .selectFrom('usuarios')
-    .select(['id', 'email'])
-    .where('org_id', '=', orgId)
-    .where('email', 'is not', null)
+    .selectFrom('usuarios as u')
+    .select(['u.id', 'u.email'])
+    .where('u.org_id', '=', orgId)
+    .where('u.email', 'is not', null)
+    .where(
+      sql<boolean>`not exists (select 1 from identidad.usuarios_cuentas uc
+                                 join identidad.compradores co on co.org_id = uc.org_id and co.cuenta_id = uc.cuenta_id
+                                where uc.usuario_id = u.id)`,
+    )
     .execute();
   const cuentas = await db
     .selectFrom('cuentas')

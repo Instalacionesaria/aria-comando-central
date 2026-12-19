@@ -120,6 +120,8 @@ export interface DatosDeSesion {
   puedeDesactivarPersonas: boolean;
   puedeCrearEmpresas: boolean;
   puedeEditarEmpresas: boolean;
+  /** ¿Tiene un Welcome? Sólo el comprador de una empresa (tanda G del nivel 2): lo decide el vínculo, en el servidor. */
+  tieneWelcome: boolean;
 }
 
 const SesionContexto = createContext<DatosDeSesion | null>(null);

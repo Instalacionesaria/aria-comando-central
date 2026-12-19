@@ -13,7 +13,9 @@
 //     «asistio» se pone en SU subcuenta con SU token;
 //   · el título de venta termina en SU sufijo: «- ARIA» no es venta para una empresa con otro — mutación: ignorar el
 //     sufijo;
-//   · ARIA no cambia: sin `?empresa=` lo cubren la 437 y la 439, y el panel no le muestra el bloque.
+//   · ARIA no cambia: sin `?empresa=` lo cubren la 437 y la 439, y el panel no le muestra el bloque;
+//   · un COMPRADOR que activó su Welcome (tanda G: es usuario de la empresa, con el correo del lead) no es del equipo:
+//     si no, la próxima llamada de venta con él quedaba sin lead — mutación: no excluir a los compradores.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import test, { after, afterEach, before } from 'node:test';
@@ -25,7 +27,7 @@ import { cerrarClientes, conIdentidad } from '../../lib/datos/capa.ts';
 import { cifrar } from '../../lib/credenciales/cifrado.ts';
 import { hashear } from '../../lib/datos/hash.ts';
 import { firmarComoFathom, type FathomMeeting } from '../../lib/analizadores/nucleo/fathom.ts';
-import { direccionDelWebhookDeFathom } from '../../lib/fathom/deLaEmpresa.ts';
+import { direccionDelWebhookDeFathom, fathomDeLaEmpresa } from '../../lib/fathom/deLaEmpresa.ts';
 import { fathomDelPanel } from '../../lib/panelMcp/integracion.ts';
 import { POST as recibir } from '../../app/api/fathom/webhook/route.ts';
 
@@ -56,7 +58,9 @@ async function limpiar(): Promise<void> {
   for (const tabla of ['transcripciones', 'llamadas', 'recepciones_de_fathom', 'contactos']) {
     await admin.query(`delete from negocio.${tabla} where org_id = $1`, [o.id]);
   }
-  await admin.query(`delete from identidad.usuarios_roles where usuario_id in (select id from identidad.usuarios where org_id = $1)`, [o.id]);
+  for (const tabla of ['usuarios_roles', 'usuarios_cuentas']) {
+    await admin.query(`delete from identidad.${tabla} where usuario_id in (select id from identidad.usuarios where org_id = $1)`, [o.id]);
+  }
   await admin.query(`delete from identidad.usuarios where org_id = $1`, [o.id]);
   await admin.query(`delete from identidad.cuentas_credenciales where org_id = $1`, [o.id]);
   await admin.query(`delete from identidad.cuentas where org_id = $1 and not es_por_omision`, [o.id]);
@@ -337,4 +341,40 @@ test('si el GHL de la cuenta por omisión falla, se sigue buscando en los demás
   assert.equal(rec?.cuenta_id, cuentaDos);
   assert.match(rec?.resultado_en_ghl ?? '', /busqueda_fallo/, 'el fallo de la cuenta por omisión no quedó anotado');
   assert.match(rec?.resultado_en_ghl ?? '', /traido_de_ghl/);
+});
+
+test('un comprador que activó su Welcome no es del equipo de la empresa (la próxima llamada con él tiene lead)', async () => {
+  // Lo que deja la activación (`lib/welcome/activar.ts`): su cuenta de nivel 3, su usuario limitado con el correo del
+  // lead y el vínculo. Armado a mano: acá importa el equipo, no la activación (la prueban la 529 y la 530).
+  const correo = `comprador-526-${randomUUID().slice(0, 6)}@cliente526.test`;
+  const lead = await unaFila<{ id: string }>(
+    admin,
+    `insert into negocio.contactos (org_id, cuenta_id, ghl_contact_id, nombre, email) values ($1, $2, $3, 'Comprador 526', $4) returning id`,
+    [org, cuenta, `ghl526comprador${randomUUID().slice(0, 6)}`, correo],
+  );
+  assert.ok(lead);
+  const suya = await unaFila<{ id: string }>(
+    admin,
+    `insert into identidad.cuentas (org_id, nombre, slug) values ($1, 'Comprador 526', 'comprador-526') returning id`,
+    [org],
+  );
+  assert.ok(suya);
+  const u = await unaFila<{ id: string }>(
+    admin,
+    `insert into identidad.usuarios (org_id, nombre, email, password_hash, limitado_a_cuentas) values ($1, 'Comprador 526', $2, $3, true) returning id`,
+    [org, correo, hashear('una-clave-del-comprador-526')],
+  );
+  assert.ok(u);
+  await admin.query(`insert into identidad.usuarios_cuentas (org_id, usuario_id, cuenta_id) values ($1, $2, $3)`, [org, u.id, suya.id]);
+
+  const equipo = async () => ((await conIdentidad((db) => fathomDeLaEmpresa(db, org)))?.equipo ?? []).map((m) => m.email);
+  // Sin el vínculo es un cliente final más: hoy cuenta como usuario de la empresa (no se cambia acá).
+  assert.ok((await equipo()).includes(correo));
+  await admin.query(
+    `insert into identidad.compradores (org_id, cuenta_id, cuenta_vendedora_id, contacto_id) values ($1, $2, $3, $4)`,
+    [org, suya.id, cuenta, lead.id],
+  );
+  const conVinculo = await equipo();
+  assert.ok(!conVinculo.includes(correo), 'el comprador cuenta como equipo: su próxima llamada de venta queda «sin_lead»');
+  assert.ok(conVinculo.includes(closer), 'el closer dejó de ser del equipo');
 });

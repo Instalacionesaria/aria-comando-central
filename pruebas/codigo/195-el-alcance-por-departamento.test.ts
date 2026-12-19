@@ -71,7 +71,9 @@ test('el orden es el de la barra: el Inicio, los departamentos, el engranaje y l
       ['Menú de la cuenta', ['credenciales', 'monitoreo', 'incidentes']],
       // Ajustes › Clientes (el nivel 3): la empresa administra a sus clientes, y la pestaña se puede conceder.
       // ARIA MCP (F0): sin menú, cae en Ajustes como las demás pestañas sin barra; la sesión la concede igual siempre.
-      ['Ajustes', ['usuarios', 'empresas', 'clientes', 'mcp']],
+      // Welcome (tanda G): igual. La concede la activación del comprador; concedida a otra persona no abre nada, porque
+      // el Welcome sólo se abre con el vínculo de la sesión.
+      ['Ajustes', ['usuarios', 'empresas', 'clientes', 'mcp', 'welcome']],
     ],
   );
 });

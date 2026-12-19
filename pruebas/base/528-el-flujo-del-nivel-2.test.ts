@@ -11,7 +11,9 @@
 //   2. la llamada de venta llega por el Fathom de la empresa → queda en SU lead, con «asistio» en SU subcuenta;
 //   3. el Sales Coach lee esa llamada y guarda la ficha 2;
 //   4. el Brief recibe el enlace del onboarding de la plataforma (no welcome) para ese lead;
-//   5. el comprador envía el onboarding → los campos y «research-iniciar» en SU subcuenta;
+//   5. el comprador activa su Welcome con ese enlace (tanda G: su cuenta de nivel 3 y su sesión), abre `/welcome` con
+//      lo de su llamada prerrellenado y lo envía → los campos y «research-iniciar» en SU subcuenta, y queda en solo
+//      lectura;
 //   6. el Research y el Estratega leen la ficha de cliente 2 del onboarding;
 //   7. el panel lo ve: la llamada, el onboarding escrito en GHL.
 //
@@ -41,7 +43,10 @@ import { ONBOARDING_DE_ARIA, enlaceDelOnboardingDeLaCorrida } from '../../lib/on
 import { ambitoDeUnCliente } from '../../lib/negocio/ambitoDelCliente.ts';
 import { fathomDeLaEmpresa30, loDeLaCuenta, onboardingsDelPanel } from '../../lib/panelMcp/actividad.ts';
 import { POST as fathom } from '../../app/api/fathom/webhook/route.ts';
-import { POST as enviarOnboarding } from '../../app/api/onboarding/[token]/route.ts';
+import { POST as activarWelcome } from '../../app/api/welcome/activar/[token]/route.ts';
+import { GET as abrirWelcome, POST as enviarWelcome } from '../../app/api/welcome/route.ts';
+import { COOKIE_SESION } from '../../lib/autorizacion/cookie.ts';
+import { DOMINIO } from '../apoyo/closer.ts';
 
 const SLUG = 'mu-528';
 const LOCATION = 'loc528AbCdEfGhIjKlMn';
@@ -75,13 +80,19 @@ async function limpiar(): Promise<void> {
   ]) {
     await admin.query(`delete from negocio.${t} where org_id = $1`, [o.id]);
   }
-  await admin.query(`delete from identidad.usuarios_roles where usuario_id in (select id from identidad.usuarios where org_id = $1)`, [o.id]);
+  // El comprador que activó su Welcome (tanda G): su sesión, su rol, su pestaña y su cuenta. El vínculo se fue con el lead.
+  await admin.query(`delete from identidad.sesiones where usuario_id in (select id from identidad.usuarios where org_id = $1)`, [o.id]);
+  for (const tabla of ['usuarios_roles', 'usuarios_secciones', 'usuarios_cuentas']) {
+    await admin.query(`delete from identidad.${tabla} where usuario_id in (select id from identidad.usuarios where org_id = $1)`, [o.id]);
+  }
   await admin.query(`delete from identidad.usuarios where org_id = $1`, [o.id]);
   await admin.query(`delete from identidad.organizaciones_credenciales where org_id = $1`, [o.id]);
   await admin.query(`delete from identidad.organizaciones where id = $1`, [o.id]);
 }
 
 before(async () => {
+  // El origen de la aplicación: la activación y `/api/welcome` lo verifican, como el login.
+  process.env.DOMINIO_ESPERADO = DOMINIO;
   admin = await conectar('admin');
   await limpiar();
   const o = await unaFila<{ id: string }>(
@@ -225,45 +236,71 @@ test('el flujo feliz de una empresa: SA → Fathom → Coach → Brief → onboa
   assert.match(JSON.stringify(llamada), /30 pacientes/);
   await guardar(coach, '<p>FICHA-2-528</p>');
 
-  // 4 · Brief: el enlace del onboarding de la plataforma, de ESTE lead (no welcome).
+  // 4 · Brief: el enlace del onboarding de la plataforma, de ESTE lead (no welcome). Desde la tanda G es el de la
+  // activación del Welcome, con el mismo token.
   const brief = await abrir('brief', l.ghl);
   const enlace = await enlaceDelOnboardingDeLaCorrida(inquilino, brief);
-  assert.ok(enlace && enlace !== ONBOARDING_DE_ARIA && /\/onboarding\/[A-Za-z0-9_.-]+$/.test(enlace), String(enlace));
-  await guardar(brief, `<p>FICHA-CLIENTE-1-528 <a href="${enlace}">Formulario del Brief</a></p>`);
+  assert.ok(enlace && enlace !== ONBOARDING_DE_ARIA && /\/welcome\/activar\/[A-Za-z0-9_.-]+$/.test(enlace), String(enlace));
+  // La ficha 1 marca sus filas con la clave de la pregunta (G5): el Welcome las ofrece prerrellenadas.
+  await guardar(
+    brief,
+    `<p>FICHA-CLIENTE-1-528 <a href="${enlace}">Formulario del Brief</a></p>` +
+      '<table><tr data-clave="brief_rubro" data-valor="Salud y clínicas"><th>Rubro</th><td>Salud y clínicas</td></tr></table>',
+  );
 
-  // 5 · El comprador envía su onboarding.
-  const token = enlace!.split('/onboarding/')[1]!;
-  pedidos = [];
-  const ro = await enviarOnboarding(
-    new Request(`https://app.ejemplo.test/api/onboarding/${token}`, {
+  // 5 · El comprador activa su Welcome con el enlace (elige su contraseña), lo abre con su sesión y lo envía.
+  const token = enlace!.split('/welcome/activar/')[1]!;
+  const clave = 'una-clave-del-comprador-528';
+  const ra = await activarWelcome(
+    new Request(`https://${DOMINIO}/api/welcome/activar/x`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        respuestas: {
-          nombre: 'Rosa Ocho',
-          empresa: 'Clínica Rosa',
-          email: correo,
-          telefono: '+51 999 528 528',
-          pais_ciudad: 'Lima, Perú',
-          brief_rubro: 'Salud y clínicas',
-          brief_que_vendes: 'Implantes dentales.',
-          brief_como_compra: 'Después de una cita, llamada o visita',
-          brief_moneda: 'USD',
-          brief_facturacion_actual: '12.000',
-          brief_leads_mes: '40',
-          brief_clientes_nuevos_mes: '6',
-          brief_meta_facturacion: '30000',
-          nicho_modo: 'Sí, tengo uno',
-          nicho_detalle: 'Clínicas dentales de implantes',
-          mercado_pais: 'Perú',
-          mercado_ciudad: 'Lima',
-          oferta_tipo: 'Un sistema de captación, respuesta y agendamiento con IA con tu marca',
-        },
-      }),
+      headers: { 'content-type': 'application/json', origin: `https://${DOMINIO}`, 'user-agent': 'prueba-528' },
+      body: JSON.stringify({ contrasena: clave, repetida: clave }),
     }),
     { params: Promise.resolve({ token }) },
   );
+  assert.equal(ra.status, 200, await ra.clone().text());
+  const cookie = (ra.headers.get('set-cookie') ?? '').split(';')[0]!;
+  assert.ok(cookie.startsWith(`${COOKIE_SESION}=`), 'la activación no abrió la sesión');
+  const conSesion = (metodo: string, cuerpo?: unknown) =>
+    new Request(`https://${DOMINIO}/api/welcome`, {
+      method: metodo,
+      headers: { origin: `https://${DOMINIO}`, cookie, ...(cuerpo === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    });
+  const abierto = (await (await abrirWelcome(conSesion('GET'))).json()) as Record<string, any>;
+  assert.equal(abierto.nombreDelLead, 'Rosa Ocho');
+  assert.equal(abierto.prerelleno.brief_rubro, 'Salud y clínicas', 'el Welcome no ofreció lo de la ficha 1 del Brief');
+  assert.equal(abierto.prerelleno.email, correo, 'el Welcome no ofreció el correo del lead');
+  assert.equal(abierto.soloLectura, false);
+  pedidos = [];
+  const envio = {
+    respuestas: {
+      nombre: 'Rosa Ocho',
+      empresa: 'Clínica Rosa',
+      email: correo,
+      telefono: '+51 999 528 528',
+      pais_ciudad: 'Lima, Perú',
+      brief_rubro: 'Salud y clínicas',
+      brief_que_vendes: 'Implantes dentales.',
+      brief_como_compra: 'Después de una cita, llamada o visita',
+      brief_moneda: 'USD',
+      brief_facturacion_actual: '12.000',
+      brief_leads_mes: '40',
+      brief_clientes_nuevos_mes: '6',
+      brief_meta_facturacion: '30000',
+      nicho_modo: 'Sí, tengo uno',
+      nicho_detalle: 'Clínicas dentales de implantes',
+      mercado_pais: 'Perú',
+      mercado_ciudad: 'Lima',
+      oferta_tipo: 'Un sistema de captación, respuesta y agendamiento con IA con tu marca',
+    },
+  };
+  const ro = await enviarWelcome(conSesion('POST', envio));
   assert.deepEqual(await ro.json(), { enviado: true });
+  // Enviado, queda en solo lectura: el comprador lo ve, y no lo puede volver a enviar.
+  assert.equal(((await (await abrirWelcome(conSesion('GET'))).json()) as Record<string, any>).soloLectura, true);
+  assert.equal((await enviarWelcome(conSesion('POST', envio))).status, 409);
   const campos = pedidos.find((p) => p.metodo === 'PUT' && p.ruta === `/contacts/${l.ghl}`);
   assert.ok(campos, 'no se escribieron los campos del contacto');
   assert.ok(!('tags' in (campos.cuerpo as object)), 'el PUT de los campos llevó etiquetas (las reemplazaría)');

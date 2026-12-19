@@ -168,6 +168,11 @@ test('nadie navega a un destino sin validarlo', () => {
       // URL que arma el SERVIDOR (`aprobarPedido`) sobre una dirección de retorno registrada, exacta y permitida
       // (`retornoPermitido`). Ningún valor de la URL de la página llega al destino.
       'components/mcp/ConectarPedido.jsx',
+      // Y desde la tanda G, la activación del Welcome: después de crear la sesión va a `/welcome` (o a `/entrar` con la
+      // vuelta a `/welcome`), dos literales. Ni el token de la URL ni la respuesta del servidor llegan al destino.
+      'components/welcome/ActivarWelcome.jsx',
+      // Y el panel: quien sólo tiene su Welcome (el comprador, tanda G) y llega a `/mcp` va a `/welcome`, un literal.
+      'components/mcp/PanelMcp.jsx',
     ].sort(),
     'un archivo nuevo navega por su cuenta: si el destino viene de un parámetro, tiene que ' +
       'pasar por destinoSeguro()',

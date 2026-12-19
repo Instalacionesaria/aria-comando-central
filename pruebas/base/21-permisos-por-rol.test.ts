@@ -143,6 +143,11 @@ const ESPERADO: Record<string, Partial<Record<'app_inquilino' | 'app_identidad',
     },
     app_identidad: { tabla: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
   },
+  // El comprador y su cuenta de nivel 3 (`145`): lo escribe la activación y lo lee la sesión, sólo identidad. Se
+  // inserta y se lee; no se edita ni se borra desde la aplicación (lo borra la cascada del contacto o de la cuenta).
+  compradores: {
+    app_identidad: { tabla: ['SELECT', 'INSERT'] },
+  },
 };
 
 const TODOS: Privilegio[] = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
@@ -237,8 +242,9 @@ test('toda tabla de identidad es ACCESIBLE por al menos un rol', async () => {
   // acuerdos (modelo multiempresa, Fase 0). Dieciocho desde la `101` (Meta directo): las conexiones de Meta, sus cuentas
   // publicitarias y los viajes de OAuth. Diecinueve desde la `104`: los pedidos de borrado que reenvía Meta. Veinticuatro
   // desde la `130` (el ARIA MCP): clientes de OAuth, pedidos de autorización, conexiones, tokens y llamadas.
-  // Veintisiete desde la `136`: los documentos de los agentes, sus versiones y sus entregas.
-  assert.equal(tablas.length, 27, 'son veintisiete tablas de identidad');
+  // Veintisiete desde la `136`: los documentos de los agentes, sus versiones y sus entregas. Veintiocho desde la `145`:
+  // los compradores (la cuenta de nivel 3 de cada uno y su lead).
+  assert.equal(tablas.length, 28, 'son veintiocho tablas de identidad');
 
   for (const { relname } of tablas) {
     const f = await unaFila<{ alcanzable: boolean }>(

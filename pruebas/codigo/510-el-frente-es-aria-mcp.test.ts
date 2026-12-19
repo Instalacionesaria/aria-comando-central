@@ -15,7 +15,10 @@
 //   · a quien ya tenía pestañas recortadas no se le concede el panel, y entraría a una aplicación sin ninguna
 //     pantalla — mutación: que la fase `conceder-mcp` no conceda `mcp`, o que el alta del panel no la pida;
 //   · el cliente final pierde el panel — mutación: sacar `mcp` de `SECCIONES_DEL_CLIENTE` o `mcp.usar` de sus
-//     capacidades.
+//     capacidades;
+//   · el Welcome del comprador (tanda G) deja de ser del panel y el proxy lo manda a `/mcp` — mutación: sacar
+//     `CAMINO_WELCOME` de `esDelPanel`; o el comprador pierde su única pantalla — mutación: sacar `welcome` de
+//     `SECCIONES_DEL_CLIENTE`, de lo que concede la activación o del `check` de la 146.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import test from 'node:test';
@@ -25,6 +28,7 @@ import { join } from 'node:path';
 import { RAIZ, sinComentarios } from '../apoyo/fuente.ts';
 import {
   CAMINO_MCP,
+  CAMINO_WELCOME,
   SECCION_MCP,
   SOLO_PANEL_MCP,
   destinoTrasEntrar,
@@ -41,10 +45,10 @@ test('el interruptor está prendido y el panel es /mcp', () => {
 });
 
 test('el panel es /mcp y lo que cuelga de él, nunca un nombre que sólo empieza igual', () => {
-  for (const camino of ['/mcp', '/mcp/', '/mcp/algo', '/conectar/0b1c', '/conectar/no-valido']) {
+  for (const camino of ['/mcp', '/mcp/', '/mcp/algo', '/conectar/0b1c', '/conectar/no-valido', '/welcome', '/welcome/activar/abc']) {
     assert.equal(esDelPanel(camino), true, camino);
   }
-  for (const camino of ['/mcpx', '/mcp-viejo', '/conectarx', '/', '/brand', '/meta/retorno', '/ajustes', '/entrar']) {
+  for (const camino of ['/mcpx', '/mcp-viejo', '/conectarx', '/welcomex', '/', '/brand', '/meta/retorno', '/ajustes', '/entrar']) {
     assert.equal(esDelPanel(camino), false, camino);
   }
 });
@@ -53,7 +57,7 @@ test('con el interruptor prendido, toda pantalla que no es el panel está apagad
   for (const camino of ['/', '/brand', '/meta/retorno', '/ajustes', '/mcpx']) {
     assert.equal(pantallaApagada(camino), true, `${camino} se seguiría viendo`);
   }
-  for (const camino of ['/mcp', '/mcp/algo']) assert.equal(pantallaApagada(camino), false, camino);
+  for (const camino of ['/mcp', '/mcp/algo', '/welcome']) assert.equal(pantallaApagada(camino), false, camino);
 });
 
 test('después de entrar se va al panel, salvo que el destino ya sea el panel', () => {
@@ -64,6 +68,24 @@ test('después de entrar se va al panel, salvo que el destino ya sea el panel', 
   assert.equal(destinoTrasEntrar('/mcp/algo?x=1'), '/mcp/algo?x=1');
   // La aprobación de una conexión del ARIA MCP (Paso 1): quien entra en medio del login de GoHighLevel vuelve a ella.
   assert.equal(destinoTrasEntrar('/conectar/0b1c'), '/conectar/0b1c');
+  // El Welcome (tanda G): el comprador que entra con `?volver=/welcome` vuelve a él.
+  assert.equal(CAMINO_WELCOME, '/welcome');
+  assert.equal(destinoTrasEntrar('/welcome'), '/welcome');
+});
+
+test('el Welcome es una sección propia, del cliente final, y la única que la activación concede', () => {
+  const seccion = SECCIONES.find((s) => s.clave === 'welcome');
+  assert.ok(seccion, 'no hay sección welcome');
+  assert.equal(seccion.capacidadRequerida, 'mcp.usar');
+  assert.equal(seccion.menu, undefined, 'el Welcome tiene su página y la barra del panel');
+  assert.ok(SECCIONES_DEL_CLIENTE.has('welcome'), 'el comprador no tendría ninguna pantalla');
+  const activar = sinComentarios(readFileSync(join(RAIZ, 'lib/welcome/activar.ts'), 'utf8'));
+  assert.match(activar, /SECCIONES_DEL_COMPRADOR: readonly string\[\] = \['welcome'\];/, 'la activación no concede (sólo) el Welcome');
+  const migracion = readFileSync(join(RAIZ, 'db/migraciones/146_la_pestana_del_welcome.sql'), 'utf8');
+  assert.match(migracion, /'mcp',\s*'welcome'\s*\)\);/, 'el check de la base no acepta la pestaña del Welcome');
+  // Quien sólo tiene el Welcome y llega a `/mcp` (la entrada lleva ahí) va a su Welcome, con un literal.
+  const panel = sinComentarios(readFileSync(join(RAIZ, 'components/mcp/PanelMcp.jsx'), 'utf8'));
+  assert.match(panel, /if \(soloWelcome\) window\.location\.replace\('\/welcome'\);/);
 });
 
 test('el proxy deja pasar la entrada y las públicas ANTES de mandar las pantallas viejas al panel', () => {

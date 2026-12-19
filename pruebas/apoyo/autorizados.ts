@@ -522,8 +522,16 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // Traer de GHL al lead antes de abrir su corrida (tanda E): resuelve el acceso de la cuenta de la conexión del MCP.
   'lib/mcp/asegurarElContacto.ts',
   // El onboarding del comprador de una empresa (tanda F): lee de identidad la cuenta y su acceso a GHL (descifra el token
-  // sólo para escribir los campos del contacto y sumar la etiqueta), de la cuenta que dice el token firmado del enlace.
+  // sólo para escribir los campos del contacto y sumar la etiqueta), de la cuenta vendedora del vínculo de la sesión
+  // (desde la tanda G; antes, la del token firmado del enlace).
   'lib/onboarding/enviar.ts',
+  // El Welcome de la sesión (tanda G, G2): lee de identidad el vínculo del comprador (`compradores`, 145) para las cuentas
+  // que la sesión ya ve. Sólo lee, y sólo para el cliente final de su propia empresa.
+  'lib/welcome/vinculo.ts',
+  // La activación del Welcome del comprador (tanda G, 145): crea en identidad la cuenta de nivel 3, el usuario limitado a
+  // ella, el vínculo con el lead, la auditoría y la sesión, en una transacción. Sólo para la empresa, la cuenta y el lead
+  // que dice el token firmado (comparado en la ruta antes de tocar la base), y sólo si siguen activos y no es la principal.
+  'lib/welcome/activar.ts',
   // ── El ARIA MCP (Paso 1): las cinco tablas de la 130 son de identidad ──
   // El endpoint del MCP valida el token contra las conexiones y anota cada llamada; las herramientas corren aparte,
   // como inquilino, en `lib/mcp/ejecutar.ts`.
@@ -569,6 +577,11 @@ export const CRUZAN_LOS_DOS_DOMINIOS: readonly string[] = [
      respuestas y la ficha de cliente 2. Después se escribe en GHL; si eso falla, el resultado queda en `en_ghl` y el panel
      lo muestra, y reenviar el formulario lo vuelve a intentar. */
   'lib/onboarding/enviar.ts',
+  /* La activación del Welcome del comprador (tanda G, 2026-12-18). **Qué queda a medias si la segunda mitad falla: nada.**
+     De negocio sólo LEE (el nombre y el correo del lead, en el ámbito de la cuenta del token), y lo hace PRIMERO. Todas
+     las escrituras son de identidad y van en UNA transacción (la cuenta, el usuario, el vínculo, la auditoría y la
+     sesión): o quedan todas o ninguna. La fila de `activacion_rechazada` va sola, en la suya, cuando no se crea nada. */
+  'lib/welcome/activar.ts',
   /* «¿Está todo listo?» de una cuenta (tanda E, 2026-12-16). **Qué queda a medias si la segunda mitad falla: NADA**: no
      escribe en ningún lado. De negocio lee los campos, el catálogo y los leads con cuadrante de la cuenta; de identidad,
      las conexiones del MCP y el acceso a GHL (para un `GET` de la subcuenta). Si una de las dos lecturas falla, la ruta
@@ -1099,14 +1112,15 @@ export const RUTAS_CON_SECRETO_PROPIO: readonly string[] = [
   // portón previo es la CLAVE de la dirección (un HMAC del id con una clave derivada de la maestra), comparada con
   // `timingSafeEqual` antes de tocar nada. Sin ella no se lee la base; con ella, se lee el secreto y manda la firma.
   'app/api/fathom/webhook/route.ts',
-  // ── El onboarding del comprador (tanda F del nivel 2, 2026-12-17) ────────────
+  // ── La activación del Welcome del comprador (tanda G del nivel 2, 2026-12-18) ─
   //
-  // La séptima, por las mismas dos razones: **no puede pasar por el portero** —la abre el comprador desde el enlace que le
-  // manda el Brief, sin sesión— y **no puede ser pública**: cualquiera podría llenar el onboarding de otro lead y
-  // disparar su Research. Su autenticación es el TOKEN del enlace, firmado con una clave derivada de la maestra
-  // (`lib/onboarding/token.ts`): la firma se compara con `timingSafeEqual` en la ruta, con las longitudes antes, y un
-  // token inventado o cambiado es un 404 antes de tocar la base.
-  'app/api/onboarding/[token]/route.ts',
+  // La séptima, por las mismas dos razones: **no puede pasar por el portero** —la abre el comprador desde el enlace del
+  // Brief, todavía sin usuario: es la ruta que se lo crea y le abre la sesión— y **no puede ser pública**: cualquiera
+  // podría quedarse con el Welcome de otro lead eligiendo su contraseña. Su autenticación es el TOKEN firmado del enlace
+  // (`lib/onboarding/token.ts`, el de la tanda F, cuya página pública sin sesión se quitó en esta misma tanda): la firma
+  // se compara con `timingSafeEqual` en la ruta, con las longitudes antes, y un token inventado o cambiado es un 404 antes
+  // de tocar la base. El POST además verifica el origen, como el login.
+  'app/api/welcome/activar/[token]/route.ts',
 ];
 
 /**

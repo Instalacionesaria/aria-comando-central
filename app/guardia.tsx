@@ -65,6 +65,7 @@ interface Sesion {
   puedeDesactivarPersonas?: boolean;
   puedeCrearEmpresas?: boolean;
   puedeEditarEmpresas?: boolean;
+  tieneWelcome?: boolean;
 }
 
 type Situacion = 'preguntando' | 'adentro' | 'sin_respuesta';
@@ -146,6 +147,8 @@ export default function Guardia({ children }: { children: React.ReactNode }) {
         puedeDesactivarPersonas: r.datos.puedeDesactivarPersonas ?? false,
         puedeCrearEmpresas: r.datos.puedeCrearEmpresas ?? false,
         puedeEditarEmpresas: r.datos.puedeEditarEmpresas ?? false,
+        // `false` ante la duda: sin saberlo, la barra no ofrece el Welcome.
+        tieneWelcome: r.datos.tieneWelcome ?? false,
       });
       setSituacion('adentro');
       return;

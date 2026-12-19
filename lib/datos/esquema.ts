@@ -2307,6 +2307,15 @@ export interface TablaEntregasDeLosDocumentos {
   entregada_el: Generated<Date>;
 }
 
+/** El comprador de una empresa de nivel 2: su cuenta de nivel 3 y el lead del que salió (145). Sólo identidad. */
+export interface TablaCompradores {
+  org_id: string;
+  cuenta_id: string;
+  cuenta_vendedora_id: string;
+  contacto_id: string;
+  activado_el: Generated<Date>;
+}
+
 /** A qué clientes entra una persona limitada (080). */
 export interface TablaUsuariosCuentas {
   org_id: string;
@@ -2790,8 +2799,10 @@ export interface TablaRecepcionesDeFathom {
  * aplicación sólo la lee.
  */
 /**
- * El onboarding del comprador de una empresa (142): lo que respondió en `app.ariaia.com/onboarding/[token]`, la ficha de
- * cliente 2 armada con eso y lo que se escribió en GHL. Una fila por lead. La escribe la página como inquilino.
+ * El onboarding del comprador de una empresa (142): lo que respondió en su Welcome (`app.ariaia.com/welcome` desde la
+ * tanda G; antes la página pública de F1), la ficha de cliente 2 armada con eso y lo que se escribió en GHL. Una fila por
+ * lead. La escribe la página como inquilino. El borrador guarda además los pasos confirmados del prerrelleno
+ * (`_confirmados`), y `en_ghl.reabierto_el` es «Reabrir» del panel (`lib/onboarding/enviar.ts`).
  */
 export interface TablaOnboardings {
   org_id: ColumnaInquilino;
@@ -2912,6 +2923,7 @@ export interface BaseDeDatos {
   documentos_de_los_agentes: TablaDocumentosDeLosAgentes;
   versiones_de_los_documentos: TablaVersionesDeLosDocumentos;
   entregas_de_los_documentos: TablaEntregasDeLosDocumentos;
+  compradores: TablaCompradores;
   pedidos_de_borrado_de_meta: TablaPedidosDeBorradoDeMeta;
   acuerdos: TablaAcuerdos;
   participacion_en_benchmarks: VistaParticipacionEnBenchmarks;

@@ -1,7 +1,7 @@
-// Las respuestas del onboarding: validarlas, limpiarlas, convertirlas a los campos de GHL y armar la ficha de cliente 2
-// (tanda F del nivel 2, 2026-12-17). Puro: sin base ni red, para poder probarlo entero.
+// Las respuestas del onboarding: validarlas, limpiarlas y convertirlas a los campos de GHL (tanda F del nivel 2,
+// 2026-12-17; la ficha de cliente 2 la arma `fichaDeCliente2.ts`, por reglas). Puro: sin base ni red.
 
-import { CLAVES_DE_CONTACTO, PASOS_DEL_ONBOARDING, todasLasPreguntas, type Pregunta } from './formulario.ts';
+import { CLAVES_DE_CONTACTO, todasLasPreguntas, type Pregunta } from './formulario.ts';
 
 /** Lo que llega del navegador: texto por clave, o lista de textos en las de varias opciones. */
 export type Respuestas = Record<string, string | string[]>;
@@ -171,32 +171,4 @@ export function camposParaGhl(
     fuera.push({ clave: p.clave, id: campo.campoId, valor: tipo === 'MULTIPLE_OPTIONS' || tipo === 'CHECKBOX' ? [] : '' });
   }
   return { campos: fuera, sinCampo };
-}
-
-function escapar(t: string): string {
-  return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/**
- * La ficha de cliente 2: las respuestas con sus preguntas, por paso, en un HTML simple que el Research lee con
- * `leer_ficha_de_cliente_2`. Todo el texto del comprador va escapado: es contenido de afuera.
- */
-export function fichaDeCliente2(r: Respuestas, empresa: string, ahora: Date): string {
-  const moneda = typeof r.brief_moneda === 'string' ? r.brief_moneda : 'la moneda indicada';
-  const secciones = PASOS_DEL_ONBOARDING.map((paso) => {
-    const filas = paso.preguntas
-      .filter((p) => !vacio(r[p.clave]))
-      .map((p) => {
-        const v = r[p.clave]!;
-        const texto = Array.isArray(v) ? v.join(', ') : v;
-        return `<dt>${escapar(p.etiqueta.replace('{moneda}', moneda))}</dt><dd>${escapar(texto).replace(/\n/g, '<br>')}</dd>`;
-      })
-      .join('');
-    return filas ? `<section><h2>${escapar(paso.titulo)}</h2><dl>${filas}</dl></section>` : '';
-  }).join('');
-  return (
-    `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Ficha de cliente 2 · ${escapar(empresa)}</title></head>` +
-    `<body><h1>Ficha de cliente 2 · ${escapar(empresa)}</h1>` +
-    `<p>Onboarding enviado el ${escapar(ahora.toISOString())}.</p>${secciones}</body></html>`
-  );
 }

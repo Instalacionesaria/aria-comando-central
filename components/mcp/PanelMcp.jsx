@@ -20,12 +20,15 @@
  *
  * Tiene su propio armazón (`.mcp-app`, `app/mcp.css`) y no el del centro de mando: no usa `lib/aios/shell.js`, la
  * navegación por departamentos ni la barra vieja, que siguen intactas detrás del interruptor. El menú copia el aspecto
- * de las pestañas de un departamento (`.cd-pestanas`, `app/departamentos.css`). */
+ * de las pestañas de un departamento (`.cd-pestanas`, `app/departamentos.css`). La barra de la izquierda es la de
+ * `BarraDelPanel.jsx`, compartida con `/welcome` desde la tanda G.
+ *
+ * El comprador de una empresa (tanda G del nivel 2) por ahora sólo tiene su Welcome: si llega acá (la entrada lleva a
+ * `/mcp`), se lo manda a `/welcome`. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSesion } from '../../app/sesion-contexto.tsx';
-import MenuDeUsuario from '../MenuDeUsuario.jsx';
-import SelectorDeEmpresa from '../SelectorDeEmpresa.jsx';
+import BarraDelPanel from './BarraDelPanel.jsx';
 import Cascarones from './Cascarones.jsx';
 import Conectar from './Conectar.jsx';
 import Conexiones from './Conexiones.jsx';
@@ -85,8 +88,18 @@ function seccionDeLaDireccion(claves) {
   return claves.includes(pedida) ? pedida : claves[0];
 }
 
+/** ¿Es alguien que sólo tiene su Welcome? (El comprador de una empresa: la sección `welcome` y no la del panel.) */
+export function soloTieneElWelcome(sesion) {
+  return sesion?.tieneWelcome === true && !(sesion?.secciones ?? []).some((s) => s.clave === 'mcp');
+}
+
 export default function PanelMcp() {
   const sesion = useSesion();
+  const soloWelcome = soloTieneElWelcome(sesion);
+  useEffect(() => {
+    // Un literal: ningún valor de la sesión llega al destino. Navegación completa, para que el proxy vea la petición.
+    if (soloWelcome) window.location.replace('/welcome');
+  }, [soloWelcome]);
   const esDeLaPlataforma = sesion?.puedeCambiarDeEmpresa === true;
   const secciones = seccionesDelPanel(sesion);
   const claves = secciones.map((s) => s.clave);
@@ -124,30 +137,19 @@ export default function PanelMcp() {
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${clave}`);
   }, []);
 
+  if (soloWelcome) {
+    return (
+      <main className="guardia">
+        <div className="guardia-caja">
+          <p className="guardia-sub">Abriendo tu Welcome…</p>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <div className="mcp-app">
-      <nav className="nav mcp-nav" aria-label="Principal">
-        <div className="nb-cabeza">
-          <img className="nb-logo" src="/brand/assets/logos/aria-wordmark-dark.svg" alt="ARIA" />
-        </div>
-        {esDeLaPlataforma ? (
-          <div className="mcp-empresa">
-            <SelectorDeEmpresa sesion={sesion} />
-          </div>
-        ) : null}
-        <div className="mcp-pestanas">
-          <span className="nb-rotulo">PANEL</span>
-          <button type="button" className="nb-cabecera abierta mcp-pestana" aria-current="page">
-            <svg className="nb-ico" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 12h4M15 12h4M9 8v8M15 8v8M9 12h6" />
-            </svg>
-            <span className="n">ARIA MCP</span>
-          </button>
-        </div>
-        <div className="nav-foot">
-          <MenuDeUsuario sesion={sesion} engranaje={[]} alIrALaSeccion={() => {}} />
-        </div>
-      </nav>
+      <BarraDelPanel sesion={sesion} actual="mcp" />
 
       <main className="mcp-main" aria-labelledby="mcpTitulo">
         <div className="mcp-contenido">
@@ -199,7 +201,7 @@ export default function PanelMcp() {
               </Paso>
               {/* ARIA no: sus compradores van por welcome.ariaia.com y el n8n de Walter (tanda F4). */}
               {sesion?.organizacion?.esPrincipal !== true ? (
-                <Paso numero={3} titulo="Onboardings" ayuda="Los que enviaron los compradores de tus clientes, y si quedaron escritos en GoHighLevel. «Reintentar» vuelve a escribir los que fallaron.">
+                <Paso numero={3} titulo="Onboardings" ayuda="Los Welcome que enviaron los compradores de tus clientes, y si quedaron escritos en GoHighLevel. «Reintentar» vuelve a escribir los que fallaron; «Reabrir» deja que el comprador lo corrija (sin volver a disparar el Research); «Ver ficha 2» abre su ficha de cliente 2.">
                   <Onboardings sesion={sesion} />
                 </Paso>
               ) : null}

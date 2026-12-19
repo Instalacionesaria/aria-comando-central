@@ -20,7 +20,9 @@ import { SIN_SECCION, type Pantalla } from './secciones.ts';
  * Las pantallas que lee el cliente final. Son también las que la empresa puede enfocar en un cliente: en las demás el
  * foco no aplica, porque leen configuración de la empresa entera (las comisiones, el closer asignado).
  */
-export const SECCIONES_DEL_CLIENTE: ReadonlySet<string> = new Set(['contacts', 'sales', 'mcp']);
+// `welcome` (tanda G del nivel 2): el Welcome del comprador, la cuenta de nivel 3 que crea la activación. Lo abre sólo
+// quien tiene un vínculo (`lib/welcome/vinculo.ts`); la sección sola no abre nada.
+export const SECCIONES_DEL_CLIENTE: ReadonlySet<string> = new Set(['contacts', 'sales', 'mcp', 'welcome']);
 
 /** Las capacidades que conserva, de las que su rol le dé. Sin `cerebro.usar`: el cerebro lo paga la empresa. */
 export const CAPACIDADES_DEL_CLIENTE: ReadonlySet<string> = new Set(['tablero.ver', 'mcp.usar']);
@@ -28,7 +30,7 @@ export const CAPACIDADES_DEL_CLIENTE: ReadonlySet<string> = new Set(['tablero.ve
 /** Por qué se rechaza un rol o unas pestañas para un cliente final. El alta y el cambio de rol dicen lo mismo. */
 export const MOTIVOS_DEL_CLIENTE = {
   rol: 'Un cliente final tiene un rol restringido por pestañas y nada de la plataforma: el rol usuario.',
-  secciones: 'Un cliente final sólo ve Leads, Sales y ARIA MCP.',
+  secciones: 'Un cliente final sólo ve Leads, Sales, ARIA MCP y Welcome.',
 } as const;
 
 /**

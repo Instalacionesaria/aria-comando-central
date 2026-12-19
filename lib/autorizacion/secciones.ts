@@ -506,6 +506,17 @@ export const SECCIONES: readonly Seccion[] = [
     nombre: 'ARIA MCP',
     capacidadRequerida: 'mcp.usar',
   },
+  {
+    // El Welcome del comprador (tanda G del nivel 2, 2026-12-18): `/welcome`, las 52 preguntas que el comprador de una
+    // empresa responde después de pagar, con sesión. Como el panel, SIN `menu` (tiene su página y su barra) y con
+    // `mcp.usar`, la capacidad del cliente final. Una sección propia y no colgada de `mcp` a propósito: falla cerrada.
+    // Se la da la activación (`lib/welcome/activar.ts`) y es lo ÚNICO que ve el comprador por ahora. Que la sección esté
+    // concedida no basta: la API sólo abre el Welcome del vínculo de la sesión (`lib/welcome/vinculo.ts`), y sin
+    // vínculo responde 404 y el menú no lo muestra.
+    clave: 'welcome',
+    nombre: 'Welcome',
+    capacidadRequerida: 'mcp.usar',
+  },
 ];
 
 /**
@@ -562,9 +573,8 @@ export const SIN_PANTALLA: readonly string[] = [
   /* ── EL WEBHOOK DE FATHOM (la 116) ─────────────────────────────
      No muestra nada y su único cliente es Fathom: el mismo motivo que el aviso del CRM y el cron. */
   'app/api/fathom/webhook/route.ts',
-  // El onboarding del comprador de una empresa (tanda F del nivel 2): lo abre sin sesión, con el token firmado del
-  // enlace. No es de ninguna pantalla del panel.
-  'app/api/onboarding/[token]/route.ts',
+  // La activación del Welcome del comprador (tanda G): sin sesión todavía —es la que la abre—, con el mismo token firmado.
+  'app/api/welcome/activar/[token]/route.ts',
   // El login. No pertenece a una pantalla: es la puerta.
   'app/api/auth/login/route.ts',
   // El segundo factor: son trámites de la propia cuenta, no de una pantalla del producto.

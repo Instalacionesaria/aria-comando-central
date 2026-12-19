@@ -7,7 +7,10 @@
  *     campos y el cuadrante, el token y el MCP). A pedido, porque la prueba del token llama a GoHighLevel.
  *   · `Corridas`: las últimas corridas de los agentes, con su estado y por qué fallaron, y «Ver ficha», que abre el HTML
  *     que guardó la corrida en una ventana. El HTML va en un `iframe` aislado (`sandbox` sin `allow-same-origin`): es
- *     contenido que escribió un agente, y no puede tocar la sesión del panel. */
+ *     contenido que escribió un agente, y no puede tocar la sesión del panel.
+ *   · `Onboardings` (tanda F4; tanda G): los Welcome que enviaron los compradores, con «Reintentar» (GHL), «Reabrir»
+ *     (vuelve a editable, sin volver a disparar el Research) y «Ver ficha 2» (la ficha de cliente 2, en la misma
+ *     ventana aislada). */
 
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
@@ -35,7 +38,8 @@ const ESTADOS = {
 };
 
 export function Requisitos({ sesion }) {
-  const cuentas = sesion?.cuentas?.visibles ?? [];
+  // La cuenta de un comprador (Welcome, 145) no tiene GHL propio: no hay snapshot ni integración que revisar.
+  const cuentas = (sesion?.cuentas?.visibles ?? []).filter((c) => !c.esDeComprador);
   const [revisiones, setRevisiones] = useState({});
 
   const revisar = useCallback(async (cuentaId) => {
@@ -164,7 +168,14 @@ export function Corridas({ sesion }) {
           ))}
         </ul>
       )}
-      {viendo ? <VentanaDeLaFicha corrida={viendo} alCerrar={() => setViendo(null)} /> : null}
+      {viendo ? (
+        <VentanaDeLaFicha
+          camino={`/api/panel-mcp/corridas/${viendo.id}/ficha`}
+          titulo={`${NOMBRE_DEL_AGENTE.get(viendo.agente) ?? viendo.agente} · ${viendo.lead ?? 'sin lead'}`}
+          subtitulo={fecha(viendo.abiertaEl)}
+          alCerrar={() => setViendo(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -176,11 +187,15 @@ const RESULTADOS_EN_GHL = {
 };
 
 /* Los onboardings que enviaron los compradores (tanda F4): el lead, cuándo, qué pasó en GHL y si el Research ya se
-   disparó. «Reintentar» vuelve a escribirlo en GHL con las respuestas guardadas, para los que no quedaron escritos. */
+   disparó. «Reintentar» vuelve a escribirlo en GHL con las respuestas guardadas, para los que no quedaron escritos.
+   Desde la tanda G, el Welcome enviado queda en solo lectura: «Reabrir» lo vuelve editable para el comprador (sin volver
+   a disparar el Research), y «Ver ficha 2» abre la ficha de cliente 2 que se armó al enviarlo. */
 export function Onboardings({ sesion }) {
   const [lista, setLista] = useState(null);
   const [causa, setCausa] = useState(null);
   const [reintentando, setReintentando] = useState(null);
+  const [reabriendo, setReabriendo] = useState(null);
+  const [viendo, setViendo] = useState(null);
   const [avisos, setAvisos] = useState({});
   const nombreDeLaCuenta = new Map((sesion?.cuentas?.visibles ?? []).map((c) => [c.id, c.nombre]));
   const variasCuentas = (sesion?.cuentas?.visibles ?? []).length > 1;
@@ -213,6 +228,25 @@ export function Onboardings({ sesion }) {
                 : r.datos.ghl === 'sin_acceso'
                   ? { tipo: 'mal', texto: 'Sigue sin acceso a GHL: revisa el token de la cuenta, o que el lead esté en su subcuenta.' }
                   : { tipo: 'mal', texto: 'GHL volvió a fallar: el motivo queda en la fila.' }
+              : { tipo: 'falta', texto: r.datos.texto },
+      }));
+      void leer();
+    },
+    [leer],
+  );
+
+  const reabrir = useCallback(
+    async (contactoId) => {
+      setReabriendo(contactoId);
+      const r = await pedir('/api/panel-mcp/onboardings/reabrir', { metodo: 'POST', cuerpo: { contactoId } });
+      setReabriendo(null);
+      setAvisos((a) => ({
+        ...a,
+        [contactoId]:
+          r.tipo !== 'datos'
+            ? { tipo: 'mal', texto: motivo(r) }
+            : r.datos.reabierto
+              ? { tipo: 'bien', texto: 'Reabierto: el comprador ya puede corregirlo en su Welcome. Al reenviarlo no se vuelve a disparar el Research.' }
               : { tipo: 'falta', texto: r.datos.texto },
       }));
       void leer();
@@ -259,17 +293,35 @@ export function Onboardings({ sesion }) {
                 </span>
                 <span className="mcp-persona-acciones">
                   <span className={`chip ${r.clase}`}>{r.texto}</span>
+                  {o.reabierto ? <span className="chip warn">Reabierto</span> : null}
+                  {/* También reabierto: «Reintentar» escribe lo ENVIADO; el borrador de la reapertura va aparte. */}
                   {o.resultado !== 'escrito' ? (
                     <button type="button" className="fd-btn sec" disabled={reintentando === o.contactoId} onClick={() => void reintentar(o.contactoId)}>
                       {reintentando === o.contactoId ? 'Reintentando…' : 'Reintentar'}
                     </button>
                   ) : null}
+                  {!o.reabierto ? (
+                    <button type="button" className="fd-btn sec" disabled={reabriendo === o.contactoId} onClick={() => void reabrir(o.contactoId)}>
+                      {reabriendo === o.contactoId ? 'Reabriendo…' : 'Reabrir'}
+                    </button>
+                  ) : null}
+                  <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setViendo(o)}>
+                    Ver ficha 2
+                  </button>
                 </span>
               </li>
             );
           })}
         </ul>
       )}
+      {viendo ? (
+        <VentanaDeLaFicha
+          camino={`/api/panel-mcp/onboardings/ficha?contactoId=${encodeURIComponent(viendo.contactoId)}`}
+          titulo={`Ficha de cliente 2 · ${viendo.lead ?? 'sin nombre'}`}
+          subtitulo={fecha(viendo.enviadoEl)}
+          alCerrar={() => setViendo(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -277,14 +329,16 @@ export function Onboardings({ sesion }) {
 /** Un poco más que el `maxDuration` de la ruta del reintento (120 s), que escribe en GHL. */
 const ESPERA_DEL_REINTENTO_MS = 125_000;
 
-function VentanaDeLaFicha({ corrida, alCerrar }) {
+/* Una ficha guardada (la de una corrida, o la ficha 2 de un onboarding), en una ventana. `camino` lo arma quien la abre,
+   con un id que vino del servidor. */
+function VentanaDeLaFicha({ camino, titulo, subtitulo, alCerrar }) {
   const [html, setHtml] = useState(null);
   const [causa, setCausa] = useState(null);
 
   useEffect(() => {
     let vigente = true;
     void (async () => {
-      const r = await pedir(`/api/panel-mcp/corridas/${corrida.id}/ficha`);
+      const r = await pedir(camino);
       if (!vigente) return;
       if (r.tipo === 'datos') setHtml(r.datos.html);
       else setCausa(motivo(r));
@@ -292,15 +346,10 @@ function VentanaDeLaFicha({ corrida, alCerrar }) {
     return () => {
       vigente = false;
     };
-  }, [corrida.id]);
+  }, [camino]);
 
   return (
-    <Ventana
-      titulo={`${NOMBRE_DEL_AGENTE.get(corrida.agente) ?? corrida.agente} · ${corrida.lead ?? 'sin lead'}`}
-      subtitulo={fecha(corrida.abiertaEl)}
-      clase="mcp-ficha"
-      alCerrar={alCerrar}
-    >
+    <Ventana titulo={titulo} subtitulo={subtitulo} clase="mcp-ficha" alCerrar={alCerrar}>
       <div className="aj-cuerpo">
         {causa ? (
           <div className="fd-aviso mal" role="alert">

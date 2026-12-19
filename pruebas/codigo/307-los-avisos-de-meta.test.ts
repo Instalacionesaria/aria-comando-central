@@ -88,8 +88,16 @@ test('el proxy deja ver sin sesión las páginas que pide Meta, y sólo ésas', 
   for (const camino of ['/privacidadx', '/terminos-viejos', '/meta/retorno', '/meta/borradox', '/', '/ajustes', '/api/meta/borrado']) {
     assert.equal(esCaminoPublico(camino), false, `${camino} se vería sin sesión`);
   }
-  // '/onboarding' se sumó en la tanda F del nivel 2: el onboarding del comprador, protegido por su token firmado.
-  assert.deepEqual([...CAMINOS_PUBLICOS].sort(), ['/borrado-de-datos', '/meta/borrado', '/onboarding', '/privacidad', '/terminos']);
+  // '/welcome/activar' se sumó en la tanda G del nivel 2: la activación del Welcome, protegida por su token firmado.
+  // `/welcome` NO: pide sesión. (La página pública de F1, '/onboarding', se quitó en la misma tanda.)
+  assert.deepEqual([...CAMINOS_PUBLICOS].sort(), [
+    '/borrado-de-datos', '/meta/borrado', '/privacidad', '/terminos', '/welcome/activar',
+  ]);
+  assert.equal(esCaminoPublico('/onboarding/abc.def'), false, 'la página pública de F1 se sigue viendo sin sesión');
+  assert.equal(esCaminoPublico('/welcome/activar/abc.def'), true);
+  for (const camino of ['/welcome', '/welcome/otra', '/welcome/activarx']) {
+    assert.equal(esCaminoPublico(camino), false, `${camino} se vería sin sesión`);
+  }
   // Y el proxy la usa ANTES de mirar la cookie (Node no importa `next/server`, así que se lee su fuente).
   const fuente = readFileSync(join(RAIZ, 'proxy.ts'), 'utf8');
   const usa = fuente.indexOf('if (esCaminoPublico(pathname)) return NextResponse.next();');

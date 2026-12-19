@@ -692,10 +692,16 @@ test('toda tabla de identidad y negocio tiene RLS activada, forzada y con polít
   //
   // Los documentos de los agentes (instrucciones y skills), sus versiones y sus entregas: sólo identidad, porque son
   // el método de ARIA y el inquilino no lo lee.
-  const VEINTISIETE_TABLAS_DE_IDENTIDAD = [
+  //
+  // ── Y VEINTIOCHO, CON LA `145` (el Welcome de cada comprador) ──────────────
+  //
+  // Los compradores: la cuenta de nivel 3 de cada uno y el lead del que salió. Sólo identidad: lo escribe la activación
+  // y lo lee la sesión.
+  const VEINTIOCHO_TABLAS_DE_IDENTIDAD = [
     'acuerdos',
     'auditoria_accesos',
     'clientes_de_oauth',
+    'compradores',
     'conexiones_de_meta',
     'conexiones_del_mcp',
     'cuentas',
@@ -723,8 +729,8 @@ test('toda tabla de identidad y negocio tiene RLS activada, forzada y con polít
   ];
   assert.deepEqual(
     r.filter((t) => t.nspname === 'identidad').map((t) => t.relname).sort(),
-    VEINTISIETE_TABLAS_DE_IDENTIDAD,
-    'el conjunto de tablas de identidad cambió: son veintisiete y se otorgan a mano, una por una',
+    VEINTIOCHO_TABLAS_DE_IDENTIDAD,
+    'el conjunto de tablas de identidad cambió: son veintiocho y se otorgan a mano, una por una',
   );
 
   for (const t of r) {

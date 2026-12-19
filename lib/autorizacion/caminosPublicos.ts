@@ -15,8 +15,9 @@ export const CAMINOS_PUBLICOS: readonly string[] = [
   '/terminos',
   '/borrado-de-datos',
   '/meta/borrado',
-  // El onboarding del comprador de cada empresa (tanda F del nivel 2): lo abre sin sesión; lo protege el token firmado.
-  '/onboarding',
+  // La activación del Welcome del comprador (tanda G): la abre sin usuario todavía; la protege el mismo token firmado.
+  // Sólo `/welcome/activar`: el Welcome mismo (`/welcome`) pide sesión.
+  '/welcome/activar',
 ];
 
 /** Si un camino es una de las páginas públicas: ella misma o algo debajo, nunca un nombre que sólo empieza igual. */

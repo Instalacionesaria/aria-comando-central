@@ -1,16 +1,20 @@
 'use client';
 
-/* El onboarding del comprador de una empresa (tanda F del nivel 2, 2026-12-17): la página pública
- * `app.ariaia.com/onboarding/[token]`. Las mismas 52 preguntas de welcome.ariaia.com en sus 5 pasos
- * (`lib/onboarding/formulario.ts`), sin sesión: el token del enlace dice de quién es.
+/* El Welcome del comprador de una empresa (tanda F del nivel 2, 2026-12-17; desde la tanda G, 2026-12-18, dentro de la
+ * plataforma con sesión, en `/welcome`). Las mismas 52 preguntas de welcome.ariaia.com en sus 5 pasos
+ * (`lib/onboarding/formulario.ts`). De quién es lo decide el servidor con el vínculo de la sesión: la página no manda
+ * ningún id, sólo las respuestas.
  *
- *   · al cambiar de paso guarda el borrador (PUT), para retomarlo;
+ *   · PRERRELLENO: lo que ya se sabe del comprador (la ficha 1 del Brief y su contacto) llega aparte del borrador y se
+ *     muestra marcado, «de tu llamada, confírmalo». No se avanza de paso sin confirmar lo prerrellenado de ese paso
+ *     («Confirmo lo de este paso»); cambiar un dato marcado también lo confirma. Lo que no se confirmó no se guarda en el
+ *     borrador: si el comprador cierra la página, vuelve a aparecer marcado;
+ *   · al cambiar de paso guarda el borrador (PUT) con los pasos confirmados, para retomarlo;
  *   · «Enviar» manda todo (POST): el servidor valida las obligatorias de TODOS los pasos y, si falta algo, la página
  *     salta al primer paso con un error;
- *   · después de enviar muestra el agradecimiento. Volver a abrir el enlace lo dice («ya lo enviaste») y deja corregir.
+ *   · SOLO LECTURA: enviado, se muestra lo respondido sin poder editarlo. Su empresa lo puede reabrir desde el panel.
  *
- * Tiene su propio lienzo con desplazamiento (`.ob-lienzo`): el armazón global deja el `body` con `overflow: hidden`
- * (`app/aios.css`), y una página de flujo normal quedaría cortada en el alto de la ventana. */
+ * Se dibuja dentro del `main` del panel (`components/welcome/Welcome.jsx`), que es el que se desplaza. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
@@ -25,61 +29,76 @@ function visible(p, r) {
   return p.visibleSi.es ? actual === p.visibleSi.valor : actual !== p.visibleSi.valor;
 }
 
-/** Una llamada a la API del onboarding, por el cliente HTTP del proyecto. Todas esperan lo del envío: abrir y guardar
+/** Una llamada a la API del Welcome, por el cliente HTTP del proyecto. Todas esperan lo del envío: abrir y guardar
  *  terminan mucho antes, y así ninguna abandona antes del tope de la ruta (prueba 133). */
-function llamar(metodo, token, respuestas) {
-  return pedir(`/api/onboarding/${encodeURIComponent(token)}`, {
-    metodo,
-    cuerpo: respuestas === undefined ? undefined : { respuestas },
-    espera: ESPERA_DEL_ENVIO_MS,
-  });
+function llamar(metodo, cuerpo) {
+  return pedir('/api/welcome', { metodo, cuerpo, espera: ESPERA_DEL_ENVIO_MS });
 }
 
-/** El texto para la persona según lo que pasó: rechazo de este enlace, error nuestro o sin conexión. */
+/** El texto para la persona según lo que pasó. */
 function textoDelFallo(r) {
-  if (r.tipo === 'rechazado' && r.estado === 404) return 'Este enlace ya no está disponible. Pide uno nuevo a quien te lo mandó.';
-  if (r.tipo === 'rechazado' && r.estado === 429) return r.detalle ?? 'Espera un momento y vuelve a intentarlo.';
+  if (r.tipo === 'rechazado' && r.estado === 404) return 'Tu Welcome ya no está disponible. Escríbele a tu equipo.';
+  if (r.tipo === 'rechazado' && (r.estado === 429 || r.estado === 409)) return r.detalle ?? 'Espera un momento y vuelve a intentarlo.';
   if (r.tipo === 'rechazado') return 'Hubo un error de nuestro lado. Tus respuestas siguen aquí: vuelve a intentarlo en unos minutos.';
   return 'No pudimos conectarnos. Revisa tu conexión y vuelve a intentarlo: tus respuestas siguen aquí.';
 }
 
-function Lienzo({ children }) {
-  return (
-    <div className="ob-lienzo">
-      <main className="ob-pagina">{children}</main>
-    </div>
-  );
+/** Las claves marcadas (sin confirmar) de un paso, entre sus preguntas visibles. */
+function marcadasDelPaso(i, pendientes, respuestas) {
+  return PASOS_DEL_ONBOARDING[i].preguntas.filter((q) => pendientes.has(q.clave) && visible(q, respuestas)).map((q) => q.clave);
 }
 
-export default function FormularioDeOnboarding({ token }) {
+/** El texto de una respuesta para leer (la solo lectura). */
+function textoDeLaRespuesta(p, valor, moneda) {
+  if (Array.isArray(valor)) return valor.length > 0 ? valor.join(', ') : null;
+  if (typeof valor !== 'string' || valor.trim() === '') return null;
+  return p.tipo === 'numero' && moneda && /\{moneda\}/.test(p.etiqueta) ? `${valor} ${moneda}` : valor;
+}
+
+export default function FormularioDeOnboarding() {
   const [cargado, setCargado] = useState(null);
   const [respuestas, setRespuestas] = useState({});
+  const [pendientes, setPendientes] = useState(() => new Set());
+  const [conPrerrelleno, setConPrerrelleno] = useState(() => new Set());
+  const [confirmadosAntes, setConfirmadosAntes] = useState([]);
   const [paso, setPaso] = useState(0);
   const [errores, setErrores] = useState({});
   const [enviando, setEnviando] = useState(false);
-  const [listo, setListo] = useState(false);
+  const [recienEnviado, setRecienEnviado] = useState(false);
   const [aviso, setAviso] = useState(null);
   const arriba = useRef(null);
   const tituloDelPaso = useRef(null);
 
+  const cargar = useCallback(async () => {
+    const r = await llamar('GET');
+    if (r.tipo === 'datos') {
+      const d = r.datos;
+      const prerelleno = d.prerelleno ?? {};
+      setCargado(d);
+      // El borrador manda: el servidor ya dejó en el prerrelleno sólo lo que el borrador no tiene.
+      setRespuestas({ ...prerelleno, ...(d.respuestas ?? {}) });
+      setPendientes(new Set(Object.keys(prerelleno)));
+      setConPrerrelleno(
+        new Set(PASOS_DEL_ONBOARDING.map((p, i) => (p.preguntas.some((q) => q.clave in prerelleno) ? i : -1)).filter((i) => i >= 0)),
+      );
+      setConfirmadosAntes(Array.isArray(d.confirmados) ? d.confirmados : []);
+    } else if (r.tipo === 'rechazado' && r.estado === 404) setCargado({ error: 'no_existe' });
+    else setCargado({ error: r.tipo === 'rechazado' ? 'nuestro' : 'sin_red' });
+  }, []);
+
   useEffect(() => {
-    let vigente = true;
-    void (async () => {
-      const r = await llamar('GET', token);
-      if (!vigente) return;
-      if (r.tipo === 'datos') {
-        setCargado(r.datos);
-        setRespuestas(r.datos.respuestas ?? {});
-      } else if (r.tipo === 'rechazado' && r.estado === 404) setCargado({ error: 'no_existe' });
-      else setCargado({ error: r.tipo === 'rechazado' ? 'nuestro' : 'sin_red' });
-    })();
-    return () => {
-      vigente = false;
-    };
-  }, [token]);
+    void cargar();
+  }, [cargar]);
 
   const poner = useCallback((clave, valor) => {
     setRespuestas((antes) => ({ ...antes, [clave]: valor }));
+    // Cambiar un dato marcado es confirmarlo: ya es la respuesta del comprador.
+    setPendientes((antes) => {
+      if (!antes.has(clave)) return antes;
+      const nuevo = new Set(antes);
+      nuevo.delete(clave);
+      return nuevo;
+    });
     setErrores((antes) => {
       if (!antes[clave]) return antes;
       const { [clave]: _, ...resto } = antes;
@@ -95,23 +114,74 @@ export default function FormularioDeOnboarding({ token }) {
     });
   }, []);
 
+  /** Lo que se guarda: sin lo que todavía no se confirmó, y con los pasos ya confirmados (los de antes y los de ahora). */
+  const loQueSeGuarda = useCallback(() => {
+    const propias = Object.fromEntries(Object.entries(respuestas).filter(([clave]) => !pendientes.has(clave)));
+    const ahora = [...conPrerrelleno].filter((i) => marcadasDelPaso(i, pendientes, respuestas).length === 0);
+    return { respuestas: propias, confirmados: [...new Set([...confirmadosAntes, ...ahora])].sort((a, b) => a - b) };
+  }, [confirmadosAntes, conPrerrelleno, pendientes, respuestas]);
+
+  /** El primer paso anterior a `hasta` con algo marcado sin confirmar, o -1. */
+  const primeroSinConfirmar = useCallback(
+    (hasta) => {
+      for (let i = 0; i < hasta; i += 1) if (marcadasDelPaso(i, pendientes, respuestas).length > 0) return i;
+      return -1;
+    },
+    [pendientes, respuestas],
+  );
+
+  const pedirConfirmacion = useCallback(
+    (i) => {
+      setPaso(i);
+      setAviso('Revisa lo marcado «de tu llamada» en este paso y confírmalo (o corrígelo) para seguir.');
+      mostrarElPaso();
+    },
+    [mostrarElPaso],
+  );
+
   const irA = useCallback(
     (n) => {
+      // Hacia adelante, no sin confirmar lo prerrellenado de los pasos que quedan atrás.
+      if (n > paso) {
+        const falta = primeroSinConfirmar(n);
+        if (falta >= 0) {
+          pedirConfirmacion(falta);
+          return;
+        }
+      }
+      setAviso(null);
       setPaso(n);
       mostrarElPaso();
       // El borrador, al cambiar de paso. Mejor esfuerzo: si falla, el formulario sigue en pantalla.
-      void llamar('PUT', token, respuestas);
+      void llamar('PUT', loQueSeGuarda());
     },
-    [mostrarElPaso, respuestas, token],
+    [loQueSeGuarda, mostrarElPaso, paso, pedirConfirmacion, primeroSinConfirmar],
   );
 
+  const confirmarElPaso = useCallback(() => {
+    const claves = marcadasDelPaso(paso, pendientes, respuestas);
+    setPendientes((antes) => {
+      const nuevo = new Set(antes);
+      for (const c of claves) nuevo.delete(c);
+      return nuevo;
+    });
+    setAviso(null);
+  }, [paso, pendientes, respuestas]);
+
   const enviar = useCallback(async () => {
+    const falta = primeroSinConfirmar(PASOS_DEL_ONBOARDING.length);
+    if (falta >= 0) {
+      pedirConfirmacion(falta);
+      return;
+    }
     setEnviando(true);
     setAviso(null);
-    const r = await llamar('POST', token, respuestas);
+    const r = await llamar('POST', { respuestas });
     setEnviando(false);
     if (r.tipo === 'datos' && r.datos?.enviado) {
-      setListo(true);
+      setRecienEnviado(true);
+      await cargar();
+      mostrarElPaso();
       return;
     }
     if (r.tipo === 'datos' && r.datos?.errores) {
@@ -123,61 +193,88 @@ export default function FormularioDeOnboarding({ token }) {
       mostrarElPaso();
       return;
     }
+    // Ya estaba enviado (otra pestaña, o lo envió hace un momento): se muestra como quedó.
+    if (r.tipo === 'rechazado' && r.codigo === 'solo_lectura') {
+      await cargar();
+      return;
+    }
     setAviso(textoDelFallo(r));
-  }, [mostrarElPaso, respuestas, token]);
+  }, [cargar, mostrarElPaso, pedirConfirmacion, primeroSinConfirmar, respuestas]);
 
   const actual = PASOS_DEL_ONBOARDING[paso];
   const preguntas = useMemo(() => actual.preguntas.filter((p) => visible(p, respuestas)), [actual, respuestas]);
+  const marcadasAqui = marcadasDelPaso(paso, pendientes, respuestas);
 
   if (cargado === null) {
     return (
-      <Lienzo>
+      <div className="ob-pagina">
         <p className="aj-ayuda" role="status">
           Cargando…
         </p>
-      </Lienzo>
+      </div>
     );
   }
   if (cargado.error) {
     return (
-      <Lienzo>
+      <div className="ob-pagina">
         <div className="ob-tarjeta">
-          <h1 className="ob-titulo">{cargado.error === 'no_existe' ? 'Este enlace no está disponible' : 'No pudimos abrir tu formulario'}</h1>
+          <h1 className="ob-titulo" id="obTitulo">
+            {cargado.error === 'no_existe' ? 'No encontramos tu Welcome' : 'No pudimos abrir tu Welcome'}
+          </h1>
           <p className="aj-ayuda">
             {cargado.error === 'no_existe'
-              ? 'Revisa que el enlace esté completo, o pide uno nuevo a quien te lo mandó.'
+              ? 'Tu Welcome se abre con el enlace que te mandó tu equipo después de tu compra. Si ya lo usaste y no aparece, escríbeles.'
               : cargado.error === 'nuestro'
                 ? 'Hubo un error de nuestro lado. Vuelve a cargar la página en unos minutos.'
                 : 'No pudimos conectarnos. Revisa tu conexión y vuelve a cargar la página.'}
           </p>
         </div>
-      </Lienzo>
+      </div>
     );
   }
-  if (listo) {
+
+  const titulo = cargado.nombreDelLead ? `${cargado.nombreDelLead}, preparemos tu kickoff` : 'Preparemos tu kickoff';
+
+  if (cargado.soloLectura) {
     return (
-      <Lienzo>
-        <div className="ob-tarjeta" role="status">
-          <h1 className="ob-titulo">¡Gracias! Recibimos tu información.</h1>
-          <p className="aj-ayuda">Con esto preparamos el análisis de tu negocio y de tu mercado antes de la próxima llamada.</p>
-        </div>
-      </Lienzo>
+      <div className="ob-pagina">
+        <header className="ob-cabeza" ref={arriba}>
+          <p className="ob-ceja">WELCOME</p>
+          <h1 className="ob-titulo" id="obTitulo" tabIndex={-1} ref={tituloDelPaso}>
+            {recienEnviado ? '¡Gracias! Recibimos tu información.' : titulo}
+          </h1>
+          <div className="fd-aviso bien" role="status">
+            {recienEnviado
+              ? 'Con esto preparamos el análisis de tu negocio y de tu mercado antes de la próxima llamada. Esto es lo que nos enviaste.'
+              : 'Ya enviaste tu Welcome. Esto es lo que nos enviaste; si necesitas cambiar algo, pídeselo a tu equipo y lo reabren.'}
+          </div>
+        </header>
+        <RespuestasEnviadas respuestas={cargado.respuestas ?? {}} />
+      </div>
     );
   }
 
   return (
-    <Lienzo>
+    <div className="ob-pagina">
       <header className="ob-cabeza" ref={arriba}>
-        <p className="ob-ceja">ONBOARDING</p>
-        <h1 className="ob-titulo">{cargado.nombreDelLead ? `${cargado.nombreDelLead}, preparemos tu kickoff` : 'Preparemos tu kickoff'}</h1>
+        <p className="ob-ceja">WELCOME</p>
+        <h1 className="ob-titulo" id="obTitulo">
+          {titulo}
+        </h1>
         <p className="aj-ayuda">
           Completa este formulario antes de tu llamada de inicio. Con esto llegamos con todo el contexto y medimos tu avance desde
           el primer mes.
         </p>
         {cargado.enviado ? (
           <div className="fd-aviso bien" role="status">
-            Ya lo enviaste. Si corriges algo y lo vuelves a enviar, queda la última versión.
+            Tu equipo reabrió tu Welcome: corrige lo que necesites y vuelve a enviarlo. Queda la última versión.
           </div>
+        ) : null}
+        {pendientes.size > 0 ? (
+          <p className="aj-ayuda">
+            Ya completamos algunas respuestas con lo que conversamos en tu llamada: están marcadas{' '}
+            <span className="ob-de-tu-llamada">de tu llamada</span>. Revísalas y confírmalas en cada paso.
+          </p>
         ) : null}
       </header>
 
@@ -206,8 +303,28 @@ export default function FormularioDeOnboarding({ token }) {
           </div>
         ) : null}
         {preguntas.map((p) => (
-          <Pregunta key={p.clave} p={p} valor={respuestas[p.clave]} error={errores[p.clave]} poner={poner} respuestas={respuestas} />
+          <Pregunta
+            key={p.clave}
+            p={p}
+            valor={respuestas[p.clave]}
+            error={errores[p.clave]}
+            poner={poner}
+            respuestas={respuestas}
+            porConfirmar={pendientes.has(p.clave)}
+          />
         ))}
+        {marcadasAqui.length > 0 ? (
+          <div className="ob-confirmar" role="group" aria-label="Confirmar lo de tu llamada">
+            <p className="aj-ayuda">
+              {marcadasAqui.length === 1
+                ? 'Hay 1 respuesta de tu llamada en este paso. Si está bien, confírmala; si no, corrígela.'
+                : `Hay ${marcadasAqui.length} respuestas de tu llamada en este paso. Si están bien, confírmalas; si no, corrígelas.`}
+            </p>
+            <button type="button" className="fd-btn sec" onClick={confirmarElPaso}>
+              Confirmo lo de este paso
+            </button>
+          </div>
+        ) : null}
         <div className="fd-acciones ob-acciones">
           {paso > 0 ? (
             <button type="button" className="fd-btn sec" onClick={() => irA(paso - 1)}>
@@ -225,17 +342,46 @@ export default function FormularioDeOnboarding({ token }) {
           )}
         </div>
       </section>
-    </Lienzo>
+    </div>
   );
 }
 
-function Pregunta({ p, valor, error, poner, respuestas }) {
+/** Lo enviado, para leer: cada paso con sus preguntas visibles y su respuesta (o «Sin respuesta»). */
+function RespuestasEnviadas({ respuestas }) {
+  const moneda = typeof respuestas.brief_moneda === 'string' && /^[A-Z]{3}$/.test(respuestas.brief_moneda) ? respuestas.brief_moneda : null;
+  return PASOS_DEL_ONBOARDING.map((paso, i) => (
+    <section className="ob-tarjeta" key={paso.titulo} aria-labelledby={`obLeido-${i}`}>
+      <h2 className="ob-subtitulo" id={`obLeido-${i}`}>
+        {`${i + 1}. ${paso.titulo}`}
+      </h2>
+      <dl className="ob-leido">
+        {paso.preguntas
+          .filter((p) => visible(p, respuestas))
+          .map((p) => {
+            const texto = textoDeLaRespuesta(p, respuestas[p.clave], moneda);
+            return (
+              <div className="ob-leido-fila" key={p.clave}>
+                <dt>
+                  <span className="ob-numero">{p.numero}.</span> {p.etiqueta.replace('{moneda}', moneda ?? 'tu moneda')}
+                </dt>
+                <dd className={texto === null ? 'sin-respuesta' : undefined}>{texto ?? 'Sin respuesta'}</dd>
+              </div>
+            );
+          })}
+      </dl>
+    </section>
+  ));
+}
+
+function Pregunta({ p, valor, error, poner, respuestas, porConfirmar }) {
   const id = `ob-${p.clave}`;
   const idError = `${id}-error`;
   const idAyuda = `${id}-ayuda`;
   const moneda = typeof respuestas.brief_moneda === 'string' && /^[A-Z]{3}$/.test(respuestas.brief_moneda) ? respuestas.brief_moneda : 'tu moneda';
   const etiqueta = p.etiqueta.replace('{moneda}', moneda);
   const describe = [p.ayuda ? idAyuda : null, error ? idError : null].filter(Boolean).join(' ') || undefined;
+  // La marca va dentro del rótulo: el lector de pantalla la lee con el nombre de la pregunta.
+  const marca = porConfirmar ? <span className="ob-de-tu-llamada">de tu llamada, confírmalo</span> : null;
   const titulo = (
     <>
       <span className="ob-numero">{p.numero}.</span> {etiqueta}
@@ -244,7 +390,8 @@ function Pregunta({ p, valor, error, poner, respuestas }) {
           {' '}
           *
         </span>
-      ) : null}
+      ) : null}{' '}
+      {marca}
     </>
   );
   const ayuda = p.ayuda ? (
@@ -257,6 +404,7 @@ function Pregunta({ p, valor, error, poner, respuestas }) {
       {error}
     </p>
   ) : null;
+  const marcada = porConfirmar ? ' ob-prerellenada' : '';
 
   if (p.tipo === 'opcion' || p.tipo === 'multiple') {
     const varias = p.tipo === 'multiple';
@@ -265,7 +413,7 @@ function Pregunta({ p, valor, error, poner, respuestas }) {
     const esOtro = !varias && p.otroAbreTexto && texto !== '' && !(p.opciones ?? []).includes(texto);
     return (
       <fieldset
-        className={`ob-pregunta mcp-tipos${error ? ' con-error' : ''}`}
+        className={`ob-pregunta mcp-tipos${error ? ' con-error' : ''}${marcada}`}
         aria-describedby={describe}
         aria-invalid={error ? true : undefined}
         aria-required={p.obligatoria && !varias ? true : undefined}
@@ -275,16 +423,16 @@ function Pregunta({ p, valor, error, poner, respuestas }) {
         <div className="ob-opciones">
           {(p.opciones ?? []).map((op) => {
             const esLaOtra = p.otroAbreTexto && /^Otr[oa]$/.test(op);
-            const marcada = varias ? elegidas.includes(op) : esLaOtra ? esOtro || texto === op : texto === op;
+            const elegida = varias ? elegidas.includes(op) : esLaOtra ? esOtro || texto === op : texto === op;
             return (
-              <label className={`mcp-tipo ob-opcion${marcada ? ' marcada' : ''}`} key={op}>
+              <label className={`mcp-tipo ob-opcion${elegida ? ' marcada' : ''}`} key={op}>
                 <input
                   type={varias ? 'checkbox' : 'radio'}
                   name={id}
                   value={op}
-                  checked={marcada}
+                  checked={elegida}
                   onChange={() => {
-                    if (varias) poner(p.clave, marcada ? elegidas.filter((x) => x !== op) : [...elegidas, op]);
+                    if (varias) poner(p.clave, elegida ? elegidas.filter((x) => x !== op) : [...elegidas, op]);
                     else if (esLaOtra) poner(p.clave, p.clave === 'brief_moneda' ? 'Otra' : 'Otro: ');
                     else poner(p.clave, op);
                   }}
@@ -336,7 +484,7 @@ function Pregunta({ p, valor, error, poner, respuestas }) {
     onChange: (e) => poner(p.clave, e.target.value),
   };
   return (
-    <div className={`fd-campo ob-pregunta${error ? ' con-error' : ''}`}>
+    <div className={`fd-campo ob-pregunta${error ? ' con-error' : ''}${marcada}`}>
       <label htmlFor={id}>{titulo}</label>
       {ayuda}
       {p.tipo === 'texto_largo' ? (
