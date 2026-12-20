@@ -184,6 +184,12 @@
 /* Lo que se revisa a mano (tanda F4): ni listo ni falta. */
 .mcp-requisitos li.a-mano .mcp-requisito-marca { color: var(--txt-dim); }
 .mcp-error { color: var(--crit); }
+/* Las corridas agrupadas por agente (2026-12-20): un desplegable por agente; la flecha la pone .aviso-plegable (aios.css). */
+.mcp-grupo { border-top: 1px solid var(--line); }
+.mcp-grupo:first-child { border-top: 0; }
+.mcp-grupo > .mcp-grupo-t { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+.aviso-plegable.mcp-grupo[open] > summary { margin-bottom: 0; }
+.mcp-grupo-vacio { padding: 0 16px 12px; margin: 0; }
 .vt.mcp-ficha .vt-caja { max-width: 1000px; }
 .mcp-ficha-marco { width: 100%; height: min(70vh, 720px); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-raise); }
 

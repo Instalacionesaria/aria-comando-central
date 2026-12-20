@@ -106,6 +106,17 @@ export function Requisitos({ sesion }) {
   );
 }
 
+/* Los 5 agentes en su orden (aunque no tengan corridas) y, al final, cualquier otro que aparezca. La API ya las trae de
+   la más nueva a la más vieja, y ese orden se conserva dentro de cada grupo. */
+export function gruposDeCorridas(corridas) {
+  const grupos = new Map(AGENTES_DEL_CASCARON.map((a) => [a.clave, []]));
+  for (const c of corridas) {
+    if (!grupos.has(c.agente)) grupos.set(c.agente, []);
+    grupos.get(c.agente).push(c);
+  }
+  return [...grupos].map(([agente, deEse]) => ({ agente, corridas: deEse }));
+}
+
 export function Corridas({ sesion }) {
   const [corridas, setCorridas] = useState(null);
   const [causa, setCausa] = useState(null);
@@ -137,36 +148,50 @@ export function Corridas({ sesion }) {
         <div className="card-body">
           <p className="aj-ayuda">Cargando…</p>
         </div>
-      ) : corridas.length === 0 ? (
-        <div className="card-body">
-          <p className="aj-ayuda">Todavía no corrió ningún agente.</p>
-        </div>
       ) : (
-        <ul className="rows mcp-filas mcp-personas">
-          {corridas.map((c) => (
-            <li className="row-i mcp-fila" key={c.id}>
-              <span className="mcp-persona">
-                <span className="rn">
-                  {NOMBRE_DEL_AGENTE.get(c.agente) ?? c.agente} · {c.lead ?? 'sin lead'}
-                </span>
+        /* Agrupadas por agente (2026-12-20): un desplegable por cada uno de los 5, cerrado, con cuántas corridas tiene y
+           cuántas fallaron; adentro, los leads. Un agente que no es de los 5 (uno retirado) va al final con su clave. */
+        gruposDeCorridas(corridas).map((g) => {
+          const fallidas = g.corridas.filter((c) => c.estado === 'fallida').length;
+          return (
+            <details className="aviso-plegable mcp-grupo" key={g.agente}>
+              <summary className="mcp-grupo-t">
+                <span className="rn">{NOMBRE_DEL_AGENTE.get(g.agente) ?? g.agente}</span>
                 <span className="mcp-persona-datos">
-                  {fecha(c.abiertaEl)}
-                  {variasCuentas ? ` · ${nombreDeLaCuenta.get(c.cuentaId) ?? 'otra cuenta'}` : ''}
-                  {c.version ? ` · ${c.version}` : ''}
+                  {g.corridas.length === 1 ? '1 corrida' : `${g.corridas.length} corridas`}
                 </span>
-                {c.error ? <span className="mcp-persona-datos mcp-error">{c.error}</span> : null}
-              </span>
-              <span className="mcp-persona-acciones">
-                <span className={`chip ${ESTADOS[c.estado]?.clase ?? 'warn'}`}>{ESTADOS[c.estado]?.texto ?? c.estado}</span>
-                {c.conFicha ? (
-                  <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setViendo(c)}>
-                    Ver ficha
-                  </button>
-                ) : null}
-              </span>
-            </li>
-          ))}
-        </ul>
+                {fallidas > 0 ? <span className="chip crit">{fallidas === 1 ? '1 falló' : `${fallidas} fallaron`}</span> : null}
+              </summary>
+              {g.corridas.length === 0 ? (
+                <p className="aj-ayuda mcp-grupo-vacio">Todavía no corrió.</p>
+              ) : (
+                <ul className="rows mcp-filas mcp-personas">
+                  {g.corridas.map((c) => (
+                    <li className="row-i mcp-fila" key={c.id}>
+                      <span className="mcp-persona">
+                        <span className="rn">{c.lead ?? 'sin lead'}</span>
+                        <span className="mcp-persona-datos">
+                          {fecha(c.abiertaEl)}
+                          {variasCuentas ? ` · ${nombreDeLaCuenta.get(c.cuentaId) ?? 'otra cuenta'}` : ''}
+                          {c.version ? ` · ${c.version}` : ''}
+                        </span>
+                        {c.error ? <span className="mcp-persona-datos mcp-error">{c.error}</span> : null}
+                      </span>
+                      <span className="mcp-persona-acciones">
+                        <span className={`chip ${ESTADOS[c.estado]?.clase ?? 'warn'}`}>{ESTADOS[c.estado]?.texto ?? c.estado}</span>
+                        {c.conFicha ? (
+                          <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setViendo(c)}>
+                            Ver ficha
+                          </button>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </details>
+          );
+        })
       )}
       {viendo ? (
         <VentanaDeLaFicha
