@@ -107,9 +107,11 @@ export default function AvisoDelCrm({ configurado, alGenerar, alMostrarCabecera,
 
   const base = baseDeLaAplicacion();
 
+  /* Plegado (2026-12-19): cerrado sólo se ve el título y si hay secreto; las URLs y la cabecera aparecen al abrirlo.
+     Un <details> cerrado NO desmonta lo de adentro, así que una cabecera recién generada sigue en el estado. */
   return (
-    <div className="pr-box">
-      <div className="dw-sec-t">
+    <details className="pr-box aviso-plegable">
+      <summary className="dw-sec-t">
         El aviso del CRM
         <span className="r">
           {configurado ? (
@@ -118,7 +120,7 @@ export default function AvisoDelCrm({ configurado, alGenerar, alMostrarCabecera,
             <span className="tagx no">sin configurar</span>
           )}
         </span>
-      </div>
+      </summary>
 
       <p className="aj-intro">
         Con esto, un mensaje que entra en GoHighLevel aparece acá en <b>segundos</b> en vez de esperar
@@ -289,6 +291,6 @@ export default function AvisoDelCrm({ configurado, alGenerar, alMostrarCabecera,
         demás mantienen al día el territorio y las citas, y los de la oportunidad registran la etapa del Pipeline
         Maestro y su Salida con su hora.
       </p>
-    </div>
+    </details>
   );
 }
