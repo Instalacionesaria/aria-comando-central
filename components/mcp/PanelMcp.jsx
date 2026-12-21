@@ -238,7 +238,7 @@ export default function PanelMcp() {
               {sesion?.puedeCrearPersonas === true || esDeLaPlataforma ? (
                 <Paso
                   numero={1}
-                  titulo="Dar de alta a una persona"
+                  titulo="Crear un usuario"
                   ayuda={
                     esDeLaPlataforma
                       ? 'Entra en la empresa que estás mirando. Para otra empresa, cámbiala en la barra de la izquierda.'

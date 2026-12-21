@@ -117,7 +117,7 @@ export default function AvisoDelCrm({ configurado, alGenerar, alMostrarCabecera,
           {configurado ? (
             <span className="tagx ag">secreto configurado</span>
           ) : (
-            <span className="tagx no">sin configurar</span>
+            <span className="tagx nu">opcional · sin configurar</span>
           )}
         </span>
       </summary>
@@ -126,6 +126,11 @@ export default function AvisoDelCrm({ configurado, alGenerar, alMostrarCabecera,
         Con esto, un mensaje que entra en GoHighLevel aparece acá en <b>segundos</b> en vez de esperar
         el próximo ciclo de diez minutos. No reemplaza al ciclo: lo complementa — el aviso trae rápido
         y el ciclo recoge lo que el aviso no pudo entregar.
+      </p>
+      <p className="aj-intro">
+        El aviso de <b>contactos</b> (el workflow «ghl → supabase» del snapshot) <b>no necesita esto</b>: entra con
+        la cabecera compartida y la plataforma reconoce la subcuenta. Este secreto es sólo para los demás avisos:
+        mensajes, citas y oportunidades.
       </p>
 
       {/* ── PASO 1 · LA CABECERA ─────────────────────────────────────────── */}
@@ -164,7 +169,7 @@ export default function AvisoDelCrm({ configurado, alGenerar, alMostrarCabecera,
             <span className="aj-ayuda">
               {configurado
                 ? 'Ya hay un secreto configurado, y no se puede volver a mostrar. Si lo perdiste, genera otro: el anterior deja de funcionar en el momento.'
-                : 'Todavía no hay secreto, así que el aviso no puede autenticarse y GoHighLevel va a recibir un rechazo en cada entrega.'}
+                : 'Todavía no hay secreto: los avisos de mensajes, citas y oportunidades reciben un rechazo. El de contactos entra igual.'}
             </span>
             {/* ── ROTAR PIDE CONFIRMACIÓN; LA PRIMERA VEZ NO ────────────────────
                 Generar cuando no hay nada no destruye nada: un clic y listo. Generar cuando YA hay

@@ -98,8 +98,12 @@ export default function Integracion({ sesion }) {
               <dl className="mcp-datos">
                 <dt>Subcuenta</dt>
                 <dd>{i.subcuenta ?? 'sin vincular'}</dd>
-                <dt>Aviso del CRM</dt>
-                <dd>{i.avisoDelCrm ? 'secreto configurado' : 'sin configurar'}</dd>
+                {/* El aviso de contactos (el workflow «ghl → supabase» del snapshot) entra con la cabecera compartida y
+                    se rutea por la subcuenta: no necesita el secreto. El secreto es sólo para los demás avisos. */}
+                <dt>Aviso de contactos</dt>
+                <dd>{i.subcuenta ? 'con la cabecera compartida' : 'falta vincular la subcuenta'}</dd>
+                <dt>Avisos al instante</dt>
+                <dd>{i.avisoDelCrm ? 'secreto configurado' : 'opcional · sin configurar'}</dd>
               </dl>
               {i.texto ? <p className="aj-ayuda">{i.texto}</p> : null}
               {pruebas[i.cuentaId] ? (
