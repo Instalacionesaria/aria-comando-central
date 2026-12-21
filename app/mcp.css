@@ -371,3 +371,7 @@
 
 /* El Fathom de la empresa (la 143). */
 .mcp-pasos-fathom { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+
+/* La página de captación (147): el enlace es largo y no tiene espacios, así que corta donde haga falta. */
+.mcp-captacion-enlace { align-items: center; }
+.mcp-captacion-enlace a { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: rgb(var(--c-acento)); }

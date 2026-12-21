@@ -516,6 +516,9 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // Probar esa integración contra GoHighLevel (tanda C, 2026-12-16): descifra el token con `resolverAccesoAGhl` sólo
   // para hacer la llamada, sin devolverlo ni escribir nada, y sólo de una cuenta que la sesión ve.
   'app/api/panel-mcp/integracion/probar/route.ts',
+  // La página de captación de cada cuenta (147, 2026-12-21): lee y escribe `identidad.cuentas.pagina_de_captacion`, sólo
+  // de una cuenta que la sesión ve y con la organización en el `where`, como el vínculo de la subcuenta. No toca negocio.
+  'app/api/panel-mcp/captacion/route.ts',
   // «¿Está todo listo?» de una cuenta (tanda E, 2026-12-16): lee de identidad las conexiones y el acceso a GHL (que
   // descifra el token sólo para probarlo, sin devolverlo), de una cuenta que la sesión ve; no escribe nada.
   'app/api/panel-mcp/requisitos/route.ts',

@@ -2124,6 +2124,8 @@ export interface TablaCuentas {
    * cuando una fila no dice de qué cuenta es (085). Una por organización, siempre activa.
    */
   es_por_omision: Generated<boolean>;
+  /** La página pública donde llegan sus leads: formulario y calendario (147). Sólo `https://`. */
+  pagina_de_captacion: string | null;
 }
 
 /** Las credenciales que son del cliente, copiadas de `organizaciones_credenciales` (080). Sólo las lee identidad. */
