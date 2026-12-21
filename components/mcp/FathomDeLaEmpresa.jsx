@@ -74,79 +74,84 @@ export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar }) {
     alGuardar();
   }, [alGuardar, fathom.sufijo, secreto, sufijo]);
 
+  /* Ordenado (2026-12-21): qué hace, y debajo los tres pasos con su acción en el mismo paso (la dirección con «Copiar» en
+     el 2, el secreto con su botón en el 3). */
   return (
     <div className="mcp-cuenta">
       <div className="mcp-cuenta-cabeza">
         <span className="mcp-cuenta-nombre">Fathom de la empresa</span>
         <span className={`chip ${estado.clase}`}>{estado.texto}</span>
       </div>
-      <dl className="mcp-datos">
-        <dt>Título de venta</dt>
-        <dd>{`[nombre del lead] - ${fathom.sufijo ?? 'ARIA'}`}</dd>
-      </dl>
       <p className="aj-ayuda">
-        Las llamadas de venta que grabes con Fathom llegan al lead y las lee el Sales Coach. Sólo cuentan las que tienen ese
-        título (el que pone el calendario de GoHighLevel al agendar).
+        Las llamadas de venta que grabes con Fathom llegan al lead y las lee el Sales Coach. Sólo cuentan las que se titulan{' '}
+        <code className="mcp-codigo">{`[nombre del lead] - ${fathom.sufijo ?? 'ARIA'}`}</code>, el título que pone el calendario de
+        GoHighLevel al agendar.
       </p>
       {puedeEditar && fathom.direccion ? (
-        <>
-          <div className="fd-campo">
-            <label htmlFor="fathomDireccion">Dirección del webhook</label>
-            <div className="aj-fila">
-              <input id="fathomDireccion" ref={campo} type="text" readOnly value={fathom.direccion} onFocus={(e) => e.target.select()} />
+        <ol className="mcp-pasos-fathom">
+          <li>En Fathom (plan Team, como administrador): Settings → API Access → Webhooks → Add webhook.</li>
+          <li>
+            Pega esta dirección. En «Triggered for», las grabaciones compartidas con el equipo, y marca «Include transcript».
+            <div className="mcp-copiable">
+              <input
+                id="fathomDireccion"
+                aria-label="Dirección del webhook de Fathom"
+                ref={campo}
+                type="text"
+                readOnly
+                value={fathom.direccion}
+                onFocus={(e) => e.target.select()}
+              />
               <button type="button" className="fd-btn sec" onClick={() => void copiar()}>
                 {copiado ? 'Copiada' : 'Copiar'}
               </button>
             </div>
-          </div>
-          <ol className="aj-ayuda mcp-pasos-fathom">
-            <li>En Fathom (plan Team, como administrador): Settings → API Access → Webhooks → Add webhook.</li>
-            <li>Pega la dirección de arriba. En «Triggered for», las grabaciones compartidas con el equipo, y marca «Include transcript».</li>
-            <li>Copia el secreto que te da Fathom (empieza con whsec_) y pégalo aquí con «Editar».</li>
-          </ol>
-        </>
+          </li>
+          <li>
+            Copia el secreto que te da Fathom (empieza con whsec_) y pégalo aquí.
+            {editando ? null : (
+              <div className="mcp-copiable">
+                <button type="button" className="fd-btn sec" onClick={() => setEditando(true)}>
+                  {fathom.estado === 'activa' ? 'Cambiar el secreto o el sufijo' : 'Pegar el secreto'}
+                </button>
+              </div>
+            )}
+          </li>
+        </ol>
       ) : null}
       {aviso ? (
         <div className={`fd-aviso ${aviso.tipo}`} role={aviso.tipo === 'mal' ? 'alert' : 'status'}>
           {aviso.texto}
         </div>
       ) : null}
-      {puedeEditar ? (
-        editando ? (
-          <div className="mcp-editar">
-            <div className="aj-fila">
-              <div className="fd-campo">
-                <label htmlFor="fathomSecreto">Secreto del webhook</label>
-                <input
-                  id="fathomSecreto"
-                  type="password"
-                  autoComplete="off"
-                  placeholder={fathom.estado === 'activa' ? 'Déjalo vacío para no cambiarlo' : 'whsec_…'}
-                  value={secreto}
-                  onChange={(e) => setSecreto(e.target.value)}
-                />
-              </div>
-              <div className="fd-campo">
-                <label htmlFor="fathomSufijo">Sufijo del título</label>
-                <input id="fathomSufijo" type="text" maxLength={40} placeholder="ARIA" value={sufijo} onChange={(e) => setSufijo(e.target.value)} />
-              </div>
+      {puedeEditar && editando ? (
+        <div className="mcp-editar">
+          <div className="aj-fila">
+            <div className="fd-campo">
+              <label htmlFor="fathomSecreto">Secreto del webhook</label>
+              <input
+                id="fathomSecreto"
+                type="password"
+                autoComplete="off"
+                placeholder={fathom.estado === 'activa' ? 'Déjalo vacío para no cambiarlo' : 'whsec_…'}
+                value={secreto}
+                onChange={(e) => setSecreto(e.target.value)}
+              />
             </div>
-            <div className="fd-acciones">
-              <button type="button" className="fd-btn" disabled={ocupado} onClick={() => void guardar()}>
-                {ocupado ? 'Guardando…' : 'Guardar'}
-              </button>
-              <button type="button" className="fd-btn sec" disabled={ocupado} onClick={() => setEditando(false)}>
-                Cerrar
-              </button>
+            <div className="fd-campo">
+              <label htmlFor="fathomSufijo">Sufijo del título</label>
+              <input id="fathomSufijo" type="text" maxLength={40} placeholder="ARIA" value={sufijo} onChange={(e) => setSufijo(e.target.value)} />
             </div>
           </div>
-        ) : (
-          <div className="aj-fila">
-            <button type="button" className="fd-btn sec" onClick={() => setEditando(true)}>
-              Editar
+          <div className="fd-acciones">
+            <button type="button" className="fd-btn" disabled={ocupado} onClick={() => void guardar()}>
+              {ocupado ? 'Guardando…' : 'Guardar'}
+            </button>
+            <button type="button" className="fd-btn sec" disabled={ocupado} onClick={() => setEditando(false)}>
+              Cerrar
             </button>
           </div>
-        )
+        </div>
       ) : null}
     </div>
   );

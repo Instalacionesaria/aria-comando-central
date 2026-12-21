@@ -34,6 +34,7 @@ import Conectar from './Conectar.jsx';
 import Conexiones from './Conexiones.jsx';
 import Integracion from './Integracion.jsx';
 import PaginaDeCaptacion from './PaginaDeCaptacion.jsx';
+import HerramientasDeLosAgentes from './HerramientasDeLosAgentes.jsx';
 import Agentes from './Agentes.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
 import Personas from './Personas.jsx';
@@ -191,10 +192,17 @@ export default function PanelMcp() {
             <Paso numero={4} titulo="Conecta el ARIA MCP en tu agente" ayuda="Copia la dirección y sigue los pasos dentro de GoHighLevel.">
               <Conectar />
             </Paso>
-            <Paso numero={5} titulo="Revisa las conexiones" ayuda="Las subcuentas de GoHighLevel conectadas: si están vivas, qué agentes las usan y desde cuándo. Una conexión sirve a todos los agentes de su subcuenta.">
+            <Paso
+              numero={5}
+              titulo="Fathom y Apify"
+              ayuda="Lo que tu empresa conecta con sus propias cuentas: Fathom graba las llamadas de venta que lee el Sales Coach, y Apify deja investigar a los agentes."
+            >
+              <HerramientasDeLosAgentes />
+            </Paso>
+            <Paso numero={6} titulo="Revisa las conexiones" ayuda="Las subcuentas de GoHighLevel conectadas: si están vivas, qué agentes las usan y desde cuándo. Una conexión sirve a todos los agentes de su subcuenta.">
               <Conexiones />
             </Paso>
-            <Paso numero={6} titulo="Comprueba tus agentes" ayuda="Un agente queda activo cuando el ARIA MCP le responde bien. Si dice «Falta conectar», vuelve al paso 4; si dice «Con errores», avisa a ARIA.">
+            <Paso numero={7} titulo="Comprueba tus agentes" ayuda="Un agente queda activo cuando el ARIA MCP le responde bien. Si dice «Falta conectar», vuelve al paso 4; si dice «Con errores», avisa a ARIA.">
               <Agentes />
             </Paso>
           </div>

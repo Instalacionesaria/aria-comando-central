@@ -375,3 +375,10 @@
 /* La página de captación (147): el enlace es largo y no tiene espacios, así que corta donde haga falta. */
 .mcp-captacion-enlace { align-items: center; }
 .mcp-captacion-enlace a { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: rgb(var(--c-acento)); }
+
+/* Fathom y Apify (2026-12-21): cada paso lleva su acción debajo, a lo ancho; el campo se encoge antes que el botón. */
+.mcp-pasos-fathom > li { line-height: 1.5; }
+.mcp-copiable { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.mcp-copiable input { flex: 1 1 auto; min-width: 0; }
+.mcp-codigo { font-family: var(--font-mono); font-size: 0.95em; color: var(--txt); }
+.mcp-enlace { color: rgb(var(--c-acento)); overflow-wrap: anywhere; }
