@@ -7,6 +7,7 @@
 //
 // No son funciones de la base: las atiende el servidor, con la `Trx` de identidad que abre el endpoint del MCP.
 
+import { reglasDeLaEmpresa } from './reglasDeLaEmpresa.ts';
 import type { Trx } from '../datos/capa.ts';
 import type { InquilinoDelMcp } from './inquilino.ts';
 import type { Resultado } from './ejecutar.ts';
@@ -108,7 +109,8 @@ export async function ejecutarDelServidor(db: Trx, nombre: string, crudos: unkno
     };
   }
   // Sin los comentarios de los bloques adaptables (Paso 3): son para ARIA, no para el agente.
-  const partes = partir(quitarMarcadores(doc.contenido));
+  // Y, en una empresa que no es ARIA, con las reglas que la separan de la oferta de ARIA (`reglasDeLaEmpresa.ts`).
+  const partes = partir(quitarMarcadores(doc.contenido) + reglasDeLaEmpresa(a.agente, inquilino));
   if (a.parte > partes.length) return { ok: false, error: `Ese documento tiene ${partes.length} parte(s).`, codigo: null };
   await anotarEntrega(db, { conexionId: inquilino.conexionId, versionId: doc.versionId, agente: a.agente, parte: a.parte });
   const texto = partes[a.parte - 1]! + (a.parte < partes.length ? avisoDeParte(a.parte, partes.length, nombre, doc.versionId) : '');

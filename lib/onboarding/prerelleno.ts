@@ -3,7 +3,8 @@
 //
 // Cómo se lee cada fila de la ficha 1 (una `<tr>` con su `<th>` y su `<td>`):
 //   · formato nuevo (G5): la `<tr>` trae `data-clave` (la clave del formulario) y, en números y opciones, `data-valor`
-//     (el valor crudo: el número sin separadores, la opción con el texto exacto, varias separadas por `|`);
+//     (el valor crudo: el número sin separadores, la opción con el texto exacto, varias separadas por `|`). En los
+//     textos, desde el 2026-12-22, `data-valor` es la respuesta en primera persona: la celda le habla de tú al comprador;
 //   · fichas viejas: la etiqueta del `<th>` se busca en un mapa fijo (las de la skill y las del formulario) y el valor
 //     se saca del texto de la celda, sin su «de dónde salió» (`span.de`).
 //
@@ -417,8 +418,9 @@ function valorDe(p: Pregunta, fila: Fila): string | string[] | undefined {
     if (fila.valor) v = variasDelDato(p, fila.valor);
     if (v === null && fila.texto) v = variasDe(p, fila.texto);
   } else {
-    // Texto: lo que ve el comprador en la celda (un `data-valor` en una pregunta de texto no se usa).
-    v = fila.texto === '' ? null : fila.texto;
+    // Texto: el `data-valor`, que es la respuesta en primera persona («Administro…»). La celda le habla al comprador
+    // («Administras…»), y es lo que queda si la ficha no lo trae. Con «Por responder» adentro no vale.
+    v = candidatos.find((c) => !esSinRespuesta(c)) ?? null;
   }
   if (v === null) return undefined;
   return loQueAceptaElEnvio(p, v);

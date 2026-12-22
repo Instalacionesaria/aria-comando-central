@@ -1,7 +1,7 @@
 // La activación del Welcome de un comprador (tanda G del nivel 2, 2026-12-18): el enlace que el Brief pone en la ficha
 // de cliente 1, `app.ariaia.com/welcome/activar/[token]`.
 //
-// El token es el de F1 (`lib/onboarding/token.ts`, sin cambios): firmado, vence a los 120 días y dice de qué empresa,
+// El token es el de F1 (`lib/onboarding/token.ts`, sin cambios): firmado, vence a los 30 días y dice de qué empresa,
 // cuenta y lead es. Sólo abre para empresas y cuentas ACTIVAS que no sean la principal (`vigente()` de F1, la misma
 // condición que el MCP): ARIA sigue con welcome.ariaia.com.
 //

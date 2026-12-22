@@ -269,8 +269,8 @@ test('6 · la envoltura es sólo de columnas HTML y pasa las reglas del HTML', a
   const titulos = await unaFila<{ research: string; estratega: string }>(admin,
     `select (select envoltura from catalogo.salidas_de_los_agentes where clave = 'research_market_research') as research,
             (select envoltura from catalogo.salidas_de_los_agentes where clave = 'estratega_oferta') as estratega`);
-  assert.match(titulos!.research, /<title>Market research · ARIA IA<\/title>/);
-  assert.match(titulos!.estratega, /<title>Oferta · ARIA IA<\/title>/);
+  assert.match(titulos!.research, /<title>Market research<\/title>/);
+  assert.match(titulos!.estratega, /<title>Oferta<\/title>/);
 
   const intentar = async (sql: string): Promise<string | null> => {
     await admin.query('begin');

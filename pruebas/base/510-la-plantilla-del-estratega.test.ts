@@ -86,7 +86,7 @@ test('1 · el catálogo: doce pestañas en orden, todas obligatorias, con su ín
     assert.ok(PLANTILLA.includes(`<section id="${id}" class="pestana">`), `falta la pestaña «${id}»`);
   }
   assert.match(ENV, /^<!DOCTYPE html>/);
-  assert.match(ENV, /<title>Oferta · ARIA IA<\/title>/);
+  assert.match(ENV, /<title>Oferta<\/title>/);
   assert.match(ENV, /<\/style><\/head><body>$/);
   assert.doesNotMatch(ENV + PLANTILLA, /<script|onclick/i);
   for (const clase of ['h1.contraste', '.facts', 'details', 'ol.pasos', 'p.formula', '.palanca', 'ol.escalera', 'blockquote.cita']) {

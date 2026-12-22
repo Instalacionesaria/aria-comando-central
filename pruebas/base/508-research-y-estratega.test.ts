@@ -218,9 +218,9 @@ test('1 · cada agente escribe sólo su columna: Research el market research, Es
 
 test('2 · sin plantilla: la envoltura + una <section> por sección en el orden recibido, y la salida guarda las secciones', async () => {
   assert.match(ENV_RESEARCH, /^<!DOCTYPE html>/);
-  assert.match(ENV_RESEARCH, /<title>Market research · ARIA IA<\/title>/);
+  assert.match(ENV_RESEARCH, /<title>Market research<\/title>/);
   assert.match(ENV_RESEARCH, /<\/style><\/head><body>$/);
-  assert.match(ENV_ESTRATEGA, /<title>Oferta · ARIA IA<\/title>/);
+  assert.match(ENV_ESTRATEGA, /<title>Oferta<\/title>/);
   await enUnEnsayo(async () => {
     const a = await unLead('b');
     const re = await abrir('research', a.ghl);

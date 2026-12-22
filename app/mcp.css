@@ -382,3 +382,7 @@
 .mcp-copiable input { flex: 1 1 auto; min-width: 0; }
 .mcp-codigo { font-family: var(--font-mono); font-size: 0.95em; color: var(--txt); }
 .mcp-enlace { color: rgb(var(--c-acento)); overflow-wrap: anywhere; }
+
+/* «Descargar PDF» del visor de fichas (2026-12-22). */
+.mcp-ficha-pdf { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; }
+.mcp-ficha-pdf .aj-ayuda { margin: 0; }

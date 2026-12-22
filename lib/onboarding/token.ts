@@ -17,8 +17,12 @@ import { claveMaestra } from '../credenciales/cifrado.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Cuántos días abre un enlace desde que se emitió. */
-export const DIAS_DE_VIGENCIA = 120;
+/**
+ * Cuántos días abre un enlace desde que se emitió. 30 (eran 120): viaja en un PDF que se reenvía, y quien lo abra antes
+ * que el comprador elige su contraseña. Vencido, el Brief emite otro al volver a correr. Quien ya activó no lo necesita:
+ * entra con su correo y su contraseña.
+ */
+export const DIAS_DE_VIGENCIA = 30;
 const DIA_MS = 86_400_000;
 
 export interface DestinoDelOnboarding {

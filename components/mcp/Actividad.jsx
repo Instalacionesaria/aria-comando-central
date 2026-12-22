@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { AGENTES_DEL_CASCARON } from '../../lib/mcp/cascaron.ts';
+import { imprimirFicha } from '../../lib/panelMcp/imprimirFicha.ts';
 import Ventana from '../Ventana.jsx';
 
 function motivo(r) {
@@ -198,6 +199,8 @@ export function Corridas({ sesion }) {
           camino={`/api/panel-mcp/corridas/${viendo.id}/ficha`}
           titulo={`${NOMBRE_DEL_AGENTE.get(viendo.agente) ?? viendo.agente} · ${viendo.lead ?? 'sin lead'}`}
           subtitulo={fecha(viendo.abiertaEl)}
+          // La del Brief se le manda al cliente: el archivo no lleva el nombre del agente.
+          nombreDelArchivo={viendo.agente === 'brief' && viendo.lead ? `Ficha de cliente · ${viendo.lead}` : undefined}
           alCerrar={() => setViendo(null)}
         />
       ) : null}
@@ -356,9 +359,23 @@ const ESPERA_DEL_REINTENTO_MS = 125_000;
 
 /* Una ficha guardada (la de una corrida, o la ficha 2 de un onboarding), en una ventana. `camino` lo arma quien la abre,
    con un id que vino del servidor. */
-function VentanaDeLaFicha({ camino, titulo, subtitulo, alCerrar }) {
+function VentanaDeLaFicha({ camino, titulo, subtitulo, nombreDelArchivo = titulo, alCerrar }) {
   const [html, setHtml] = useState(null);
   const [causa, setCausa] = useState(null);
+  const [imprimiendo, setImprimiendo] = useState(false);
+  const [avisoDelPdf, setAvisoDelPdf] = useState(null);
+
+  const descargar = useCallback(async () => {
+    setAvisoDelPdf(null);
+    setImprimiendo(true);
+    try {
+      await imprimirFicha(html, nombreDelArchivo);
+    } catch {
+      setAvisoDelPdf('El navegador no abrió la impresión. Prueba con Chrome o Edge en una computadora.');
+    } finally {
+      setImprimiendo(false);
+    }
+  }, [html, nombreDelArchivo]);
 
   useEffect(() => {
     let vigente = true;
@@ -383,7 +400,20 @@ function VentanaDeLaFicha({ camino, titulo, subtitulo, alCerrar }) {
         ) : html === null ? (
           <p className="aj-ayuda">Cargando la ficha…</p>
         ) : (
-          <iframe className="mcp-ficha-marco" title="La ficha que guardó el agente" sandbox="allow-scripts" srcDoc={html} />
+          <>
+            <div className="mcp-ficha-pdf">
+              <button type="button" className="fd-btn" disabled={imprimiendo} onClick={() => void descargar()}>
+                {imprimiendo ? 'Preparando…' : 'Descargar PDF'}
+              </button>
+              <span className="aj-ayuda">En la ventana que se abre, elige «Guardar como PDF» como destino.</span>
+            </div>
+            {avisoDelPdf ? (
+              <div className="fd-aviso mal" role="alert">
+                {avisoDelPdf}
+              </div>
+            ) : null}
+            <iframe className="mcp-ficha-marco" title="La ficha que guardó el agente" sandbox="allow-scripts" srcDoc={html} />
+          </>
         )}
       </div>
     </Ventana>

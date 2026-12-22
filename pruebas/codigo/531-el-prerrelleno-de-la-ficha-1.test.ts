@@ -220,6 +220,22 @@ test('un data-valor que no se puede leer cae al texto de la celda; una data-clav
   assert.deepEqual(r, { brief_ticket_entrada: '450', brief_modelo_cobro: 'Pago único', brief_canales: ['Boca a boca o referidos'] });
 });
 
+test('en un texto, data-valor (primera persona) manda sobre la celda; sin él, o si dice «Por responder», queda la celda', () => {
+  const r = prerellenoDeLaFicha1(
+    ficha([
+      fila('x', `Administras casas de playa.${de('Lo contaste en la llamada')}`, ' data-clave="brief_que_vendes" data-valor="Administro casas de playa."'),
+      fila('x', `Dependes de referidos.${de('Lo contaste en la llamada')}`, ' data-clave="brief_obstaculo"'),
+      fila('x', `Punta Hermosa${de('Lo contaste en la llamada')}`, ' data-clave="brief_zona_atencion" data-valor="Por responder"'),
+      falta('x', 'Por responder', ' data-clave="experiencia_previa" data-valor="Vengo de ventas."'),
+    ]),
+  );
+  assert.deepEqual(r, {
+    brief_que_vendes: 'Administro casas de playa.',
+    brief_zona_atencion: 'Punta Hermosa',
+    brief_obstaculo: 'Dependes de referidos.',
+  });
+});
+
 test('mezcla: la fila con data-clave manda sobre la reconocida por la etiqueta, esté antes o después', () => {
   const porEtiqueta = fila('Facturación mensual promedio de los últimos 3 meses', `USD 4.200 al mes`);
   const porDato = fila('Facturación', `USD 5.000 al mes`, ' data-clave="brief_facturacion_actual" data-valor="5000"');

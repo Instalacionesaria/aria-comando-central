@@ -154,7 +154,7 @@ test('1 · el catálogo: la plantilla provisoria del Research y la firma nueva',
   assert.match(PLANTILLA, /<section id="metodo" class="bloque"><h2>Cómo se hizo<\/h2>/, 'falta «Cómo se hizo», fijo en la plantilla');
   assert.match(PLANTILLA, /las 4 R: Retorno, Repetible, Recursos y Rápido de encontrar/);
   assert.match(ENV, /^<!DOCTYPE html>/);
-  assert.match(ENV, /<title>Market research · ARIA IA<\/title>/);
+  assert.match(ENV, /<title>Market research<\/title>/);
   assert.match(ENV, /<\/style><\/head><body>$/);
   for (const clase of ['.inv', '.sup', '.confirmado', '.hip', 'blockquote.cita', 'tr.ganador', '.cifra']) {
     assert.ok(ENV.includes(clase), `la envoltura no tiene la clase ${clase}`);
