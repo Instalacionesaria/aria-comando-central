@@ -12,7 +12,9 @@
 //     sección — mutación: mirar al final, o con la lista entera;
 //   · las envolturas y plantillas de la base no nombran a ARIA;
 //   · el servidor le suma a las instrucciones y skills de una empresa las reglas que la separan de ARIA, y a ARIA le
-//     entrega su texto igual — mutación: sumarlas siempre, o nunca.
+//     entrega su texto igual — mutación: sumarlas siempre, o nunca;
+//   · el Research y el Estratega de una empresa tienen un modo para el cliente que le vende a personas, sólo en las
+//     instrucciones — mutación: ignorar el tipo de documento.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import test, { after, before } from 'node:test';
@@ -202,4 +204,22 @@ test('las reglas de la empresa van para todas menos ARIA, y cada agente trae las
   }
   assert.match(reglasDeLaEmpresa('sales_assistant', { esDeLaPrincipal: false }), /Ruta sugerida: .*«Propuesta en la llamada»/);
   assert.doesNotMatch(reglasDeLaEmpresa('constructor', { esDeLaPrincipal: false }), /function/);
+});
+
+test('el modo personas va en las instrucciones del Research y del Estratega, no en cada skill, y nunca a ARIA', () => {
+  const empresa = { esDeLaPrincipal: false };
+  for (const agente of ['research', 'estratega']) {
+    const instrucciones = reglasDeLaEmpresa(agente, empresa, 'instrucciones');
+    assert.match(instrucciones, /MODO PERSONAS \(/);
+    assert.match(instrucciones, /REINTENTO: .*"fallida"/);
+    const skill = reglasDeLaEmpresa(agente, empresa, 'skill');
+    assert.doesNotMatch(skill, /MODO PERSONAS \(|REINTENTO/, 'la skill repite el modo entero');
+    assert.match(skill, /vale el MODO PERSONAS de tus instrucciones/);
+    assert.equal(reglasDeLaEmpresa(agente, { esDeLaPrincipal: true }, 'instrucciones'), '');
+  }
+  const research = reglasDeLaEmpresa('research', empresa);
+  assert.match(research, /esa regla aquí NO vale/, 'no levanta la regla que detiene el research');
+  assert.match(research, /no a otros negocios como el suyo/);
+  assert.match(research, /PRIVACIDAD: nunca escribas el nombre/);
+  assert.doesNotMatch(reglasDeLaEmpresa('sales_coach', empresa), /MODO PERSONAS/);
 });

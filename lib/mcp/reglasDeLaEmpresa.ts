@@ -13,6 +13,8 @@
 // lo mismo: `agentes._nombra_a_aria` (148) rechaza una ficha que nombre a ARIA o su oferta.
 // ═══════════════════════════════════════════════════════════════════════════════
 
+import { ESTRATEGA_DE_PERSONAS, REINTENTO, RESEARCH_DE_PERSONAS } from './modoPersonas.ts';
+
 const TITULO = 'REGLAS DE ESTA EMPRESA (mandan sobre todo lo anterior y sobre tus skills)';
 
 const PARA_TODOS = [
@@ -65,9 +67,17 @@ const POR_AGENTE: Readonly<Record<string, readonly string[]>> = {
   estratega: ['- La estrategia es para el negocio del cliente. No la firmes ni pongas a ARIA de ejemplo.'],
 };
 
+/** Lo que va sólo en las instrucciones: es largo, y repetirlo en cada skill (el Estratega lee seis) sería gastar contexto. */
+const SOLO_EN_LAS_INSTRUCCIONES: Readonly<Record<string, readonly string[]>> = {
+  research: [REINTENTO, ...RESEARCH_DE_PERSONAS],
+  estratega: [REINTENTO, ...ESTRATEGA_DE_PERSONAS],
+};
+const RECORDATORIO = '- Si el cliente le vende a personas, vale el MODO PERSONAS de tus instrucciones por encima de esta skill.';
+
 /** El bloque de reglas de un agente en una empresa que no es ARIA. Para la principal, vacío: su texto no cambia. */
-export function reglasDeLaEmpresa(agente: string, inquilino: { esDeLaPrincipal: boolean }): string {
+export function reglasDeLaEmpresa(agente: string, inquilino: { esDeLaPrincipal: boolean }, tipo: 'instrucciones' | 'skill' = 'instrucciones'): string {
   if (inquilino.esDeLaPrincipal) return '';
-  const suyas = Object.hasOwn(POR_AGENTE, agente) ? POR_AGENTE[agente]! : [];
+  const suyas = Object.hasOwn(POR_AGENTE, agente) ? [...POR_AGENTE[agente]!] : [];
+  if (Object.hasOwn(SOLO_EN_LAS_INSTRUCCIONES, agente)) suyas.push(...(tipo === 'skill' ? [RECORDATORIO] : SOLO_EN_LAS_INSTRUCCIONES[agente]!));
   return `\n\n${[TITULO, ...PARA_TODOS, ...suyas].join('\n')}\n`;
 }
