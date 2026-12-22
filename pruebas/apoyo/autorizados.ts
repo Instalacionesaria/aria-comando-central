@@ -519,6 +519,9 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // La página de captación de cada cuenta (147, 2026-12-21): lee y escribe `identidad.cuentas.pagina_de_captacion`, sólo
   // de una cuenta que la sesión ve y con la organización en el `where`, como el vínculo de la subcuenta. No toca negocio.
   'app/api/panel-mcp/captacion/route.ts',
+  // Las preguntas del Welcome (149, 2026-12-22): lee y escribe `identidad.organizaciones.preguntas_del_welcome`, sólo de la
+  // empresa que la sesión está mirando y nunca de la principal. No toca negocio.
+  'app/api/panel-mcp/preguntas/route.ts',
   // «¿Está todo listo?» de una cuenta (tanda E, 2026-12-16): lee de identidad las conexiones y el acceso a GHL (que
   // descifra el token sólo para probarlo, sin devolverlo), de una cuenta que la sesión ve; no escribe nada.
   'app/api/panel-mcp/requisitos/route.ts',

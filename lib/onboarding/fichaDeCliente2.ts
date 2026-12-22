@@ -13,6 +13,11 @@
 // Las reglas de cada punto y de la fase sugerida salen de comparar las fichas reales de n8n con sus respuestas crudas;
 // están escritas, con lo que se midió, en docs/3-agentes/nivel-2/PLAN-TANDA-G.md («Reglas de la ficha 2 (G4)»).
 //
+// LAS PREGUNTAS OCULTAS (149): lo que la empresa no pregunta no es un dato que falte. Un punto cuyas preguntas `base` están
+// todas ocultas y sin respuesta no entra en la cuenta («x/17»); si falta sólo una de las dos que usa, alcanza con la otra.
+// Los rótulos son siempre los originales, aunque la empresa haya cambiado cómo se dicen: es la ficha del equipo y los
+// agentes.
+//
 // La marca es la de la empresa que vende, no ARIA. El estilo sale de los tokens de la envoltura de la ficha del lead
 // (120/144), en un <style> propio. El documento cumple las reglas del HTML de las fichas (`agentes._reglas_del_html`,
 // 118): sin <meta>, sin <svg>, sin atributos de evento y sólo enlaces http(s), mailto:, tel: o #. Todo el texto del
@@ -59,6 +64,8 @@ export interface EntradaDeLaFicha2 {
   respuestas: Respuestas;
   empresaVendedora: string;
   fecha: Date;
+  /** Las preguntas que la empresa sacó de su Welcome (149). */
+  ocultas?: readonly string[];
 }
 
 // ── Leer las respuestas ────────────────────────────────────────────────────────────────────────────────────────────
@@ -108,9 +115,11 @@ class Lector {
   private readonly textosDeRelleno: Set<string>;
   private readonly nombres: Set<string>;
   private readonly r: Respuestas;
+  private readonly ocultas: readonly string[];
 
-  constructor(r: Respuestas) {
+  constructor(r: Respuestas, ocultas: readonly string[] = []) {
     this.r = r;
+    this.ocultas = ocultas;
     const veces = new Map<number, number>();
     for (const clave of CLAVES_NUMERICAS) {
       const n = numeroCrudo(r, clave);
@@ -125,6 +134,11 @@ class Lector {
     }
     this.textosDeRelleno = new Set([...textos].filter(([, k]) => k >= TEXTOS_DE_RELLENO).map(([t]) => t));
     this.nombres = new Set([crudo(r, 'nombre'), crudo(r, 'empresa')].map(minusculas).filter((t) => t !== ''));
+  }
+
+  /** La empresa no la pregunta y no hay respuesta de antes: no es un dato que falte. */
+  noSePregunta(clave: string): boolean {
+    return this.ocultas.includes(clave) && crudo(this.r, clave) === '';
   }
 
   texto(clave: string): string {
@@ -237,6 +251,8 @@ interface DefinicionDelPunto {
   fase: FaseDeLaFicha;
   nombre: string;
   claves: readonly string[];
+  /** Las que deciden el punto, si no son todas `claves`: con todas ocultas, el punto no se cuenta. */
+  base?: readonly string[];
   regla: (l: Lector) => Resultado;
 }
 
@@ -307,12 +323,15 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
     fase: 'Foundations',
     nombre: 'Precio y modelo de cobro',
     claves: ['brief_modelo_cobro', 'brief_ticket_entrada', 'brief_moneda'],
+    base: ['brief_modelo_cobro', 'brief_ticket_entrada'],
     regla: (l) => {
       const modelo = l.opcion('brief_modelo_cobro');
       const ticket = l.numero('brief_ticket_entrada');
       const conTicket = ticket !== null && ticket > 0;
       const monto = conTicket ? `entrada ${dinero(ticket, l.moneda)}` : null;
       if (modelo && conTicket) return { estado: 'definido', valor: juntar(modelo, monto) };
+      if (modelo && l.noSePregunta('brief_ticket_entrada')) return { estado: 'definido', valor: modelo };
+      if (conTicket && l.noSePregunta('brief_modelo_cobro')) return { estado: 'definido', valor: `Ticket de ${monto}` };
       if (modelo) return { estado: 'parcial', valor: `${modelo}, monto sin dato claro`, detalle: relleno(l, 'brief_ticket_entrada') };
       if (conTicket) return { estado: 'parcial', valor: `Ticket de ${monto}`, detalle: 'Sin modelo de cobro' };
       return { estado: 'pendiente', valor: null, detalle: relleno(l, 'brief_ticket_entrada') };
@@ -361,6 +380,7 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
     fase: 'Systems',
     nombre: 'Atención a leads y clientes',
     claves: ['brief_quien_responde', 'brief_tiempo_respuesta'],
+    base: ['brief_quien_responde'],
     regla: (l) => {
       const quien = l.opcion('brief_quien_responde');
       const tiempo = l.opcion('brief_tiempo_respuesta');
@@ -369,6 +389,7 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
         'Alguien de mi equipo': 'Responde alguien de su equipo',
         'Un bot o agente de IA': 'Responde un bot o agente de IA',
       };
+      if (QUIEN[quien] && l.noSePregunta('brief_tiempo_respuesta')) return { estado: 'definido', valor: QUIEN[quien]! };
       const det = tiempo ? `Tiempo de respuesta: ${tiempo.toLocaleLowerCase('es')}` : 'Sin tiempo de respuesta';
       if (QUIEN[quien] && (tiempo === 'Menos de 5 minutos' || tiempo === 'Dentro de la hora')) return { estado: 'definido', valor: QUIEN[quien]!, detalle: det };
       if (QUIEN[quien]) return { estado: 'parcial', valor: QUIEN[quien]!, detalle: det };
@@ -392,6 +413,7 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
     fase: 'Grow',
     nombre: 'Publicidad pagada',
     claves: ['brief_inversion_ads', 'brief_presupuesto_ads', 'brief_meta_bm'],
+    base: ['brief_inversion_ads'],
     regla: (l) => {
       const inv = l.numero('brief_inversion_ads');
       const pres = l.numero('brief_presupuesto_ads');
@@ -399,7 +421,7 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
       const det = juntar(pres !== null && `Presupuesto desde ahora: ${dinero(pres, l.moneda)}`, bm && `Business Manager de Meta: ${bm}`) || null;
       if (inv !== null && inv > 0) {
         const valor = `Invierte ${dinero(inv, l.moneda)} al mes`;
-        if (bm === 'Sí' && (pres === null || pres <= inv)) return { estado: 'definido', valor, detalle: det };
+        if ((bm === 'Sí' || l.noSePregunta('brief_meta_bm')) && (pres === null || pres <= inv)) return { estado: 'definido', valor, detalle: det };
         return { estado: 'parcial', valor, detalle: det };
       }
       if (inv === 0) return { estado: 'pendiente', valor: 'No invierte en publicidad hoy', detalle: det };
@@ -422,6 +444,7 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
     fase: 'Sales',
     nombre: 'Citas y asistencia',
     claves: ['brief_citas_mes', 'brief_asisten_mes', 'brief_como_compra'],
+    base: ['brief_citas_mes', 'brief_asisten_mes'],
     regla: (l) => {
       if (l.opcion('brief_como_compra') === 'Directo, sin hablar con nadie (tienda o web)') {
         return { estado: 'pendiente', valor: 'Vende directo, sin cita' };
@@ -433,6 +456,8 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
       if (hayCitas && hayAsisten && asisten <= citas) {
         return { estado: 'definido', valor: `${miles(citas)} citas al mes, asisten ${miles(asisten)}`, detalle: `Asistencia del ${Math.round((asisten / citas) * 100)}%` };
       }
+      if (hayCitas && l.noSePregunta('brief_asisten_mes')) return { estado: 'definido', valor: `${miles(citas)} citas al mes` };
+      if (hayAsisten && l.noSePregunta('brief_citas_mes')) return { estado: 'definido', valor: `Asisten ${miles(asisten)} citas al mes` };
       if (hayCitas || hayAsisten) {
         return { estado: 'parcial', valor: juntar(hayCitas && `${miles(citas!)} citas al mes`, hayAsisten && `asisten ${miles(asisten!)}`), detalle: hayCitas && hayAsisten ? 'Asisten más de las que agenda: revisar' : null };
       }
@@ -443,6 +468,7 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
     fase: 'Sales',
     nombre: 'Cierres por mes',
     claves: ['brief_clientes_nuevos_mes', 'brief_leads_mes', 'brief_meta_clientes'],
+    base: ['brief_clientes_nuevos_mes'],
     regla: (l) => {
       const n = l.numero('brief_clientes_nuevos_mes');
       const leads = l.numero('brief_leads_mes');
@@ -459,6 +485,7 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
     fase: 'Sales',
     nombre: 'Ticket y valor por cliente',
     claves: ['brief_ticket_entrada', 'brief_valor_cliente', 'ltv_minimo'],
+    base: ['brief_ticket_entrada', 'brief_valor_cliente'],
     regla: (l) => {
       const ticket = l.numero('brief_ticket_entrada');
       const valor = l.numero('brief_valor_cliente');
@@ -467,6 +494,7 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
       const partes = juntar(ticket !== null && ticket > 0 && `Ticket de entrada ${dinero(ticket, m)}`, valor !== null && valor > 0 && `valor por cliente ${dinero(valor, m)}`);
       const det = ltv !== null && ltv > 0 ? `Su mercado paga como mínimo ${miles(ltv)}` : null;
       if (ticket !== null && ticket > 0 && valor !== null && valor >= ticket) return { estado: 'definido', valor: partes, detalle: det };
+      if (partes && (l.noSePregunta('brief_valor_cliente') || l.noSePregunta('brief_ticket_entrada'))) return { estado: 'definido', valor: partes, detalle: det };
       if (partes || det) return { estado: 'parcial', valor: partes || 'Sin ticket ni valor por cliente confiables', detalle: juntar(det, relleno(l, 'brief_ticket_entrada', 'brief_valor_cliente')) || null };
       return { estado: 'pendiente', valor: null, detalle: relleno(l, 'brief_ticket_entrada', 'brief_valor_cliente') };
     },
@@ -487,6 +515,7 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
     fase: 'Scale',
     nombre: 'Clientes y capacidad',
     claves: ['brief_base_clientes', 'brief_capacidad', 'brief_meta_clientes'],
+    base: ['brief_base_clientes', 'brief_capacidad'],
     regla: (l) => {
       const base = l.numero('brief_base_clientes');
       const cap = l.numero('brief_capacidad');
@@ -495,6 +524,8 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
       const hayCap = cap !== null && cap > 0;
       const valor = juntar(hayBase && `Base de ${miles(base!)} clientes`, hayCap && `puede atender ${miles(cap!)} nuevos al mes`);
       if (hayBase && hayCap && (meta === null || cap! >= meta)) return { estado: 'definido', valor, detalle: meta !== null ? `Meta: ${miles(meta)} nuevos al mes` : null };
+      if (hayBase && l.noSePregunta('brief_capacidad')) return { estado: 'definido', valor };
+      if (hayCap && l.noSePregunta('brief_base_clientes') && (meta === null || cap! >= meta)) return { estado: 'definido', valor };
       if (hayBase || hayCap) {
         const det = hayCap && meta !== null && cap! < meta ? `La meta (${miles(meta)} al mes) pasa su capacidad` : !hayCap ? 'Sin dato de capacidad' : 'Sin base de clientes registrada';
         return { estado: 'parcial', valor, detalle: det };
@@ -529,10 +560,10 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
 /** Cuántos definidos necesita una fase para darla por cubierta: el 80 % de sus puntos (4 de 5, 3 de 3, 4 de 4). */
 export const cubierta = (puntos: number) => Math.ceil(puntos * 0.8);
 
-/** Los 18 puntos con su estado y la fase sugerida, por reglas fijas. */
-export function evaluarFicha2(respuestas: Respuestas): EvaluacionDeLaFicha2 {
-  const l = new Lector(respuestas ?? {});
-  const puntos: PuntoDeLaFicha[] = PUNTOS_DE_LA_FICHA.map((p) => {
+/** Los 18 puntos con su estado y la fase sugerida, por reglas fijas. Sin los que la empresa no pregunta. */
+export function evaluarFicha2(respuestas: Respuestas, ocultas: readonly string[] = []): EvaluacionDeLaFicha2 {
+  const l = new Lector(respuestas ?? {}, ocultas);
+  const puntos: PuntoDeLaFicha[] = PUNTOS_DE_LA_FICHA.filter((p) => !(p.base ?? p.claves).every((c) => l.noSePregunta(c))).map((p) => {
     const r = p.regla(l);
     return {
       fase: p.fase,
@@ -688,7 +719,9 @@ function chipDeEstado(e: EstadoDelPunto): string {
   return `<span class="chip"><span class="dot ${e}"></span>${ROTULO_DEL_ESTADO[e]}</span>`;
 }
 
-function lineaDeNegocio(rotulo: string, valor: string): string {
+/** Una línea de «Su negocio». Sin valor y con todas sus preguntas ocultas (`sinPreguntar`), no va. */
+function lineaDeNegocio(rotulo: string, valor: string, sinPreguntar = false): string {
+  if (!valor && sinPreguntar) return '';
   return valor
     ? `<li>${escapar(rotulo)}: <b>${escapar(valor)}</b></li>`
     : `<li>${escapar(rotulo)}: <span class="nada">${SIN_DATO}</span></li>`;
@@ -729,11 +762,11 @@ function visible(p: Pregunta, r: Respuestas): boolean {
 }
 
 /** Las respuestas tal cual, con sus preguntas, por paso (como la ficha de F1, que esta reemplaza). */
-function respuestasLiterales(r: Respuestas, moneda: string): string {
+function respuestasLiterales(r: Respuestas, moneda: string, l: Lector): string {
   const etiquetaDeMoneda = moneda || 'la moneda indicada';
   return PASOS_DEL_ONBOARDING.map((paso) => {
     const filas = paso.preguntas
-      .filter((p) => visible(p, r))
+      .filter((p) => visible(p, r) && !l.noSePregunta(p.clave))
       .map((p) => {
         const texto = crudo(r, p.clave);
         const dd = texto ? `<dd>${escapar(texto).replace(/\r?\n/g, '<br>')}</dd>` : '<dd class="falta">Sin respuesta</dd>';
@@ -750,14 +783,18 @@ function respuestasLiterales(r: Respuestas, moneda: string): string {
  */
 export function fichaDeCliente2PorReglas(entrada: EntradaDeLaFicha2): string {
   const r = entrada.respuestas ?? {};
-  const l = new Lector(r);
-  const ev = evaluarFicha2(r);
+  const ocultas = entrada.ocultas ?? [];
+  const l = new Lector(r, ocultas);
+  const ev = evaluarFicha2(r, ocultas);
+  const sinPreguntar = (...claves: string[]) => claves.every((c) => l.noSePregunta(c));
   const vendedora = entrada.empresaVendedora.trim() || 'Tu equipo';
   const nombre = l.texto('nombre');
   const empresa = l.texto('empresa');
   const m = l.moneda;
 
   const porFase = new Map(FASES_DE_LA_FICHA.map((f) => [f, ev.puntos.filter((p) => p.fase === f)]));
+  // Una fase de la que la empresa no pregunta nada no se dibuja (su número no se corre).
+  const fases = FASES_DE_LA_FICHA.filter((f) => porFase.get(f)!.length > 0);
   const cuenta = (f: FaseDeLaFicha) => {
     const de = porFase.get(f)!;
     return { hechos: de.filter((p) => p.estado === 'definido').length, total: de.length };
@@ -767,7 +804,7 @@ export function fichaDeCliente2PorReglas(entrada: EntradaDeLaFicha2): string {
   const meta = l.numero('brief_meta_facturacion');
   const cifra = (n: number | null) => (n !== null && n > 0 ? dinero(n, m) : '—');
 
-  const tabs = FASES_DE_LA_FICHA.map((f) => {
+  const tabs = fases.map((f) => {
     const c = cuenta(f);
     return `<a class="tab${f === ev.faseSugerida ? ' on' : ''}" href="#${ancla(f)}">${f}<small>${c.hechos}/${c.total}</small></a>`;
   }).join('');
@@ -792,21 +829,21 @@ export function fichaDeCliente2PorReglas(entrada: EntradaDeLaFicha2): string {
   const operando = juntar(l.opcion('brief_antiguedad'), horas !== null && horas > 0 && horas <= 100 && `${miles(horas)} horas por semana`);
   const negocio = [
     lineaDeNegocio('Le vende a', recortar(leVende, 140)),
-    lineaDeNegocio('Modelo', juntar(rubro && recortar(rubro, 80), compra)),
+    lineaDeNegocio('Modelo', juntar(rubro && recortar(rubro, 80), compra), sinPreguntar('brief_rubro', 'brief_como_compra')),
     lineaDeNegocio('Promete', recortar(promete, 160)),
-    lineaDeNegocio('Ticket', lineaTicket),
+    lineaDeNegocio('Ticket', lineaTicket, sinPreguntar('brief_modelo_cobro', 'brief_ticket_entrada', 'brief_valor_cliente')),
     lineaDeNegocio('Mercado', recortar(mercado, 120)),
-    lineaDeNegocio('Operando', operando),
+    lineaDeNegocio('Operando', operando, sinPreguntar('brief_antiguedad', 'brief_horas_semana')),
   ].join('');
 
-  const avance = FASES_DE_LA_FICHA.map((f) => {
+  const avance = fases.map((f) => {
     const c = cuenta(f);
     const pct = c.total ? Math.round((c.hechos / c.total) * 100) : 0;
     return `<li><span>${f}</span><span>${c.hechos}/${c.total}</span><span class="bar"><i style="width:${pct}%"></i></span></li>`;
   }).join('');
 
   let n = 0;
-  const playbook = FASES_DE_LA_FICHA.map((f, i) => {
+  const playbook = fases.map((f) => {
     const c = cuenta(f);
     const filas = porFase
       .get(f)!
@@ -825,7 +862,7 @@ export function fichaDeCliente2PorReglas(entrada: EntradaDeLaFicha2): string {
     const sugerida = f === ev.faseSugerida;
     return (
       `<section class="caja fase${sugerida ? ' sugerida' : ''}" id="${ancla(f)}">` +
-      `<div class="caja-head"><div><p class="eyebrow">Fase ${i + 1}</p><h2>${f}</h2></div>` +
+      `<div class="caja-head"><div><p class="eyebrow">Fase ${FASES_DE_LA_FICHA.indexOf(f) + 1}</p><h2>${f}</h2></div>` +
       `<div class="lado">${sugerida ? '<span class="chip sug">Fase sugerida para arrancar</span>' : ''}` +
       `<span class="cnt">${c.hechos} de ${c.total} definidos</span></div></div>` +
       `<ul class="lista">${filas}</ul></section>`
@@ -861,7 +898,7 @@ export function fichaDeCliente2PorReglas(entrada: EntradaDeLaFicha2): string {
     `</div>\n` +
     `<div class="playbook">${playbook}</div>\n` +
     `<details class="caja literal" id="respuestas-del-onboarding"><summary>Las respuestas del onboarding, tal cual</summary>` +
-    `${respuestasLiterales(r, m)}</details>\n` +
+    `${respuestasLiterales(r, m, l)}</details>\n` +
     `<div class="pie"><span>${escapar(vendedora)} · Ficha de cliente 2 · armada por reglas</span><span>${escapar(entrada.fecha.toISOString())}</span></div>\n` +
     `</div></body></html>\n`
   );

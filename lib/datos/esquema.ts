@@ -37,6 +37,8 @@ export interface TablaOrganizaciones {
   nicho_principal: string | null;
   /** El país de la empresa (`catalogo.paises`), no el de sus clientes: ése va en cada cuenta. */
   pais: string | null;
+  /** Lo que la empresa ajustó de las preguntas de su Welcome (149). Se lee con `leerAjustes`, nunca directo. */
+  preguntas_del_welcome: ColumnType<unknown, string | undefined, string>;
 }
 
 export interface TablaUsuarios {

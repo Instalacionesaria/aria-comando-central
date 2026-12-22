@@ -40,6 +40,12 @@
 // corrige a medias y nunca reenvía, nada queda a medias, y «Reintentar» sigue sirviendo: escribe en GHL lo ENVIADO,
 // nunca el borrador. El reenvío borra las dos marcas.
 //
+// ── LAS PREGUNTAS QUE LA EMPRESA AJUSTÓ (149) ────────────────────────────────
+//
+// `vigente` trae los ajustes de la empresa (`preguntasDeLaEmpresa.ts`): la página recibe los pasos ya armados, y guardar y
+// enviar no aceptan ni exigen una oculta. Si el comprador ya había ENVIADO una respuesta y la empresa oculta esa pregunta
+// después, el reenvío la conserva: nadie le pidió borrarla.
+//
 // ── LOS DOS DOMINIOS (ADR-0209) ──────────────────────────────────────────────
 //
 // De identidad sólo se LEE (que la empresa y la cuenta sigan activas, y su acceso a GHL). La escritura de la base es una
@@ -52,7 +58,8 @@ import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { resolverAccesoAGhl } from '../credenciales/resolver.ts';
 import { escribirCamposDelContacto, ponerEtiquetas } from '../ghl/cliente.ts';
 import { ambitoDeUnCliente } from '../negocio/ambitoDelCliente.ts';
-import { PASOS_DEL_ONBOARDING } from './formulario.ts';
+import { PASOS_DEL_ONBOARDING, type Paso } from './formulario.ts';
+import { leerAjustes, ocultasDe, pasosDeLaEmpresa, type AjustesDelWelcome } from './preguntasDeLaEmpresa.ts';
 import { leerPrerrelleno } from './prerellenoDelLead.ts';
 import { fichaDeCliente2PorReglas } from './fichaDeCliente2.ts';
 import { camposParaGhl, limpiar, validar, type CampoDeLaCuenta, type Respuestas } from './respuestas.ts';
@@ -80,6 +87,8 @@ export const BORRADOR_REABIERTO = 'borrador_reabierto';
 
 export interface OnboardingAbierto {
   nombreDelLead: string | null;
+  /** Los pasos con las preguntas de esta empresa: sin las que ocultó y con sus palabras. */
+  pasos: Paso[];
   /** El borrador (o lo enviado): lo del comprador. Manda sobre el prerrelleno. */
   respuestas: Respuestas;
   /** Lo de la ficha 1 y del contacto que el borrador todavía no tiene, en los pasos sin confirmar. Vacío si ya se envió
@@ -96,15 +105,15 @@ export interface OnboardingAbierto {
 }
 
 /** La misma condición que el MCP: empresa activa (y no la principal) y cuenta activa. También la usa `lib/welcome`.
- *  `empresa` es el nombre de la empresa que le vendió: la marca de la ficha de cliente 2. */
+ *  `empresa` es el nombre de la empresa que le vendió: la marca de la ficha de cliente 2. `ajustes`, sus preguntas. */
 export async function vigente(
   d: DestinoDelOnboarding,
-): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean; empresa: string } | null> {
+): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean; empresa: string; ajustes: AjustesDelWelcome } | null> {
   const fila = await conIdentidad((db) =>
     db
       .selectFrom('cuentas as cu')
       .innerJoin('organizaciones as o', 'o.id', 'cu.org_id')
-      .select(['cu.es_por_omision', 'o.nombre'])
+      .select(['cu.es_por_omision', 'o.nombre', 'o.preguntas_del_welcome'])
       .where('cu.id', '=', d.cuentaId)
       .where('cu.org_id', '=', d.orgId)
       .where('cu.estado', '=', 'activa')
@@ -112,7 +121,7 @@ export async function vigente(
       .where('o.es_principal', '=', false)
       .executeTakeFirst(),
   );
-  return fila ? { d, esPorOmision: fila.es_por_omision, empresa: fila.nombre } : null;
+  return fila ? { d, esPorOmision: fila.es_por_omision, empresa: fila.nombre, ajustes: leerAjustes(fila.preguntas_del_welcome) } : null;
 }
 
 function estaReabierto(enGhl: unknown): boolean {
@@ -150,7 +159,8 @@ function delBorrador(guardadas: unknown): { respuestas: Respuestas; confirmados:
 export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<OnboardingAbierto | null> {
   const v = await vigente(destino);
   if (!v) return null;
-  const { d } = v;
+  const { d, ajustes } = v;
+  const ocultas = ocultasDe(ajustes);
   return conOrganizacion(ambitoDeUnCliente(d.orgId, d.cuentaId), async () => {
     const lead = await datos()
       .selectFrom('contactos')
@@ -165,30 +175,34 @@ export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<
       .executeTakeFirst();
     const enviado = Boolean(fila?.enviado_el);
     const reabierto = enviado && estaReabierto(fila?.en_ghl);
+    const soloLectura = enviado && !reabierto;
     // Reabierto, lo que el comprador ve es su borrador de la reapertura si ya guardó uno; si no, lo que envió.
     const { respuestas, confirmados } = delBorrador((reabierto ? borradorReabierto(fila?.en_ghl) : undefined) ?? fila?.respuestas);
     // Lo que ya se sabe del lead se ofrece de entrada, marcado para confirmar: no se le vuelve a preguntar. El borrador
     // manda (lo que el comprador ya escribió no se pisa), y un paso confirmado no se vuelve a ofrecer (si borró un dato
     // prerrellenado, fue a propósito). Si ya lo envió alguna vez, nada: lo enviado es lo suyo.
+    // Una oculta no se ofrece ni se devuelve, salvo en la solo lectura, que muestra todo lo que envió.
+    if (!soloLectura) for (const clave of ocultas) delete respuestas[clave];
     const prerelleno: Respuestas = {};
     let deducidas: string[] = [];
     if (!enviado) {
       const todo = await leerPrerrelleno(datos(), d);
       for (const [clave, valor] of Object.entries(todo.respuestas)) {
         const paso = pasoDeLaClave(clave);
-        if (paso === undefined || confirmados.includes(paso) || respuestas[clave] !== undefined) continue;
+        if (paso === undefined || ocultas.includes(clave) || confirmados.includes(paso) || respuestas[clave] !== undefined) continue;
         prerelleno[clave] = valor;
       }
       deducidas = todo.deducidas.filter((c) => prerelleno[c] !== undefined);
     }
     return {
       nombreDelLead: lead.nombre,
+      pasos: pasosDeLaEmpresa(ajustes, soloLectura ? respuestas : {}),
       respuestas,
       prerelleno,
       deducidas,
       confirmados,
       enviado,
-      soloLectura: enviado && !reabierto,
+      soloLectura,
     };
   });
 }
@@ -204,7 +218,7 @@ export async function guardarElBorrador(destino: DestinoDelOnboarding, crudas: u
   const v = await vigente(destino);
   if (!v) return 'no_existe';
   const { d } = v;
-  const respuestas = limpiar(crudas);
+  const respuestas = limpiar(crudas, ocultasDe(v.ajustes));
   const confirmados = pasosConfirmados(confirmadosCrudos);
   return conOrganizacion(ambitoDeUnCliente(d.orgId, d.cuentaId), async () => {
     const lead = await datos().selectFrom('contactos').select('id').where('id', '=', d.contactoId).executeTakeFirst();
@@ -288,22 +302,27 @@ export async function enviarElOnboarding(
   const v = await vigente(destino);
   if (!v) return { tipo: 'no_existe' };
   const { d, esPorOmision, empresa: empresaVendedora } = v;
-  const respuestas = limpiar(crudas);
-  const errores = validar(respuestas, crudas);
-  if (bytes(respuestas) > TOPE_DE_LAS_RESPUESTAS) errores._formulario = 'Tus respuestas son demasiado largas: acórtalas un poco.';
+  const ocultas = ocultasDe(v.ajustes);
+  const respondidas = limpiar(crudas, ocultas);
+  const errores = validar(respondidas, crudas, ocultas);
+  if (bytes(respondidas) > TOPE_DE_LAS_RESPUESTAS) errores._formulario = 'Tus respuestas son demasiado largas: acórtalas un poco.';
   if (Object.keys(errores).length > 0) return { tipo: 'invalido', errores };
 
   // 1 · La base primero: las respuestas y la ficha de cliente 2. La toma es atómica: si el envío anterior fue hace menos
   //     de `ESPERA_ENTRE_ENVIOS_S`, o ya se envió y nadie lo reabrió, el upsert no pisa nada y no se devuelve fila.
   //     La ficha 2 sale por reglas (G4, sin IA), con la marca de la empresa que le vendió, no la de ARIA.
-  const ficha = fichaDeCliente2PorReglas({ respuestas, empresaVendedora, fecha: ahora });
   const ambito = ambitoDeUnCliente(d.orgId, d.cuentaId);
   const limite = new Date(ahora.getTime() - ESPERA_ENTRE_ENVIOS_S * 1000);
   const tomado = await conOrganizacion(ambito, async () => {
     const lead = await datos().selectFrom('contactos').select(['id', 'ghl_contact_id']).where('id', '=', d.contactoId).executeTakeFirst();
     if (!lead) return 'no_existe' as const;
-    const antes = await datos().selectFrom('onboardings').select(['enviado_el', 'en_ghl']).where('contacto_id', '=', d.contactoId).executeTakeFirst();
+    const antes = await datos().selectFrom('onboardings').select(['respuestas', 'enviado_el', 'en_ghl']).where('contacto_id', '=', d.contactoId).executeTakeFirst();
     if (antes?.enviado_el && !estaReabierto(antes.en_ghl)) return 'solo_lectura' as const;
+    // Lo que ya había enviado en una pregunta que la empresa ocultó después se conserva.
+    const enviadas = antes?.enviado_el ? limpiar(antes.respuestas) : {};
+    const conservadas = Object.fromEntries(ocultas.filter((c) => enviadas[c] !== undefined).map((c) => [c, enviadas[c]!]));
+    const respuestas = limpiar({ ...conservadas, ...respondidas });
+    const ficha = fichaDeCliente2PorReglas({ respuestas, empresaVendedora, fecha: ahora, ocultas });
     const fila = await datos()
       .insertInto('onboardings')
       .values({
@@ -334,14 +353,14 @@ export async function enviarElOnboarding(
       .returning('contacto_id')
       .executeTakeFirst();
     if (!fila) return 'muy_seguido' as const;
-    return { ghlContactId: lead.ghl_contact_id, reenvio: Boolean(antes?.enviado_el), antes: (antes?.en_ghl ?? null) as EnGhl | null };
+    return { respuestas, ghlContactId: lead.ghl_contact_id, reenvio: Boolean(antes?.enviado_el), antes: (antes?.en_ghl ?? null) as EnGhl | null };
   });
   if (tomado === 'no_existe') return { tipo: 'no_existe' };
   if (tomado === 'solo_lectura') return { tipo: 'solo_lectura' };
   if (tomado === 'muy_seguido') return { tipo: 'muy_seguido' };
-  const { ghlContactId, reenvio, antes } = tomado;
+  const { respuestas, ghlContactId, reenvio, antes } = tomado;
 
-  const r = await pasoEnGhl({ d, esPorOmision, respuestas, ghlContactId, vaciar: reenvio, antes, ghl, ahora });
+  const r = await pasoEnGhl({ d, esPorOmision, respuestas, ocultas, ghlContactId, vaciar: reenvio, antes, ghl, ahora });
   return { tipo: 'enviado', ghl: r.resultado, sinCampo: r.sinCampo };
 }
 
@@ -372,6 +391,8 @@ interface PasoEnGhl {
   d: DestinoDelOnboarding;
   esPorOmision: boolean;
   respuestas: Respuestas;
+  /** Las que la empresa ocultó: sus campos en GHL no se vacían. */
+  ocultas: readonly string[];
   ghlContactId: string | null;
   /** Un reenvío: lo que ya no tiene respuesta se vacía en GHL. */
   vaciar: boolean;
@@ -383,7 +404,7 @@ interface PasoEnGhl {
 
 /** Escribe los campos y suma la etiqueta en la subcuenta, y anota el resultado en `en_ghl`. Lo usan enviar y reintentar. */
 async function pasoEnGhl(p: PasoEnGhl): Promise<{ resultado: 'escrito' | 'sin_acceso' | 'fallo'; sinCampo: string[] }> {
-  const { d, esPorOmision, respuestas, ghlContactId, vaciar: reenvio, antes, ghl, ahora } = p;
+  const { d, esPorOmision, respuestas, ocultas, ghlContactId, vaciar: reenvio, antes, ghl, ahora } = p;
   const ambito = ambitoDeUnCliente(d.orgId, d.cuentaId);
   // 2 · Lo que hace falta para GHL: los campos de la cuenta (por fieldKey; si hay dos con la misma clave —uno borrado en
   //     GHL y vuelto a crear—, el visto más recientemente) y el acceso.
@@ -407,7 +428,7 @@ async function pasoEnGhl(p: PasoEnGhl): Promise<{ resultado: 'escrito' | 'sin_ac
   let sinCampo: string[] = [];
   let detalle: Record<string, unknown> = {};
   if (acceso.tipo === 'listo' && ghlContactId) {
-    const armado = camposParaGhl(respuestas, campos, { locationId: acceso.locationId, orgId: d.orgId, ahora }, reenvio);
+    const armado = camposParaGhl(respuestas, campos, { locationId: acceso.locationId, orgId: d.orgId, ahora }, reenvio, ocultas);
     sinCampo = armado.sinCampo;
     // 3 · Los campos, y DESPUÉS la etiqueta: la etiqueta dispara al Research, que ya encuentra la ficha en la base.
     //     La etiqueta va aunque los campos fallen: el Research lee la ficha de la base, no los campos de GHL, y un campo
@@ -499,6 +520,6 @@ export async function reintentarElOnboarding(
   if (!tomado) return { tipo: 'nada_que_reintentar' };
   // Si lo que falló fue un reenvío, el reintento también vacía lo que el comprador borró.
   const vaciar = tomado.antes?.vaciar_pendiente === true;
-  const r = await pasoEnGhl({ d, esPorOmision, respuestas: tomado.respuestas, ghlContactId: tomado.ghlContactId, vaciar, antes: tomado.antes, ghl, ahora });
+  const r = await pasoEnGhl({ d, esPorOmision, respuestas: tomado.respuestas, ocultas: ocultasDe(v.ajustes), ghlContactId: tomado.ghlContactId, vaciar, antes: tomado.antes, ghl, ahora });
   return { tipo: 'reintentado', ghl: r.resultado };
 }

@@ -34,6 +34,7 @@ import Conectar from './Conectar.jsx';
 import Conexiones from './Conexiones.jsx';
 import Integracion from './Integracion.jsx';
 import PaginaDeCaptacion from './PaginaDeCaptacion.jsx';
+import PreguntasDelWelcome from './PreguntasDelWelcome.jsx';
 import HerramientasDeLosAgentes from './HerramientasDeLosAgentes.jsx';
 import Agentes from './Agentes.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
@@ -58,6 +59,14 @@ export function seccionesDelPanel(sesion) {
       clave: 'actividad',
       nombre: 'Actividad',
       bajada: 'Qué hicieron tus agentes y si a cada cuenta le falta algo para que trabajen.',
+    });
+  }
+  // Las preguntas del Welcome (149): cada empresa, las suyas. ARIA no: su Welcome es welcome.ariaia.com.
+  if (sesion && sesion.cuentas?.limitado !== true && sesion.organizacion?.esPrincipal !== true) {
+    lista.push({
+      clave: 'preguntas',
+      nombre: 'Welcome',
+      bajada: 'Lo que tu cliente responde después de comprarte. Elige qué le preguntas y con qué palabras.',
     });
   }
   if (sesion?.puedeAdministrarElMcp === true) {
@@ -221,6 +230,18 @@ export default function PanelMcp() {
                   <Onboardings sesion={sesion} />
                 </Paso>
               ) : null}
+            </div>
+          ) : null}
+
+          {claves.includes('preguntas') ? (
+            <div className="mcp-seccion" id="mcpSeccion-preguntas" role="tabpanel" aria-labelledby="mcpPestana-preguntas" hidden={elegida.clave !== 'preguntas'}>
+              <Paso
+                numero={1}
+                titulo="Las preguntas de tu Welcome"
+                ayuda="Las que responde tu cliente en app.ariaia.com/welcome. Puedes ocultar las que no te sirven y decirlas con tus palabras; tus agentes siguen funcionando igual."
+              >
+                <PreguntasDelWelcome />
+              </Paso>
             </div>
           ) : null}
 

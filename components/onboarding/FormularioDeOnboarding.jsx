@@ -2,7 +2,8 @@
 
 /* El Welcome del comprador de una empresa (tanda F del nivel 2, 2026-12-17; desde la tanda G, 2026-12-18, dentro de la
  * plataforma con sesión, en `/welcome`). Las mismas 52 preguntas de welcome.ariaia.com en sus 5 pasos
- * (`lib/onboarding/formulario.ts`). De quién es lo decide el servidor con el vínculo de la sesión: la página no manda
+ * (`lib/onboarding/formulario.ts`), menos las que su empresa ocultó y con las palabras que haya elegido: los pasos ya
+ * armados llegan del servidor (149). De quién es lo decide el servidor con el vínculo de la sesión: la página no manda
  * ningún id, sólo las respuestas.
  *
  *   · PRERRELLENO: lo que ya se sabe del comprador (la ficha 1 del Brief y su contacto) llega aparte del borrador y se
@@ -45,8 +46,8 @@ function textoDelFallo(r) {
 }
 
 /** Las claves marcadas (sin confirmar) de un paso, entre sus preguntas visibles. */
-function marcadasDelPaso(i, pendientes, respuestas) {
-  return PASOS_DEL_ONBOARDING[i].preguntas.filter((q) => pendientes.has(q.clave) && visible(q, respuestas)).map((q) => q.clave);
+function marcadasDelPaso(pasos, i, pendientes, respuestas) {
+  return pasos[i].preguntas.filter((q) => pendientes.has(q.clave) && visible(q, respuestas)).map((q) => q.clave);
 }
 
 /** El texto de una respuesta para leer (la solo lectura). */
@@ -67,6 +68,7 @@ export default function FormularioDeOnboarding() {
   const [errores, setErrores] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [recienEnviado, setRecienEnviado] = useState(false);
+  const pasos = cargado?.pasos ?? PASOS_DEL_ONBOARDING;
   const [aviso, setAviso] = useState(null);
   const arriba = useRef(null);
   const tituloDelPaso = useRef(null);
@@ -82,7 +84,7 @@ export default function FormularioDeOnboarding() {
       setPendientes(new Set(Object.keys(prerelleno)));
       setDeducidas(new Set(Array.isArray(d.deducidas) ? d.deducidas : []));
       setConPrerrelleno(
-        new Set(PASOS_DEL_ONBOARDING.map((p, i) => (p.preguntas.some((q) => q.clave in prerelleno) ? i : -1)).filter((i) => i >= 0)),
+        new Set((d.pasos ?? PASOS_DEL_ONBOARDING).map((p, i) => (p.preguntas.some((q) => q.clave in prerelleno) ? i : -1)).filter((i) => i >= 0)),
       );
       setConfirmadosAntes(Array.isArray(d.confirmados) ? d.confirmados : []);
     } else if (r.tipo === 'rechazado' && r.estado === 404) setCargado({ error: 'no_existe' });
@@ -120,17 +122,17 @@ export default function FormularioDeOnboarding() {
   /** Lo que se guarda: sin lo que todavía no se confirmó, y con los pasos ya confirmados (los de antes y los de ahora). */
   const loQueSeGuarda = useCallback(() => {
     const propias = Object.fromEntries(Object.entries(respuestas).filter(([clave]) => !pendientes.has(clave)));
-    const ahora = [...conPrerrelleno].filter((i) => marcadasDelPaso(i, pendientes, respuestas).length === 0);
+    const ahora = [...conPrerrelleno].filter((i) => marcadasDelPaso(pasos, i, pendientes, respuestas).length === 0);
     return { respuestas: propias, confirmados: [...new Set([...confirmadosAntes, ...ahora])].sort((a, b) => a - b) };
-  }, [confirmadosAntes, conPrerrelleno, pendientes, respuestas]);
+  }, [confirmadosAntes, conPrerrelleno, pasos, pendientes, respuestas]);
 
   /** El primer paso anterior a `hasta` con algo marcado sin confirmar, o -1. */
   const primeroSinConfirmar = useCallback(
     (hasta) => {
-      for (let i = 0; i < hasta; i += 1) if (marcadasDelPaso(i, pendientes, respuestas).length > 0) return i;
+      for (let i = 0; i < hasta; i += 1) if (marcadasDelPaso(pasos, i, pendientes, respuestas).length > 0) return i;
       return -1;
     },
-    [pendientes, respuestas],
+    [pasos, pendientes, respuestas],
   );
 
   const pedirConfirmacion = useCallback(
@@ -162,17 +164,17 @@ export default function FormularioDeOnboarding() {
   );
 
   const confirmarElPaso = useCallback(() => {
-    const claves = marcadasDelPaso(paso, pendientes, respuestas);
+    const claves = marcadasDelPaso(pasos, paso, pendientes, respuestas);
     setPendientes((antes) => {
       const nuevo = new Set(antes);
       for (const c of claves) nuevo.delete(c);
       return nuevo;
     });
     setAviso(null);
-  }, [paso, pendientes, respuestas]);
+  }, [paso, pasos, pendientes, respuestas]);
 
   const enviar = useCallback(async () => {
-    const falta = primeroSinConfirmar(PASOS_DEL_ONBOARDING.length);
+    const falta = primeroSinConfirmar(pasos.length);
     if (falta >= 0) {
       pedirConfirmacion(falta);
       return;
@@ -190,8 +192,14 @@ export default function FormularioDeOnboarding() {
     if (r.tipo === 'datos' && r.datos?.errores) {
       const errs = r.datos.errores;
       setErrores(errs);
-      const primero = PASOS_DEL_ONBOARDING.findIndex((p) => p.preguntas.some((q) => errs[q.clave]));
+      const primero = pasos.findIndex((p) => p.preguntas.some((q) => errs[q.clave]));
       if (primero >= 0) setPaso(primero);
+      // Falta una que esta página no muestra: su empresa la volvió a mostrar mientras la tenía abierta.
+      if (primero < 0 && !errs._formulario) {
+        setAviso('Tu equipo cambió las preguntas mientras lo llenabas. Vuelve a cargar la página: tus respuestas guardadas siguen ahí.');
+        mostrarElPaso();
+        return;
+      }
       setAviso(errs._formulario ?? 'Faltan algunas respuestas o hay alguna por corregir: están marcadas en rojo.');
       mostrarElPaso();
       return;
@@ -202,11 +210,11 @@ export default function FormularioDeOnboarding() {
       return;
     }
     setAviso(textoDelFallo(r));
-  }, [cargar, mostrarElPaso, pedirConfirmacion, primeroSinConfirmar, respuestas]);
+  }, [cargar, mostrarElPaso, pasos, pedirConfirmacion, primeroSinConfirmar, respuestas]);
 
-  const actual = PASOS_DEL_ONBOARDING[paso];
+  const actual = pasos[paso];
   const preguntas = useMemo(() => actual.preguntas.filter((p) => visible(p, respuestas)), [actual, respuestas]);
-  const marcadasAqui = marcadasDelPaso(paso, pendientes, respuestas);
+  const marcadasAqui = marcadasDelPaso(pasos, paso, pendientes, respuestas);
   const deducidasAqui = marcadasAqui.filter((c) => deducidas.has(c)).length;
 
   if (cargado === null) {
@@ -253,7 +261,7 @@ export default function FormularioDeOnboarding() {
               : 'Ya enviaste tu Welcome. Esto es lo que nos enviaste; si necesitas cambiar algo, pídeselo a tu equipo y lo reabren.'}
           </div>
         </header>
-        <RespuestasEnviadas respuestas={cargado.respuestas ?? {}} />
+        <RespuestasEnviadas pasos={pasos} respuestas={cargado.respuestas ?? {}} />
       </div>
     );
   }
@@ -290,7 +298,7 @@ export default function FormularioDeOnboarding() {
       </header>
 
       <nav className="ob-pasos" aria-label="Pasos del formulario">
-        {PASOS_DEL_ONBOARDING.map((p, i) => (
+        {pasos.map((p, i) => (
           <button
             key={p.titulo}
             type="button"
@@ -305,7 +313,7 @@ export default function FormularioDeOnboarding() {
 
       <section className="ob-tarjeta" aria-labelledby="obPaso">
         <h2 className="ob-subtitulo" id="obPaso" tabIndex={-1} ref={tituloDelPaso}>
-          {`Paso ${paso + 1} de ${PASOS_DEL_ONBOARDING.length}: ${actual.titulo}`}
+          {`Paso ${paso + 1} de ${pasos.length}: ${actual.titulo}`}
         </h2>
         {actual.subtitulo ? <p className="aj-ayuda">{actual.subtitulo}</p> : null}
         {aviso ? (
@@ -346,7 +354,7 @@ export default function FormularioDeOnboarding() {
               Atrás
             </button>
           ) : null}
-          {paso < PASOS_DEL_ONBOARDING.length - 1 ? (
+          {paso < pasos.length - 1 ? (
             <button type="button" className="fd-btn" onClick={() => irA(paso + 1)}>
               Siguiente
             </button>
@@ -362,9 +370,9 @@ export default function FormularioDeOnboarding() {
 }
 
 /** Lo enviado, para leer: cada paso con sus preguntas visibles y su respuesta (o «Sin respuesta»). */
-function RespuestasEnviadas({ respuestas }) {
+function RespuestasEnviadas({ pasos, respuestas }) {
   const moneda = typeof respuestas.brief_moneda === 'string' && /^[A-Z]{3}$/.test(respuestas.brief_moneda) ? respuestas.brief_moneda : null;
-  return PASOS_DEL_ONBOARDING.map((paso, i) => (
+  return pasos.map((paso, i) => (
     <section className="ob-tarjeta" key={paso.titulo} aria-labelledby={`obLeido-${i}`}>
       <h2 className="ob-subtitulo" id={`obLeido-${i}`}>
         {`${i + 1}. ${paso.titulo}`}

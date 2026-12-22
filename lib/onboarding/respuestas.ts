@@ -44,11 +44,14 @@ function vacio(v: string | string[] | undefined): boolean {
 /**
  * Las respuestas limpias: sólo las claves del formulario, sólo las preguntas visibles, sin vacíos, con los textos
  * recortados y las opciones dentro de su lista. Lo que no tiene forma se descarta (no se inventa).
+ *
+ * `ocultas`: las que la empresa sacó de su Welcome (`preguntasDeLaEmpresa.ts`). No viajan aunque alguien las mande.
  */
-export function limpiar(crudas: unknown): Respuestas {
+export function limpiar(crudas: unknown, ocultas: readonly string[] = []): Respuestas {
   const entrada = crudas && typeof crudas === 'object' && !Array.isArray(crudas) ? (crudas as Record<string, unknown>) : {};
   const fuera: Respuestas = {};
   for (const p of todasLasPreguntas()) {
+    if (ocultas.includes(p.clave)) continue;
     const v = entrada[p.clave];
     if (p.tipo === 'multiple') {
       if (!Array.isArray(v)) continue;
@@ -82,13 +85,13 @@ export function limpiar(crudas: unknown): Respuestas {
 
 /**
  * Los errores por clave: obligatorias de TODOS los pasos (visibles), el formato del correo y, si se pasan las respuestas
- * crudas, lo que se escribió y no se pudo leer (un número con letras, «Otra» sin su código).
+ * crudas, lo que se escribió y no se pudo leer (un número con letras, «Otra» sin su código). Una oculta no se exige.
  */
-export function validar(r: Respuestas, crudas?: unknown): Record<string, string> {
+export function validar(r: Respuestas, crudas?: unknown, ocultas: readonly string[] = []): Record<string, string> {
   const errores: Record<string, string> = {};
   const entrada = crudas && typeof crudas === 'object' && !Array.isArray(crudas) ? (crudas as Record<string, unknown>) : {};
   for (const p of todasLasPreguntas()) {
-    if (!visible(p, r)) continue;
+    if (ocultas.includes(p.clave) || !visible(p, r)) continue;
     const escrito = typeof entrada[p.clave] === 'string' && (entrada[p.clave] as string).trim() !== '';
     if (p.tipo === 'numero' && escrito && r[p.clave] === undefined) {
       errores[p.clave] = 'Escribe sólo el número, sin símbolos ni letras (por ejemplo 12000).';
@@ -123,18 +126,20 @@ export interface CampoParaGhl {
  * `sinCampo`: la subcuenta no trae ese campo del snapshot.
  *
  * `vaciar` (un reenvío): las preguntas que ya no tienen respuesta —las borró, o las ocultó su condición— se mandan
- * vacías, para que GHL no se quede con la versión anterior.
+ * vacías, para que GHL no se quede con la versión anterior. Una que la empresa ocultó NO: al comprador no se le preguntó,
+ * y lo que haya en ese campo lo puso el equipo.
  */
 export function camposParaGhl(
   r: Respuestas,
   campos: ReadonlyMap<string, CampoDeLaCuenta>,
   fijos: { locationId: string; orgId: string; ahora: Date },
   vaciar = false,
+  ocultas: readonly string[] = [],
 ): { campos: CampoParaGhl[]; sinCampo: string[] } {
   const valores: Record<string, string | string[]> = {};
   for (const [clave, v] of Object.entries(r)) if (!CLAVES_DE_CONTACTO.includes(clave)) valores[clave] = v;
   const aVaciar = vaciar
-    ? todasLasPreguntas().filter((p) => !CLAVES_DE_CONTACTO.includes(p.clave) && r[p.clave] === undefined && campos.has(p.clave))
+    ? todasLasPreguntas().filter((p) => !CLAVES_DE_CONTACTO.includes(p.clave) && !ocultas.includes(p.clave) && r[p.clave] === undefined && campos.has(p.clave))
     : [];
   valores.brief_tipo_cliente = 'A negocios o empresas';
   valores.brief_location_id = fijos.locationId;
