@@ -8,7 +8,11 @@
 //     no contar, o contar fichas y competidores como quejas;
 //   · se pide UNA vez por corrida: la segunda se guarda aunque siga corto — mutación: no mirar lo ya pedido;
 //   · con los mínimos se guarda a la primera, y otra sección nunca se frena;
-//   · no gasta los rechazos de la base — mutación: pasarlo por `_rechazar`.
+//   · no gasta los rechazos de la base — mutación: pasarlo por `_rechazar`;
+//   · si marca un dolor como confirmado, se le devuelve una vez el texto de SUS fuentes para que compruebe que lo dicen, sin
+//     competidores ni fichas; sin nada confirmado no se frena — mutación: no mirar la clase, o devolver todas las fuentes;
+//   · las dos paradas son independientes: corta y con un confirmado, pasa por las dos y a la tercera guarda — mutación:
+//     anotar las dos con el mismo código.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import test, { after, before } from 'node:test';
@@ -18,7 +22,7 @@ import type { Client } from 'pg';
 import { cerrarTodo, conectar, unaFila } from '../apoyo/conexiones.ts';
 import { DOMINIO } from '../apoyo/closer.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
-import { loQueFalta, minimosPendientes } from '../../lib/mcp/minimosDelResearch.ts';
+import { citasPorComprobar, loQueFalta, paradasDelResearch } from '../../lib/mcp/minimosDelResearch.ts';
 import { POST as mcp } from '../../app/api/mcp/route.ts';
 
 const SLUG = 'xi-533';
@@ -137,8 +141,45 @@ test('otra sección no se frena, y ARIA nunca', async () => {
   assert.equal(r.error, false, r.texto);
   const base = { conexionId: conexion, usuarioId: usuario, orgId: org, cuentaId: cuenta, locationId: 'loc533AbCdEfGh', limitado: false };
   const args = { corrida_id: corrida, secciones: DOLORES };
-  assert.notEqual(await minimosPendientes({ ...base, esDeLaPrincipal: false }, args), null);
-  assert.equal(await minimosPendientes({ ...base, esDeLaPrincipal: true }, args), null);
+  assert.deepEqual((await paradasDelResearch({ ...base, esDeLaPrincipal: false }, args)).map((p) => p.codigo), ['minimos']);
+  assert.deepEqual(await paradasDelResearch({ ...base, esDeLaPrincipal: true }, args), []);
+});
+
+const CONFIRMADO = [{ id: 'dolores', html: '<table><tr><td>No atienden la llegada</td><td><span class="confirmado">confirmado</span></td></tr></table>' }];
+
+test('un dolor confirmado vuelve una vez con el texto de sus fuentes, y después se guarda', async () => {
+  const corrida = await unResearch();
+  await registrar(corrida, 'google_resena', 4);
+  await registrar(corrida, 'facebook', 2);
+  await registrar(corrida, 'competidor', 1);
+  const aire = await llamar('registrar_fuente_publica', { corrida_id: corrida, tipo: 'foro', extracto: 'No había aire acondicionado', url: 'https://ejemplo.test/aire' });
+  assert.equal(aire.error, false, aire.texto);
+  const uno = await llamar('guardar_secciones', { corrida_id: corrida, secciones: CONFIRMADO, terminar: false });
+  assert.equal(uno.error, true, 'guardó un confirmado sin releer sus citas');
+  assert.match(uno.texto, /SU TEXTO describe ESE dolor/);
+  assert.match(uno.texto, /publica:[0-9a-f-]{36} \(foro\): No había aire acondicionado/);
+  assert.equal(uno.texto.match(/publica:/g)?.length, 7, 'no devolvió sus 7 fuentes de quejas');
+  assert.doesNotMatch(uno.texto, /\(competidor\)/);
+  const dos = await llamar('guardar_secciones', { corrida_id: corrida, secciones: CONFIRMADO, terminar: false });
+  assert.equal(dos.error, false, dos.texto);
+});
+
+test('corta y con un confirmado: pasa por las dos paradas, y a la tercera guarda', async () => {
+  const corrida = await unResearch();
+  await registrar(corrida, 'google_resena', 1);
+  const intento = () => llamar('guardar_secciones', { corrida_id: corrida, secciones: CONFIRMADO, terminar: false });
+  assert.match((await intento()).texto, /Todavía no guardes los dolores/);
+  assert.match((await intento()).texto, /comprueba cada dolor que marcaste como confirmado/);
+  assert.equal((await intento()).error, false);
+});
+
+test('sin un dolor confirmado no hay nada que releer; el texto largo se corta', () => {
+  const f = [{ id: 'a', tipo: 'foro', extracto: 'x'.repeat(2000) }];
+  assert.equal(citasPorComprobar('<span class="hip">hipótesis viva</span> ninguno confirmado', f), null);
+  const t = citasPorComprobar("<span class='x confirmado'>confirmado</span>", f);
+  assert.ok(t !== null && t.length < 1800, 'devolvió la fuente entera');
+  const muchas = Array.from({ length: 60 }, (_, i) => ({ id: String(i), tipo: 'foro', extracto: 'y'.repeat(900) }));
+  assert.ok(citasPorComprobar('<span class="confirmado">', muchas)!.length < 12_000);
 });
 
 test('la cuenta: 6 fuentes de 3 lugares donde habla la gente', () => {

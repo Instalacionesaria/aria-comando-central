@@ -63,7 +63,11 @@ const POR_AGENTE: Readonly<Record<string, readonly string[]>> = {
     '- Nunca deduzcas una cifra de dinero, metas, leads, citas, horas, antigüedad, experiencia ni trasfondo: si no lo dijo, «Por responder». Que no mencione algo no es una respuesta: si no habló de agentes de IA, no es «No».',
     '- En «N de M respuestas ya escritas», N cuenta las dichas y las deducidas.',
   ],
-  research: ['- El documento habla del mercado del cliente. No lo firmes ni nombres quién lo hizo.'],
+  research: [
+    '- El documento habla del mercado del cliente. No lo firmes ni nombres quién lo hizo.',
+    '- Una cita cuenta para un dolor sólo si su texto describe ESE dolor. Antes de escribir «N reseñas», relee cada una y cuenta sólo las que lo dicen.',
+    '- UNA CIFRA POR DATO: cada número sale una vez, con su cuenta, y se repite IGUAL en el resumen, las tablas y las conclusiones. Antes de la última tanda, compáralos; si dos no coinciden, corrige la sección y vuelve a mandarla.',
+  ],
   estratega: ['- La estrategia es para el negocio del cliente. No la firmes ni pongas a ARIA de ejemplo.'],
 };
 
