@@ -12,6 +12,7 @@ import { conIdentidad } from '../../../lib/datos/capa.ts';
 import { anotarLlamada, validarTokenDelMcp } from '../../../lib/mcp/autorizacion.ts';
 import { ejecutarHerramienta, type Resultado } from '../../../lib/mcp/ejecutar.ts';
 import { asegurarElContacto } from '../../../lib/mcp/asegurarElContacto.ts';
+import { CODIGO_DE_LOS_MINIMOS, minimosPendientes, yaSePidieron } from '../../../lib/mcp/minimosDelResearch.ts';
 import { enlaceDelOnboardingDeLaCorrida } from '../../../lib/onboarding/enlaceDelExpediente.ts';
 import { conLaVersionDeLaCorrida, ejecutarDelServidor, esHerramientaDelServidor } from '../../../lib/mcp/instrucciones.ts';
 import { urlDeLosMetadatosDelRecurso } from '../../../lib/mcp/oauth.ts';
@@ -89,7 +90,22 @@ export async function POST(peticion: Request): Promise<Response> {
           console.error('[mcp] no se pudo asegurar el contacto antes de abrir la corrida', e);
         }
       }
-      r = await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' ? args : argumentos, inquilino);
+      /* Los dolores de un Research de una empresa, sin las fuentes que pide su método: se le dice qué falta, una vez por
+         corrida (`lib/mcp/minimosDelResearch.ts`). Mejor esfuerzo: si no se puede contar, se guarda como siempre. */
+      let falta: string | null = null;
+      if (nombre === 'guardar_secciones') {
+        try {
+          falta = await minimosPendientes(inquilino, args);
+          if (falta !== null && (await conIdentidad((db) => yaSePidieron(db, inquilino.conexionId, args.corrida_id as string)))) falta = null;
+        } catch (e) {
+          falta = null;
+          console.error('[mcp] no se pudieron contar las fuentes del Research', e);
+        }
+      }
+      r =
+        falta !== null
+          ? { ok: false, error: falta, codigo: CODIGO_DE_LOS_MINIMOS }
+          : await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' ? args : argumentos, inquilino);
       /* La corrida del Brief lleva el enlace de onboarding del lead (tanda F): ARIA, welcome.ariaia.com; las demás
          empresas, la página de la plataforma (`lib/onboarding/enlaceDelExpediente.ts`). Mejor esfuerzo: sin él, la
          corrida se abre igual y el Brief deja la línea sin enlace. */
