@@ -21,6 +21,25 @@ const PARA_TODOS = [
   '- Si sabes qué vende la empresa por la llamada o por la ficha del lead, habla de eso con sus palabras. Si no lo sabes, no lo inventes.',
 ];
 
+/** Las preguntas que el Brief puede deducir, con el nombre que les da su skill. Las mismas de `SE_PUEDEN_DEDUCIR`
+ *  (`lib/onboarding/prerelleno.ts`), que es la que decide qué se ofrece: la prueba 531 las cruza. */
+export const SE_DEDUCEN: readonly string[] = [
+  'rubro',
+  'servicios',
+  'como_compran',
+  'mercados',
+  'zona',
+  'modelo_pago',
+  'canales',
+  'clientes_nuevos',
+  'crm',
+  'nicho',
+  'nicho_cual',
+  'pais_venta',
+  'ciudades',
+  'oferta',
+];
+
 const POR_AGENTE: Readonly<Record<string, readonly string[]>> = {
   sales_assistant: [
     '- Ruta sugerida: prioriza y valida → «Propuesta en la llamada»; financia → «Propuesta con opción de pago»; descarta → «No aplica»; sin cuadrante → «Por definir en la llamada».',
@@ -32,7 +51,16 @@ const POR_AGENTE: Readonly<Record<string, readonly string[]>> = {
     '- En los próximos pasos y en el borrador de seguimiento usa el nombre de lo que se vendió como se dijo en la llamada; si no se dijo, «la propuesta».',
     '- Si la ficha del lead nombra el Accelerator o «el programa», no lo repitas: escribe «la oferta».',
   ],
-  brief: ['- La ficha la recibe el cliente de esta empresa. Arriba y al pie no va ningún nombre de empresa: el pie empieza con «Preparado para ti con…».'],
+  brief: [
+    '- La ficha la recibe el cliente de esta empresa. Arriba y al pie no va ningún nombre de empresa: el pie empieza con «Preparado para ti con…».',
+    'CUÁNTO PRELLENAS EN ESTA EMPRESA (cambia la sección 3 y la 5 de la skill)',
+    '- REPASO: antes de armar la ficha recorre las 52 preguntas UNA POR UNA contra la transcripción y la ficha del lead. Cada una termina en dicho, deducido o por responder. Cuenta también lo dicho de pasada: «sí, en un Excel» responde crm.',
+    '- DICHO: el cliente lo dijo. Se escribe como siempre. capacidad y base_clientes también se escriben si dijo la cifra en la llamada, y entonces salen de «Lo que solo tú puedes responder». caso_exito nunca se prellena.',
+    `- DEDUCIDO: no lo dijo con esas palabras, pero se desprende de un hecho concreto que sí dijo. Sólo en estas preguntas: ${SE_DEDUCEN.join(', ')}. La celda lleva la respuesta; debajo, en .de, «Lo dedujimos de tu llamada: confírmalo»; y la fila lleva, además de data-clave y data-valor, el atributo data-origen="deducido" (este atributo sí se permite).`,
+    '- Ejemplos: administra casas de playa para alquilar → rubro «Eventos y turismo»; todos sus clientes son del sur de Lima → pais_venta «Perú», ciudades «Lima»; vende a propietarios de casas de playa → nicho «Sí, tengo uno» y nicho_cual «Propietarios de casas de playa al sur de Lima»; «uno cada uno o dos meses» → clientes_nuevos con data-valor="1".',
+    '- Nunca deduzcas una cifra de dinero, metas, leads, citas, horas, antigüedad, experiencia ni trasfondo: si no lo dijo, «Por responder». Que no mencione algo no es una respuesta: si no habló de agentes de IA, no es «No».',
+    '- En «N de M respuestas ya escritas», N cuenta las dichas y las deducidas.',
+  ],
   research: ['- El documento habla del mercado del cliente. No lo firmes ni nombres quién lo hizo.'],
   estratega: ['- La estrategia es para el negocio del cliente. No la firmes ni pongas a ARIA de ejemplo.'],
 };

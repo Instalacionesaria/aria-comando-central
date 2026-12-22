@@ -6,7 +6,8 @@
  * ningún id, sólo las respuestas.
  *
  *   · PRERRELLENO: lo que ya se sabe del comprador (la ficha 1 del Brief y su contacto) llega aparte del borrador y se
- *     muestra marcado, «de tu llamada, confírmalo». No se avanza de paso sin confirmar lo prerrellenado de ese paso
+ *     muestra marcado, «de tu llamada, confírmalo»; lo que el Brief dedujo sin que el comprador lo dijera con esas
+ *     palabras, «lo dedujimos, confírmalo». No se avanza de paso sin confirmar lo prerrellenado de ese paso
  *     («Confirmo lo de este paso»); cambiar un dato marcado también lo confirma. Lo que no se confirmó no se guarda en el
  *     borrador: si el comprador cierra la página, vuelve a aparecer marcado;
  *   · al cambiar de paso guarda el borrador (PUT) con los pasos confirmados, para retomarlo;
@@ -59,6 +60,7 @@ export default function FormularioDeOnboarding() {
   const [cargado, setCargado] = useState(null);
   const [respuestas, setRespuestas] = useState({});
   const [pendientes, setPendientes] = useState(() => new Set());
+  const [deducidas, setDeducidas] = useState(() => new Set());
   const [conPrerrelleno, setConPrerrelleno] = useState(() => new Set());
   const [confirmadosAntes, setConfirmadosAntes] = useState([]);
   const [paso, setPaso] = useState(0);
@@ -78,6 +80,7 @@ export default function FormularioDeOnboarding() {
       // El borrador manda: el servidor ya dejó en el prerrelleno sólo lo que el borrador no tiene.
       setRespuestas({ ...prerelleno, ...(d.respuestas ?? {}) });
       setPendientes(new Set(Object.keys(prerelleno)));
+      setDeducidas(new Set(Array.isArray(d.deducidas) ? d.deducidas : []));
       setConPrerrelleno(
         new Set(PASOS_DEL_ONBOARDING.map((p, i) => (p.preguntas.some((q) => q.clave in prerelleno) ? i : -1)).filter((i) => i >= 0)),
       );
@@ -133,7 +136,7 @@ export default function FormularioDeOnboarding() {
   const pedirConfirmacion = useCallback(
     (i) => {
       setPaso(i);
-      setAviso('Revisa lo marcado «de tu llamada» en este paso y confírmalo (o corrígelo) para seguir.');
+      setAviso('Revisa lo marcado en este paso y confírmalo (o corrígelo) para seguir.');
       mostrarElPaso();
     },
     [mostrarElPaso],
@@ -204,6 +207,7 @@ export default function FormularioDeOnboarding() {
   const actual = PASOS_DEL_ONBOARDING[paso];
   const preguntas = useMemo(() => actual.preguntas.filter((p) => visible(p, respuestas)), [actual, respuestas]);
   const marcadasAqui = marcadasDelPaso(paso, pendientes, respuestas);
+  const deducidasAqui = marcadasAqui.filter((c) => deducidas.has(c)).length;
 
   if (cargado === null) {
     return (
@@ -273,7 +277,14 @@ export default function FormularioDeOnboarding() {
         {pendientes.size > 0 ? (
           <p className="aj-ayuda">
             Ya completamos algunas respuestas con lo que conversamos en tu llamada: están marcadas{' '}
-            <span className="ob-de-tu-llamada">de tu llamada</span>. Revísalas y confírmalas en cada paso.
+            <span className="ob-de-tu-llamada">de tu llamada</span>
+            {[...pendientes].some((c) => deducidas.has(c)) ? (
+              <>
+                {' '}
+                o <span className="ob-de-tu-llamada ob-deducida">lo dedujimos</span> (no lo dijiste así: míralas con más cuidado)
+              </>
+            ) : null}
+            . Revísalas y confírmalas en cada paso.
           </p>
         ) : null}
       </header>
@@ -311,14 +322,18 @@ export default function FormularioDeOnboarding() {
             poner={poner}
             respuestas={respuestas}
             porConfirmar={pendientes.has(p.clave)}
+            deducida={deducidas.has(p.clave)}
           />
         ))}
         {marcadasAqui.length > 0 ? (
           <div className="ob-confirmar" role="group" aria-label="Confirmar lo de tu llamada">
             <p className="aj-ayuda">
               {marcadasAqui.length === 1
-                ? 'Hay 1 respuesta de tu llamada en este paso. Si está bien, confírmala; si no, corrígela.'
-                : `Hay ${marcadasAqui.length} respuestas de tu llamada en este paso. Si están bien, confírmalas; si no, corrígelas.`}
+                ? 'Hay 1 respuesta ya completada en este paso. Si está bien, confírmala; si no, corrígela.'
+                : `Hay ${marcadasAqui.length} respuestas ya completadas en este paso. Si están bien, confírmalas; si no, corrígelas.`}
+              {deducidasAqui > 0
+                ? ` ${deducidasAqui === 1 ? '1 la dedujimos' : `${deducidasAqui} las dedujimos`} nosotros: revísala${deducidasAqui === 1 ? '' : 's'} bien.`
+                : ''}
             </p>
             <button type="button" className="fd-btn sec" onClick={confirmarElPaso}>
               Confirmo lo de este paso
@@ -373,7 +388,7 @@ function RespuestasEnviadas({ respuestas }) {
   ));
 }
 
-function Pregunta({ p, valor, error, poner, respuestas, porConfirmar }) {
+function Pregunta({ p, valor, error, poner, respuestas, porConfirmar, deducida }) {
   const id = `ob-${p.clave}`;
   const idError = `${id}-error`;
   const idAyuda = `${id}-ayuda`;
@@ -381,7 +396,9 @@ function Pregunta({ p, valor, error, poner, respuestas, porConfirmar }) {
   const etiqueta = p.etiqueta.replace('{moneda}', moneda);
   const describe = [p.ayuda ? idAyuda : null, error ? idError : null].filter(Boolean).join(' ') || undefined;
   // La marca va dentro del rótulo: el lector de pantalla la lee con el nombre de la pregunta.
-  const marca = porConfirmar ? <span className="ob-de-tu-llamada">de tu llamada, confírmalo</span> : null;
+  const marca = porConfirmar ? (
+    <span className={`ob-de-tu-llamada${deducida ? ' ob-deducida' : ''}`}>{deducida ? 'lo dedujimos, confírmalo' : 'de tu llamada, confírmalo'}</span>
+  ) : null;
   const titulo = (
     <>
       <span className="ob-numero">{p.numero}.</span> {etiqueta}

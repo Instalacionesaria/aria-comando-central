@@ -7,15 +7,15 @@
 //   · el contacto (`contactos`): el correo y el teléfono —la skill del Brief no los escribe— y el nombre, si la ficha no
 //     lo trae.
 //
-// Lo que sale de acá NO es una respuesta: el Welcome lo muestra marcado («de tu llamada, confírmalo») y el comprador lo
-// confirma paso por paso. El borrador del comprador siempre manda sobre esto (`enviar.ts`).
+// Lo que sale de acá NO es una respuesta: el Welcome lo muestra marcado («de tu llamada, confírmalo», o «lo dedujimos,
+// confírmalo» si el comprador no lo dijo con esas palabras) y el comprador lo confirma paso por paso. El borrador del comprador siempre manda sobre esto (`enviar.ts`).
 //
 // Se llama DENTRO del ámbito de la cuenta vendedora (`conOrganizacion(ambitoDeUnCliente(...))`): `db` es `datos()` de
 // ese contexto, y la RLS sólo deja ver el lead de esa cuenta.
 
 import type { Trx } from '../datos/capa.ts';
 import { todasLasPreguntas } from './formulario.ts';
-import { prerellenoDeLaFicha1 } from './prerelleno.ts';
+import { leerLaFicha1 } from './prerelleno.ts';
 import { limpiar, type Respuestas } from './respuestas.ts';
 import type { DestinoDelOnboarding } from './token.ts';
 
@@ -39,21 +39,22 @@ function limpioPorSeparado(juntas: Record<string, unknown>): Respuestas {
   return fuera;
 }
 
-/** El prerrelleno del lead: las claves de `formulario.ts`, cada una limpia (lo mismo que aceptaría el envío). */
-export async function leerPrerrelleno(db: Trx, d: DestinoDelOnboarding): Promise<Respuestas> {
+/** El prerrelleno del lead: las claves de `formulario.ts`, cada una limpia (lo mismo que aceptaría el envío), y cuáles
+ *  dedujo el Brief. */
+export async function leerPrerrelleno(db: Trx, d: DestinoDelOnboarding): Promise<{ respuestas: Respuestas; deducidas: string[] }> {
   const lead = await db
     .selectFrom('contactos')
     .select(['nombre', 'email', 'telefono'])
     .where('id', '=', d.contactoId)
     .executeTakeFirst();
-  if (!lead) return {};
+  if (!lead) return { respuestas: {}, deducidas: [] };
   const fila = await db
     .selectFrom('respuestas_de_los_agentes')
     .select('brief_ficha_de_cliente_1')
     .where('contacto_id', '=', d.contactoId)
     .executeTakeFirst();
   const html = fila?.brief_ficha_de_cliente_1 ?? '';
-  const deLaFicha = html ? prerellenoDeLaFicha1(html) : {};
+  const { respuestas: deLaFicha, deducidas } = leerLaFicha1(html);
   // El contacto completa lo que la ficha no trae, y la ficha manda en lo demás (el nombre que se confirmó en la llamada).
   // El correo y el teléfono son sólo del contacto: la ficha nunca los trae (`prerelleno.ts` los descarta).
   const delContacto: Record<string, string> = {};
@@ -62,5 +63,6 @@ export async function leerPrerrelleno(db: Trx, d: DestinoDelOnboarding): Promise
   const juntas: Record<string, unknown> = { ...delContacto, ...ficha };
   if (lead.email) juntas.email = lead.email;
   if (lead.telefono) juntas.telefono = lead.telefono;
-  return limpioPorSeparado(juntas);
+  const respuestas = limpioPorSeparado(juntas);
+  return { respuestas, deducidas: deducidas.filter((c) => respuestas[c] !== undefined) };
 }

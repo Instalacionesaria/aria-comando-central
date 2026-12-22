@@ -19,10 +19,13 @@ import {
   CLAVE_DE_LA_SKILL,
   ETIQUETAS_DE_LA_SKILL,
   NUNCA_SE_PRERRELLENAN,
+  SE_PUEDEN_DEDUCIR,
   claveDeLaEtiqueta,
+  leerLaFicha1,
   prerellenoDeLaFicha1,
 } from '../../lib/onboarding/prerelleno.ts';
 import { todasLasPreguntas } from '../../lib/onboarding/formulario.ts';
+import { SE_DEDUCEN, reglasDeLaEmpresa } from '../../lib/mcp/reglasDeLaEmpresa.ts';
 import { limpiar, validar } from '../../lib/onboarding/respuestas.ts';
 
 type Fila = string; // una <tr> entera
@@ -111,6 +114,9 @@ const VIEJA = ficha([
 ]);
 
 const DE_LA_VIEJA = {
+  // Dichos en la llamada: desde el 2026-12-22 se ofrecen.
+  brief_base_clientes: '300',
+  brief_capacidad: '5',
   nombre: 'Martina Solís',
   empresa: 'Brillo Estudio',
   pais_ciudad: 'Cusco, Perú',
@@ -163,14 +169,13 @@ test('lo prerrellenado es lo que aceptaría el envío: limpiar() no le quita ni 
   }
 });
 
-test('no se prerrellenan las 3 que la skill prohíbe, el correo, el teléfono ni las celdas que faltan', () => {
+test('no se prerrellenan el permiso del caso de éxito, el correo, el teléfono ni las celdas que faltan', () => {
   const r = prerellenoDeLaFicha1(VIEJA);
   for (const clave of [...NUNCA_SE_PRERRELLENAN, 'email', 'telefono', 'brief_servicios', 'brief_zona_atencion']) {
     assert.equal(r[clave], undefined, `${clave} no debía prerrellenarse`);
   }
   // Aun con el formato nuevo y con data-valor.
   const nueva = ficha([
-    fila('x', `5${de('Lo contaste en la llamada')}`, ' data-clave="brief_capacidad" data-valor="5"'),
     fila('x', `Sí, con mi nombre y mi marca`, ' data-clave="brief_autoriza_caso" data-valor="Sí, con mi nombre y mi marca"'),
     fila('x', `ana@correo.example`, ' data-clave="email"'),
     fila('x', `+51 900 000 000`, ' data-clave="telefono"'),
@@ -234,6 +239,45 @@ test('en un texto, data-valor (primera persona) manda sobre la celda; sin él, o
     brief_zona_atencion: 'Punta Hermosa',
     brief_obstaculo: 'Dependes de referidos.',
   });
+});
+
+test('la capacidad y los clientes anteriores se ofrecen si los dijo en la llamada', () => {
+  const r = prerellenoDeLaFicha1(
+    ficha([
+      fila('x', `Unos 380${de('Lo contaste en la llamada')}`, ' data-clave="brief_base_clientes" data-valor="380"'),
+      fila('x', `2 al mes${de('Lo contaste en la llamada')}`, ' data-clave="brief_capacidad" data-valor="2"'),
+    ]),
+  );
+  assert.deepEqual(r, { brief_base_clientes: '380', brief_capacidad: '2' });
+});
+
+test('lo deducido se ofrece aparte, y sólo en las preguntas donde se puede: nunca una cifra de dinero ni un permiso', () => {
+  const deducida = (clave: string, valor: string) => fila('x', `${valor}${de('Lo dedujimos de tu llamada: confírmalo')}`, ` data-clave="${clave}" data-valor="${valor}" data-origen="deducido"`);
+  const { respuestas, deducidas } = leerLaFicha1(
+    ficha([
+      deducida('brief_rubro', 'Eventos y turismo'),
+      deducida('brief_clientes_nuevos_mes', '1'),
+      fila('x', `Excel${de('Lo contaste en la llamada')}`, ' data-clave="brief_crm" data-valor="Excel o Google Sheets"'),
+      deducida('brief_facturacion_actual', '6800'),
+      deducida('brief_meta_facturacion', '10000'),
+      deducida('brief_base_clientes', '380'),
+      deducida('brief_autoriza_caso', 'Sí, con mi nombre y mi marca'),
+      // Deducida pero ilegible: no se ofrece, y tampoco se cuenta como deducida.
+      deducida('oferta_tipo', 'Algo que no es una opción'),
+    ]),
+  );
+  assert.deepEqual(respuestas, { brief_rubro: 'Eventos y turismo', brief_clientes_nuevos_mes: '1', brief_crm: 'Excel o Google Sheets' });
+  assert.deepEqual(deducidas, ['brief_rubro', 'brief_clientes_nuevos_mes']);
+});
+
+test('lo que el Brief puede deducir es lo mismo que se ofrece, y sus reglas lo nombran', () => {
+  assert.deepEqual(SE_DEDUCEN.map((c) => CLAVE_DE_LA_SKILL[c]), [...SE_PUEDEN_DEDUCIR].sort((a, b) => SE_DEDUCEN.findIndex((c) => CLAVE_DE_LA_SKILL[c] === a) - SE_DEDUCEN.findIndex((c) => CLAVE_DE_LA_SKILL[c] === b)));
+  assert.equal(new Set(SE_PUEDEN_DEDUCIR).size, SE_DEDUCEN.length);
+  for (const c of SE_PUEDEN_DEDUCIR) assert.ok(todasLasPreguntas().some((p) => p.clave === c), `${c} no es una pregunta`);
+  const reglas = reglasDeLaEmpresa('brief', { esDeLaPrincipal: false });
+  assert.ok(reglas.includes(SE_DEDUCEN.join(', ')));
+  assert.match(reglas, /data-origen="deducido"/);
+  assert.doesNotMatch(reglasDeLaEmpresa('research', { esDeLaPrincipal: false }), /deducido/);
 });
 
 test('mezcla: la fila con data-clave manda sobre la reconocida por la etiqueta, esté antes o después', () => {

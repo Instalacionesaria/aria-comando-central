@@ -386,3 +386,6 @@
 /* «Descargar PDF» del visor de fichas (2026-12-22). */
 .mcp-ficha-pdf { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; }
 .mcp-ficha-pdf .aj-ayuda { margin: 0; }
+
+/* Lo que el Brief dedujo: otra marca, para mirarla con más cuidado (2026-12-22). */
+.ob-de-tu-llamada.ob-deducida { color: var(--warn); border-color: currentColor; border-style: dashed; background: transparent; }

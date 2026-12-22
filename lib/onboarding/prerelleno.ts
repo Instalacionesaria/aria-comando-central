@@ -10,7 +10,9 @@
 //
 // Lo que NO se prerrellena (queda vacío y lo responde el comprador):
 //   · las celdas `td.falta` («Por responder», «Solo tú puedes responderla», «Confírmalo en el formulario»);
-//   · las 3 que la skill prohíbe (capacidad, clientes anteriores y caso de éxito);
+//   · la autorización del caso de éxito: es un permiso, y sólo lo da el comprador. La capacidad y los clientes anteriores
+//     sí, desde el 2026-12-22, si los dijo en la llamada;
+//   · una respuesta DEDUCIDA (`data-origen="deducido"`) fuera de `SE_PUEDEN_DEDUCIR`: una cifra de dinero no se deduce;
 //   · el correo y el teléfono: la skill no los escribe; salen del contacto, no de la ficha;
 //   · un número ambiguo (un rango, «más de 30», un porcentaje, dos cifras): mejor vacío que un número inventado;
 //   · una opción que no casa con una de su lista (con la equivalencia de `meta_bm`) y «Otro» sin su texto;
@@ -22,8 +24,31 @@
 import { todasLasPreguntas, type Pregunta } from './formulario.ts';
 import { limpiar, normalizarNumero } from './respuestas.ts';
 
-/** Las preguntas que la skill del Brief prohíbe prellenar: sólo las responde el comprador. */
-export const NUNCA_SE_PRERRELLENAN: readonly string[] = ['brief_capacidad', 'brief_base_clientes', 'brief_autoriza_caso'];
+/** Lo que sólo responde el comprador, aunque la ficha lo traiga: el permiso para usar su caso. */
+export const NUNCA_SE_PRERRELLENAN: readonly string[] = ['brief_autoriza_caso'];
+
+/**
+ * Las preguntas que el Brief puede contestar DEDUCIENDO de algo que el comprador dijo (decisión del usuario del
+ * 2026-12-22). El Welcome las muestra «lo dedujimos, confírmalo». Fuera de esta lista, una deducida no se ofrece: ni la
+ * facturación, ni las metas, ni el ticket, ni nada que mida el «antes» del cliente. La misma lista, con los nombres de
+ * la skill, va en `lib/mcp/reglasDeLaEmpresa.ts` (la prueba 531 las cruza).
+ */
+export const SE_PUEDEN_DEDUCIR: readonly string[] = [
+  'brief_rubro',
+  'brief_servicios',
+  'brief_como_compra',
+  'brief_donde_clientes',
+  'brief_zona_atencion',
+  'brief_modelo_cobro',
+  'brief_canales',
+  'brief_clientes_nuevos_mes',
+  'brief_crm',
+  'nicho_modo',
+  'nicho_detalle',
+  'mercado_pais',
+  'mercado_ciudad',
+  'oferta_tipo',
+];
 
 /** El correo y el teléfono salen del contacto: la skill deja esas filas siempre en blanco. */
 const DEL_CONTACTO: readonly string[] = ['email', 'telefono'];
@@ -232,6 +257,8 @@ interface Fila {
   valor: string | null;
   texto: string;
   falta: boolean;
+  /** `data-origen="deducido"`: el comprador no lo dijo con esas palabras. */
+  deducida: boolean;
 }
 
 function* filasDe(html: string): Generator<Fila> {
@@ -253,6 +280,7 @@ function* filasDe(html: string): Generator<Fila> {
       valor,
       texto: textoDe(sinDeDonde),
       falta: clases(atrTd).includes('falta'),
+      deducida: (atr['data-origen'] ?? atrTd['data-origen'] ?? '').trim().toLowerCase() === 'deducido',
     };
   }
 }
@@ -439,7 +467,12 @@ function esSinRespuesta(texto: string): boolean {
  * `data-clave` manda sobre la que se reconoce por la etiqueta. HTML vacío o sin filas reconocibles: `{}`.
  */
 export function prerellenoDeLaFicha1(html: string): Record<string, string | string[]> {
-  if (typeof html !== 'string' || html.trim() === '') return {};
+  return leerLaFicha1(html).respuestas;
+}
+
+/** Lo mismo, con las claves que el Brief dedujo (de las que quedaron en `respuestas`). */
+export function leerLaFicha1(html: string): { respuestas: Record<string, string | string[]>; deducidas: string[] } {
+  if (typeof html !== 'string' || html.trim() === '') return { respuestas: {}, deducidas: [] };
   const limpio = html
     .slice(0, TOPE_HTML)
     .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
@@ -447,6 +480,7 @@ export function prerellenoDeLaFicha1(html: string): Record<string, string | stri
 
   const porDato = new Map<string, string | string[]>();
   const porEtiqueta = new Map<string, string | string[]>();
+  const deducidas = new Set<string>();
   for (const fila of filasDe(limpio)) {
     const delDato = fila.clave !== null ? claveDelDato(fila.clave) : null;
     const clave = delDato ?? (fila.etiqueta !== null ? claveDeLaEtiqueta(fila.etiqueta) : null);
@@ -458,8 +492,11 @@ export function prerellenoDeLaFicha1(html: string): Record<string, string | stri
     if (fila.texto !== '' ? esSinRespuesta(fila.texto) : !fila.valor?.trim()) continue;
     const p = pregunta(clave);
     if (!p) continue;
+    if (fila.deducida && !SE_PUEDEN_DEDUCIR.includes(clave)) continue;
     const v = valorDe(p, fila);
-    if (v !== undefined) destino.set(clave, v);
+    if (v === undefined) continue;
+    destino.set(clave, v);
+    if (destino === porDato && fila.deducida) deducidas.add(clave);
   }
 
   const juntas: Record<string, string | string[]> = {};
@@ -475,5 +512,5 @@ export function prerellenoDeLaFicha1(html: string): Record<string, string | stri
     const visible = p.visibleSi.es ? condicion === p.visibleSi.valor : condicion !== p.visibleSi.valor;
     if (!visible) delete juntas[p.clave];
   }
-  return juntas;
+  return { respuestas: juntas, deducidas: Object.keys(juntas).filter((c) => deducidas.has(c)) };
 }

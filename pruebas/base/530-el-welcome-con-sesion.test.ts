@@ -58,10 +58,10 @@ const sesiones: Record<'a1' | 'a2' | 'b1' | 'empresaA' | 'clienteSinVinculo' | '
   clienteSoloPanel: '',
 };
 
-/** La ficha 1 del Brief de A1: dos filas marcadas (G5), una del paso 2 y otra del paso 3. */
+/** La ficha 1 del Brief de A1: dos filas marcadas (G5), una del paso 2 (deducida) y otra del paso 3 (dicha). */
 const FICHA_1 =
   '<table>' +
-  '<tr data-clave="brief_rubro" data-valor="Educación"><th>Rubro</th><td>Educación</td></tr>' +
+  '<tr data-clave="brief_rubro" data-valor="Educación" data-origen="deducido"><th>Rubro</th><td>Educación</td></tr>' +
   '<tr data-clave="brief_moneda" data-valor="USD"><th>Moneda</th><td>USD</td></tr>' +
   '</table>';
 
@@ -286,6 +286,7 @@ test('el prerrelleno sale de la ficha 1 y del contacto; el borrador manda y un p
   assert.equal(antes.estado, 200);
   assert.equal(antes.cuerpo.prerelleno.brief_rubro, 'Educación', 'no se ofreció la fila marcada de la ficha 1');
   assert.equal(antes.cuerpo.prerelleno.brief_moneda, 'USD');
+  assert.deepEqual(antes.cuerpo.deducidas, ['brief_rubro'], 'no dice cuál dedujo el Brief');
   assert.match(String(antes.cuerpo.prerelleno.email), /^comprador-a1-.+@ejemplo\.test$/, 'no se ofreció el correo del contacto');
   assert.equal(antes.cuerpo.prerelleno.telefono, '+51 999 530 530');
   assert.deepEqual(antes.cuerpo.respuestas, {}, 'lo de la llamada pasó por respuesta sin confirmar');
@@ -301,6 +302,7 @@ test('el prerrelleno sale de la ficha 1 y del contacto; el borrador manda y un p
   assert.deepEqual(despues.cuerpo.respuestas, { brief_rubro: 'Educación' }, 'los pasos confirmados se colaron como respuesta');
   assert.deepEqual(despues.cuerpo.confirmados, [pasoDe('brief_rubro'), pasoDe('brief_moneda')].sort((x, y) => x - y));
   assert.equal(despues.cuerpo.prerelleno.brief_rubro, undefined, 'el borrador no mandó sobre el prerrelleno');
+  assert.deepEqual(despues.cuerpo.deducidas, [], 'sigue marcando como deducido lo que ya respondió');
   assert.equal(despues.cuerpo.prerelleno.brief_moneda, undefined, 'un paso confirmado volvió a ofrecer lo que se borró');
   assert.ok(despues.cuerpo.prerelleno.email, 'el paso del correo no se confirmó y dejó de ofrecerse');
 });

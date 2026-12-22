@@ -85,6 +85,8 @@ export interface OnboardingAbierto {
   /** Lo de la ficha 1 y del contacto que el borrador todavía no tiene, en los pasos sin confirmar. Vacío si ya se envió
    *  alguna vez: lo que está ahí ya lo respondió el comprador. */
   prerelleno: Respuestas;
+  /** Las claves de `prerelleno` que el Brief dedujo: la página las marca aparte. */
+  deducidas: string[];
   /** Los pasos (su índice en `PASOS_DEL_ONBOARDING`) cuyo prerrelleno el comprador ya confirmó. */
   confirmados: number[];
   /** Se envió alguna vez. */
@@ -169,18 +171,21 @@ export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<
     // manda (lo que el comprador ya escribió no se pisa), y un paso confirmado no se vuelve a ofrecer (si borró un dato
     // prerrellenado, fue a propósito). Si ya lo envió alguna vez, nada: lo enviado es lo suyo.
     const prerelleno: Respuestas = {};
+    let deducidas: string[] = [];
     if (!enviado) {
       const todo = await leerPrerrelleno(datos(), d);
-      for (const [clave, valor] of Object.entries(todo)) {
+      for (const [clave, valor] of Object.entries(todo.respuestas)) {
         const paso = pasoDeLaClave(clave);
         if (paso === undefined || confirmados.includes(paso) || respuestas[clave] !== undefined) continue;
         prerelleno[clave] = valor;
       }
+      deducidas = todo.deducidas.filter((c) => prerelleno[c] !== undefined);
     }
     return {
       nombreDelLead: lead.nombre,
       respuestas,
       prerelleno,
+      deducidas,
       confirmados,
       enviado,
       soloLectura: enviado && !reabierto,
