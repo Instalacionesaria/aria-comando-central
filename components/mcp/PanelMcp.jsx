@@ -33,14 +33,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSesion } from '../../app/sesion-contexto.tsx';
 import { administraLasSuyas, clienteQueSeMira, esElPanelDeUnCliente } from '../../lib/foco.ts';
 import BarraDelPanel from './BarraDelPanel.jsx';
-import Cascarones from './Cascarones.jsx';
-import Conectar from './Conectar.jsx';
-import Conexiones from './Conexiones.jsx';
-import Integracion from './Integracion.jsx';
-import PaginaDeCaptacion from './PaginaDeCaptacion.jsx';
+import PasosDeConexion from './PasosDeConexion.jsx';
 import PreguntasDelWelcome from './PreguntasDelWelcome.jsx';
-import HerramientasDeLosAgentes from './HerramientasDeLosAgentes.jsx';
-import Agentes from './Agentes.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
 import Personas from './Personas.jsx';
 import { Corridas, Onboardings, Requisitos } from './Actividad.jsx';
@@ -199,44 +193,16 @@ export default function PanelMcp() {
             aria-labelledby={secciones.length > 1 ? 'mcpPestana-conexiones' : undefined}
             hidden={elegida.clave !== 'conexiones'}
           >
-            <Paso
-              numero={1}
-              titulo="Tu página de captación"
-              ayuda="La página pública donde llegan tus leads: el formulario y el calendario para agendar (la de ARIA es accelerator.ariaia.com). Es la que ven tus clientes; la armas en tu subcuenta de GoHighLevel y aquí guardas su enlace."
-            >
-              <PaginaDeCaptacion />
-            </Paso>
-            <Paso numero={2} titulo="Integración privada de GoHighLevel" ayuda="El token y la subcuenta de cada cuenta. Sin la subcuenta vinculada no se puede conectar el ARIA MCP.">
-              <Integracion sesion={sesion} />
-            </Paso>
-            <Paso numero={3} titulo="Crea cada agente y pega su cascarón" ayuda="El texto que va en las instrucciones de cada agente de GoHighLevel. Si alguien lo cambió, vuelve a copiarlo de aquí.">
-              <Cascarones />
-            </Paso>
-            <Paso numero={4} titulo="Conecta el ARIA MCP en tu agente" ayuda="Copia la dirección y sigue los pasos dentro de GoHighLevel.">
-              <Conectar />
-            </Paso>
-            <Paso
-              numero={5}
-              titulo="Fathom y Apify"
-              ayuda="Lo que tu empresa conecta con sus propias cuentas: Fathom graba las llamadas de venta que lee el Sales Coach, y Apify deja investigar a los agentes."
-            >
-              <HerramientasDeLosAgentes />
-            </Paso>
-            <Paso numero={6} titulo="Revisa las conexiones" ayuda="Las subcuentas de GoHighLevel conectadas: si están vivas, qué agentes las usan y desde cuándo. Una conexión sirve a todos los agentes de su subcuenta.">
-              <Conexiones />
-            </Paso>
-            <Paso numero={7} titulo="Comprueba tus agentes" ayuda="Un agente queda activo cuando el ARIA MCP le responde bien. Si dice «Falta conectar», vuelve al paso 4; si dice «Con errores», avisa a ARIA.">
-              <Agentes />
-            </Paso>
+            <PasosDeConexion sesion={sesion} />
           </div>
 
           {claves.includes('actividad') ? (
             <div className="mcp-seccion" id="mcpSeccion-actividad" role="tabpanel" aria-labelledby="mcpPestana-actividad" hidden={elegida.clave !== 'actividad'}>
-              <Paso numero={1} titulo="¿Está todo listo?" ayuda="Por cada cuenta, lo que el snapshot y la integración tienen que traer. «Revisar» lo comprueba ahora.">
-                <Requisitos sesion={sesion} />
-              </Paso>
-              <Paso numero={2} titulo="Corridas de los agentes" ayuda="Las últimas, con su estado y por qué fallaron. «Ver ficha» abre lo que guardó el agente.">
+              <Paso numero={1} titulo="El recorrido de tus agentes" ayuda="Trabajan en este orden, del lead a la estrategia. Elige uno para ver sus corridas; «Ver ficha» abre lo que guardó.">
                 <Corridas sesion={sesion} />
+              </Paso>
+              <Paso numero={2} titulo="¿Está todo listo?" ayuda="Por cada cuenta, lo que el snapshot y la integración tienen que traer. «Revisar» lo comprueba ahora.">
+                <Requisitos sesion={sesion} />
               </Paso>
               {/* ARIA no: sus compradores van por welcome.ariaia.com y el n8n de Walter (tanda F4). */}
               {sesion?.organizacion?.esPrincipal !== true && !deUnCliente ? (

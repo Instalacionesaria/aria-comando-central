@@ -56,7 +56,7 @@ function Apify() {
   );
 }
 
-export default function HerramientasDeLosAgentes() {
+export default function HerramientasDeLosAgentes({ alLeer }) {
   const [datos, setDatos] = useState(null);
   const [causa, setCausa] = useState(null);
 
@@ -65,8 +65,9 @@ export default function HerramientasDeLosAgentes() {
     if (r.tipo === 'datos') {
       setDatos(r.datos);
       setCausa(null);
+      alLeer?.(r.datos);
     } else setCausa(motivo(r));
-  }, []);
+  }, [alLeer]);
 
   useEffect(() => {
     void leer();

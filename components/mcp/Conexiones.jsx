@@ -26,7 +26,7 @@ function fecha(valor) {
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export default function Conexiones() {
+export default function Conexiones({ alLeer }) {
   const [conexiones, setConexiones] = useState(null);
   const [causa, setCausa] = useState(null);
   const [confirmando, setConfirmando] = useState(null);
@@ -37,8 +37,9 @@ export default function Conexiones() {
     if (r.tipo === 'datos') {
       setConexiones(r.datos.conexiones ?? []);
       setCausa(null);
+      alLeer?.(r.datos.conexiones ?? []);
     } else setCausa(r.tipo === 'rechazado' ? (r.detalle ?? `El servidor respondió ${r.estado}.`) : 'No llegó al servidor.');
-  }, []);
+  }, [alLeer]);
 
   useEffect(() => {
     void leer();

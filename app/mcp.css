@@ -216,11 +216,6 @@
 /* Lo que se revisa a mano (tanda F4): ni listo ni falta. */
 .mcp-requisitos li.a-mano .mcp-requisito-marca { color: var(--txt-dim); }
 .mcp-error { color: var(--crit); }
-/* Las corridas agrupadas por agente (2026-12-20): un desplegable por agente; la flecha la pone .aviso-plegable (aios.css). */
-.mcp-grupo { border-top: 1px solid var(--line); }
-.mcp-grupo:first-child { border-top: 0; }
-.mcp-grupo > .mcp-grupo-t { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
-.aviso-plegable.mcp-grupo[open] > summary { margin-bottom: 0; }
 .mcp-grupo-vacio { padding: 0 16px 12px; margin: 0; }
 .vt.mcp-ficha .vt-caja { max-width: 1000px; }
 .mcp-ficha-marco { width: 100%; height: min(70vh, 720px); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-raise); }
@@ -439,3 +434,108 @@
 .mcp-pregunta-lado { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .mcp-preguntas-guardar { align-items: center; flex-wrap: wrap; }
 .mcp-preguntas-guardar .aj-ayuda { margin: 0 auto 0 0; }
+
+/* ── Los pasos que se cierran y el avance de «Conexiones» (2026-12-23) ─────────── */
+.mcp-paso-n.listo { border-color: rgb(var(--c-ok) / 0.5); background: rgb(var(--c-ok) / 0.12); color: var(--ok); }
+.mcp-paso.plegable { gap: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-panel); transition: border-color 0.15s ease; }
+.mcp-paso.plegable:hover, .mcp-paso.plegable.abierto { border-color: var(--line-strong); }
+#mcpSeccion-conexiones { gap: 12px; }
+.mcp-paso-boton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mcp-paso-boton:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mcp-paso-nombre { flex: 1 1 auto; min-width: 0; }
+.mcp-paso-boton .chip { flex: none; }
+.mcp-paso-flecha { flex: none; width: 14px; font-size: 20px; line-height: 1; text-align: center; color: var(--txt-faint); transition: transform 0.18s ease; }
+.mcp-paso.abierto .mcp-paso-flecha { transform: rotate(90deg); }
+.mcp-paso.plegable > .mcp-paso-cuerpo { padding: 0 16px 16px 54px; }
+.mcp-paso.plegable > .mcp-paso-cuerpo[hidden] { display: none; }
+.mcp-paso.plegable .mcp-paso-ayuda { margin-bottom: 12px; }
+
+.mcp-avance { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px 16px; margin-bottom: 8px; }
+.mcp-avance-texto { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--txt-dim); }
+.mcp-avance-texto strong { font-size: 26px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.15; color: var(--txt); }
+.mcp-avance-todos { border: 0; padding: 6px 0; background: none; font: inherit; font-size: 13px; color: var(--accent); cursor: pointer; }
+.mcp-avance-todos:hover { text-decoration: underline; }
+.mcp-avance-barra { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; }
+.mcp-avance-barra i { height: 5px; border-radius: 3px; background: var(--line); transition: background 0.3s ease; }
+.mcp-avance-barra i.listo { background: var(--accent); }
+.mcp-avance-barra i.sigue { background: rgb(var(--c-warn) / 0.6); }
+
+/* ── El recorrido de los agentes (2026-12-23): una estación por agente, unidas por la línea del flujo ── */
+.mcp-recorrido { list-style: none; margin: 0; padding: 18px 16px 16px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 12px; }
+.mcp-recorrido > li { position: relative; padding-top: 24px; }
+/* La línea va de una estación a la siguiente, por encima de las tarjetas; el punto, en el tono de la última corrida. */
+.mcp-recorrido > li::before { content: ''; position: absolute; top: 6px; left: 0; right: -12px; height: 2px; background: var(--line-strong); }
+.mcp-recorrido > li:last-child::before { display: none; }
+.mcp-recorrido > li::after { content: ''; position: absolute; top: 0; left: 0; width: 14px; height: 14px; border: 2px solid var(--line-control); border-radius: 50%; background: var(--bg); }
+.mcp-recorrido > li.con-ok::before { background: var(--accent); }
+.mcp-recorrido > li.con-ok::after { border-color: var(--accent); background: var(--accent); }
+.mcp-recorrido > li.con-dev::after { border-color: var(--dev); background: var(--dev); }
+.mcp-recorrido > li.con-warn::after { border-color: var(--warn); background: var(--warn); }
+.mcp-recorrido > li.con-crit::after { border-color: var(--crit); background: var(--crit); }
+.mcp-estacion {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-raise);
+  color: var(--txt);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.mcp-estacion:hover { border-color: var(--line-strong); background: var(--bg-float); }
+.mcp-estacion.on { border-color: var(--accent); background: var(--accent-dim); }
+.mcp-estacion:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mcp-estacion-nombre { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.mcp-estacion-que { font-size: 12.5px; line-height: 1.4; color: var(--txt-dim); }
+.mcp-estacion-ultima { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 10px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.mcp-estacion-cuando { font-size: 12px; color: var(--txt-dim); }
+.mcp-estacion-pie { margin-top: auto; padding-top: 10px; font-size: 12px; color: var(--txt-dim); }
+.mcp-corridas { border-top: 1px solid var(--line); }
+.mcp-corridas-titulo { margin: 0; padding: 14px 16px 6px; font-size: 13.5px; font-weight: 600; color: var(--txt); }
+
+/* La dirección para copiar: el mismo aspecto que un valor guardado (`.aj-valor`), que un `input` suelto no tenía. */
+.mcp-copiable input {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg-sunk);
+  color: var(--txt);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1080px) { .mcp-recorrido { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-left: 12px; }
+  .mcp-recorrido > li { padding: 0 0 0 28px; }
+  .mcp-recorrido > li::before { top: 20px; bottom: -30px; left: 6px; right: auto; width: 2px; height: auto; }
+  .mcp-recorrido > li::after { top: 18px; }
+  .mcp-estacion-ultima { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; }
+  .mcp-estacion-pie { padding-top: 4px; }
+}
+@media (max-width: 760px) {
+  .mcp-paso.plegable > .mcp-paso-cuerpo { padding: 0 12px 14px; }
+  .mcp-paso-boton { flex-wrap: wrap; padding: 12px; gap: 8px 10px; }
+  .mcp-paso-nombre { flex-basis: 60%; }
+  .mcp-paso-boton .chip { order: 1; margin-left: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { .mcp-paso.plegable, .mcp-paso-flecha, .mcp-avance-barra i, .mcp-estacion { transition: none; } }

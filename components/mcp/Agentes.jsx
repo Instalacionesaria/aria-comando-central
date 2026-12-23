@@ -13,7 +13,7 @@ const ESTADOS = {
   falta_conectar: { clase: 'warn', texto: 'Falta conectar' },
 };
 
-export default function Agentes() {
+export default function Agentes({ alLeer }) {
   const [agentes, setAgentes] = useState(null);
   const [causa, setCausa] = useState(null);
 
@@ -22,13 +22,15 @@ export default function Agentes() {
     void (async () => {
       const r = await pedir('/api/panel-mcp/agentes');
       if (!vigente) return;
-      if (r.tipo === 'datos') setAgentes(r.datos.agentes ?? []);
-      else setCausa(r.tipo === 'rechazado' ? (r.detalle ?? `El servidor respondió ${r.estado}.`) : 'No llegó al servidor.');
+      if (r.tipo === 'datos') {
+        setAgentes(r.datos.agentes ?? []);
+        alLeer?.(r.datos.agentes ?? []);
+      } else setCausa(r.tipo === 'rechazado' ? (r.detalle ?? `El servidor respondió ${r.estado}.`) : 'No llegó al servidor.');
     })();
     return () => {
       vigente = false;
     };
-  }, []);
+  }, [alLeer]);
 
   return (
     <div className="card mcp-tarjeta">

@@ -10,6 +10,9 @@
  * La dirección sólo la ve quien carga credenciales: lleva la clave que deja pasar al webhook. El secreto nunca vuelve;
  * se ve sólo si está cargado. ARIA no ve este bloque: su Fathom está en Vercel.
  *
+ * En pantalla la clave va tapada (2026-12-23): el panel se muestra en llamadas y demostraciones, y con ella cualquiera
+ * puede llegar al webhook. «Copiar» copia la dirección entera; si el navegador no deja, se destapa para copiarla a mano.
+ *
  * Con `cuentaId` es el de un CLIENTE (la 150, 2026-12-23): lo mismo, con la dirección de su cuenta y guardado en ella. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -34,6 +37,7 @@ export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar, cuen
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [copiado, setCopiado] = useState(false);
+  const [destapada, setDestapada] = useState(false);
   const campo = useRef(null);
   const reloj = useRef(null);
   useEffect(() => () => clearTimeout(reloj.current), []);
@@ -46,8 +50,9 @@ export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar, cuen
       await navigator.clipboard.writeText(fathom.direccion);
       listo = true;
     } catch {
-      // Sin permiso para el portapapeles: se selecciona la dirección para copiarla con el teclado.
-      campo.current?.select();
+      // Sin permiso para el portapapeles: se destapa y se selecciona la dirección, para copiarla con el teclado.
+      setDestapada(true);
+      requestAnimationFrame(() => campo.current?.select());
     }
     clearTimeout(reloj.current);
     setCopiado(listo);
@@ -105,8 +110,8 @@ export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar, cuen
                 ref={campo}
                 type="text"
                 readOnly
-                value={fathom.direccion}
-                onFocus={(e) => e.target.select()}
+                value={destapada ? fathom.direccion : fathom.direccion.replace(/(clave=).*$/, '$1••••••••')}
+                onFocus={(e) => (destapada ? e.target.select() : undefined)}
               />
               <button type="button" className="fd-btn sec" onClick={() => void copiar()}>
                 {copiado ? 'Copiada' : 'Copiar'}

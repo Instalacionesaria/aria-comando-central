@@ -41,7 +41,7 @@ function motivo(r) {
   return 'No llegó la respuesta del servidor. Recarga la página para ver si se guardó.';
 }
 
-export default function Integracion({ sesion }) {
+export default function Integracion({ sesion, alLeer }) {
   const [datos, setDatos] = useState(null);
   const [causa, setCausa] = useState(null);
   const [editando, setEditando] = useState(null);
@@ -52,8 +52,9 @@ export default function Integracion({ sesion }) {
     if (r.tipo === 'datos') {
       setDatos(r.datos);
       setCausa(null);
+      alLeer?.(r.datos);
     } else setCausa(motivo(r));
-  }, []);
+  }, [alLeer]);
 
   useEffect(() => {
     void leer();

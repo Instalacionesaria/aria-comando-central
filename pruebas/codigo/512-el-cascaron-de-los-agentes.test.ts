@@ -77,8 +77,10 @@ test('el cascarón nombra herramientas y argumentos que el servidor tiene', () =
 
 test('el panel muestra los cascarones en «Conexiones», que ven todos, y los abre en una ventana con Copiar', () => {
   const panel = sinComentarios(fuente('components/mcp/PanelMcp.jsx'));
-  const conexiones = panel.slice(panel.indexOf('id="mcpSeccion-conexiones"'), panel.indexOf('claves.includes(\'instrucciones\')'));
-  assert.ok(conexiones.includes('<Cascarones />'), 'los cascarones salieron de la sección que ven todos');
+  const conexiones = panel.slice(panel.indexOf('id="mcpSeccion-conexiones"'), panel.indexOf('claves.includes(\'actividad\')'));
+  assert.ok(conexiones.includes('<PasosDeConexion sesion={sesion} />'), 'los pasos de conexión salieron de la sección que ven todos');
+  const pasos = sinComentarios(fuente('components/mcp/PasosDeConexion.jsx'));
+  assert.ok(pasos.includes('<Cascarones />'), 'los cascarones salieron de la sección que ven todos');
   const cascarones = sinComentarios(fuente('components/mcp/Cascarones.jsx'));
   assert.ok(cascarones.includes('<Ventana'), 'el cascarón ya no se abre en una ventana');
   assert.ok(cascarones.includes('navigator.clipboard.writeText(texto)'), 'la ventana ya no copia el cascarón');

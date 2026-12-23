@@ -142,7 +142,7 @@ function FilaDeCaptacion({ pagina, puedeEditar, alGuardar }) {
   );
 }
 
-export default function PaginaDeCaptacion() {
+export default function PaginaDeCaptacion({ alLeer }) {
   const [datos, setDatos] = useState(null);
   const [causa, setCausa] = useState(null);
 
@@ -151,8 +151,9 @@ export default function PaginaDeCaptacion() {
     if (r.tipo === 'datos') {
       setDatos(r.datos);
       setCausa(null);
+      alLeer?.(r.datos);
     } else setCausa(motivo(r));
-  }, []);
+  }, [alLeer]);
 
   useEffect(() => {
     void leer();

@@ -1,0 +1,128 @@
+'use client';
+
+/* «Conexiones e integraciones» (sacado de `PanelMcp.jsx` el 2026-12-23): los 7 pasos para que los agentes de una cuenta
+ * trabajen, con el avance arriba.
+ *
+ * Al abrir, los pasos listos quedan cerrados y se abre el primero que falta. Se decide UNA vez, cuando llegó todo: un paso
+ * que queda listo mientras se trabaja en él no se cierra solo, porque se llevaría el aviso de «Guardado». Cada tarjeta lee
+ * lo suyo como siempre y lo pasa con `alLeer`: el avance no agrega ninguna petición (`lib/panelMcp/avance.ts`). */
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { avanceDeConexiones } from '../../lib/panelMcp/avance.ts';
+import Agentes from './Agentes.jsx';
+import Cascarones from './Cascarones.jsx';
+import Conectar from './Conectar.jsx';
+import Conexiones from './Conexiones.jsx';
+import HerramientasDeLosAgentes from './HerramientasDeLosAgentes.jsx';
+import Integracion from './Integracion.jsx';
+import PaginaDeCaptacion from './PaginaDeCaptacion.jsx';
+import Paso from './Paso.jsx';
+
+const TITULOS = {
+  pagina: 'Tu página de captación',
+  integracion: 'Integración privada de GoHighLevel',
+  cascaron: 'Crea cada agente y pega su cascarón',
+  mcp: 'Conecta el ARIA MCP en tu agente',
+  herramientas: 'Fathom y Apify',
+  conexiones: 'Revisa las conexiones',
+  agentes: 'Comprueba tus agentes',
+};
+const CLAVES = Object.keys(TITULOS);
+
+export default function PasosDeConexion({ sesion }) {
+  const [leido, setLeido] = useState({});
+  const [abiertos, setAbiertos] = useState(null);
+
+  const guardar = useCallback((clave, datos) => setLeido((antes) => ({ ...antes, [clave]: datos })), []);
+  const alLeerCaptacion = useCallback((d) => guardar('captacion', d), [guardar]);
+  const alLeerIntegracion = useCallback((d) => guardar('integracion', d), [guardar]);
+  const alLeerConexiones = useCallback((d) => guardar('conexiones', d), [guardar]);
+  const alLeerAgentes = useCallback((d) => guardar('agentes', d), [guardar]);
+
+  const avance = useMemo(() => avanceDeConexiones(leido), [leido]);
+  const siguiente = avance?.find((p) => p.listo === false) ?? null;
+  useEffect(() => {
+    // `antes ?? …`: si la persona ya abrió o cerró alguno mientras cargaba, manda lo suyo.
+    if (avance) setAbiertos((antes) => antes ?? new Set(siguiente ? [siguiente.clave] : []));
+  }, [avance, siguiente]);
+
+  const alternar = useCallback((clave) => {
+    setAbiertos((antes) => {
+      const nuevo = new Set(antes ?? []);
+      if (!nuevo.delete(clave)) nuevo.add(clave);
+      return nuevo;
+    });
+  }, []);
+
+  const cuentan = avance?.filter((p) => p.listo !== null) ?? [];
+  const listos = cuentan.filter((p) => p.listo).length;
+  const todosAbiertos = abiertos?.size === CLAVES.length;
+
+  const paso = (clave, ayuda, contenido) => (
+    <Paso
+      numero={CLAVES.indexOf(clave) + 1}
+      titulo={TITULOS[clave]}
+      ayuda={ayuda}
+      estado={avance?.find((p) => p.clave === clave) ?? null}
+      abierto={abiertos?.has(clave) ?? false}
+      alAlternar={() => alternar(clave)}
+    >
+      {contenido}
+    </Paso>
+  );
+
+  return (
+    <>
+      <div className="mcp-avance">
+        <div className="mcp-avance-texto" role="status">
+          {avance ? (
+            <>
+              <strong>
+                {listos} de {cuentan.length} listos
+              </strong>
+              <span>{siguiente ? `Sigue: ${TITULOS[siguiente.clave]}` : 'Todo conectado. Tus agentes ya pueden trabajar.'}</span>
+            </>
+          ) : (
+            <span>Revisando qué está conectado…</span>
+          )}
+        </div>
+        <button type="button" className="mcp-avance-todos" onClick={() => setAbiertos(new Set(todosAbiertos ? [] : CLAVES))}>
+          {todosAbiertos ? 'Cerrar todos' : 'Abrir todos'}
+        </button>
+        <div className="mcp-avance-barra" aria-hidden="true">
+          {(avance ?? CLAVES).map((p, i) => (
+            <i key={CLAVES[i]} className={p.listo === true ? 'listo' : p.clave && p.clave === siguiente?.clave ? 'sigue' : undefined} />
+          ))}
+        </div>
+      </div>
+
+      {paso(
+        'pagina',
+        'La página pública donde llegan tus leads: el formulario y el calendario para agendar (la de ARIA es accelerator.ariaia.com). Es la que ven tus clientes; la armas en tu subcuenta de GoHighLevel y aquí guardas su enlace.',
+        <PaginaDeCaptacion alLeer={alLeerCaptacion} />,
+      )}
+      {paso(
+        'integracion',
+        'El token y la subcuenta de cada cuenta. Sin la subcuenta vinculada no se puede conectar el ARIA MCP.',
+        <Integracion sesion={sesion} alLeer={alLeerIntegracion} />,
+      )}
+      {paso('cascaron', 'El texto que va en las instrucciones de cada agente de GoHighLevel. Si alguien lo cambió, vuelve a copiarlo de aquí.', <Cascarones />)}
+      {paso('mcp', 'Copia la dirección y sigue los pasos dentro de GoHighLevel.', <Conectar />)}
+      {paso(
+        'herramientas',
+        'Lo que tu empresa conecta con sus propias cuentas: Fathom graba las llamadas de venta que lee el Sales Coach, y Apify deja investigar a los agentes.',
+        <HerramientasDeLosAgentes alLeer={alLeerIntegracion} />,
+      )}
+      {paso(
+        'conexiones',
+        'Las subcuentas de GoHighLevel conectadas: si están vivas, qué agentes las usan y desde cuándo. Una conexión sirve a todos los agentes de su subcuenta.',
+        <Conexiones alLeer={alLeerConexiones} />,
+      )}
+      {paso(
+        'agentes',
+        'Un agente queda activo cuando el ARIA MCP le responde bien. Si dice «Falta conectar», vuelve al paso 4; si dice «Con errores», avisa a ARIA.',
+        <Agentes alLeer={alLeerAgentes} />,
+      )}
+    </>
+  );
+}

@@ -23,7 +23,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: 'AIOS — Command Center',
+  title: 'ARIA',
   description: 'Centro de mando de ARIA IA',
 };
 
