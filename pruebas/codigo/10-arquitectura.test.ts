@@ -275,6 +275,13 @@ test('ADR-0202 · todo manejador de ruta abre el contexto de su organización', 
       assert.match(lib?.limpio ?? '', /\bconOrganizacion\s*\(/, 'lib/welcome/activar.ts dejó de abrir el contexto');
       continue;
     }
+    // Los clientes de la empresa en el panel (2026-12-23): la ruta pasa por el portero y deja afuera al cliente final; la
+    // lista la arma `lib/panelMcp/clientes.ts`, que SÍ abre el contexto de la organización de la sesión (se afirma acá).
+    if (ruta === 'app/api/panel-mcp/clientes/route.ts') {
+      const lib = archivosFuente(['lib']).find((a) => a.ruta === 'lib/panelMcp/clientes.ts');
+      assert.match(lib?.limpio ?? '', /\bconOrganizacion\(\{ orgId: contexto\.orgEfectiva,/, 'lib/panelMcp/clientes.ts dejó de abrir el contexto de la sesión');
+      continue;
+    }
     // Los proxies autenticados que no tocan la base. No hay contexto que abrir porque no hay
     // consulta que aislar — y más abajo se AFIRMA que de verdad no consultan nada, así que la
     // exención no puede volverse mentira sin que una prueba lo diga.

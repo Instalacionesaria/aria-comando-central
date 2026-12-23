@@ -3,17 +3,19 @@
 /* La integración privada de GoHighLevel de cada cuenta (panel de ARIA MCP, F0).
  *
  * Todos ven el ESTADO: si el token está cargado, la subcuenta (location) y el aviso del CRM. Cargar o cambiar es de
- * quien tiene `credenciales.editar` —ARIA y la administración de cada agencia—; el cliente final sólo mira.
+ * quien tiene `credenciales.editar` —ARIA y la administración de cada agencia— y, en su cuenta, del cliente final
+ * (2026-12-23). Lo dice el servidor (`puedeEditar`).
  *
  * Las escrituras van a las rutas de siempre, con sus reglas de siempre:
  *   · la cuenta por omisión (la de la empresa) usa `/api/admin/credenciales` (token y subcuenta);
- *   · un cliente usa `/api/admin/cuentas/[id]/conexion` (token y secreto del aviso) y, sólo la plataforma,
- *     `/api/admin/cuentas/[id]/vinculo` (la subcuenta). */
+ *   · un cliente usa `PUT /api/panel-mcp/integracion` (token y subcuenta, que se comprueba con el token) y, para el
+ *     secreto del aviso, `/api/admin/cuentas/[id]/conexion`: es opcional y no se le ofrece al cliente final. */
 
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import AvisoDelCrm from '../ajustes/AvisoDelCrm.jsx';
 import Ventana from '../Ventana.jsx';
+import { esElPanelDeUnCliente } from '../../lib/foco.ts';
 import { ZONAS } from '../../lib/negocio/zonas.ts';
 
 const ESTADOS = {
@@ -36,7 +38,7 @@ function BotonProbar({ cuentaId, prueba, alProbar }) {
 
 function motivo(r) {
   if (r.tipo === 'rechazado') return r.detalle ?? `El servidor respondió ${r.estado} · ${r.codigo}.`;
-  return 'No se pudo contactar al servidor. No se guardó nada.';
+  return 'No llegó la respuesta del servidor. Recarga la página para ver si se guardó.';
 }
 
 export default function Integracion({ sesion }) {
@@ -113,7 +115,7 @@ export default function Integracion({ sesion }) {
                   {pruebas[i.cuentaId].texto}
                 </div>
               ) : null}
-              {datos.puedeEditar ? (
+              {i.puedeEditar ? (
                 editando === i.cuentaId ? (
                   <EditarIntegracion
                     cuenta={i}
@@ -143,7 +145,7 @@ export default function Integracion({ sesion }) {
             </div>
           );
         })}
-        {datos && sesion?.puedeCrearClientes === true ? (
+        {datos && sesion?.puedeCrearClientes === true && !esElPanelDeUnCliente(sesion.cuentas) ? (
           <div className="aj-fila">
             <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setAgregando(true)}>
               Agregar cuenta
@@ -159,7 +161,7 @@ export default function Integracion({ sesion }) {
 /* Una cuenta nueva: la subcuenta de GoHighLevel de un cliente de la agencia (tanda B, 2026-12-15). Va a la ruta de
    siempre, `POST /api/admin/cuentas`. Después de crearla se recarga el panel: la lista de cuentas de la sesión (la del
    alta de personas y la de /conectar) sale de la sesión, y sin recargar no la incluiría. Su subcuenta (location) se
-   vincula después con «Editar»; la de un cliente la vincula ARIA. */
+   vincula después con «Editar», junto con su token. */
 function AgregarCuenta({ sesion, alCerrar }) {
   const [nombre, setNombre] = useState('');
   const [zona, setZona] = useState(sesion?.organizacion?.zonaHoraria && sesion.organizacion.zonaHoraria !== 'UTC' ? sesion.organizacion.zonaHoraria : 'America/Lima');
@@ -200,9 +202,7 @@ function AgregarCuenta({ sesion, alCerrar }) {
           </select>
         </div>
         <p className="aj-ayuda">
-          {sesion?.puedeVincularClientes
-            ? 'Después, con «Editar», cárgale su token y su subcuenta.'
-            : 'Después, con «Editar», cárgale su token. Su subcuenta la vincula ARIA.'}
+          Después, con «Editar», cárgale su token y su subcuenta.
         </p>
         {aviso ? (
           <div className="fd-aviso mal" role="alert">
@@ -219,62 +219,43 @@ function AgregarCuenta({ sesion, alCerrar }) {
   );
 }
 
+/** Guardar la subcuenta de un cliente le pregunta a GoHighLevel si el token la abre: tarda más que lo de siempre. */
+const ESPERA_DE_LA_PRUEBA_MS = 65_000;
+
 function EditarIntegracion({ cuenta, sesion, alTerminar, alGuardar }) {
   const [token, setToken] = useState('');
   const [subcuenta, setSubcuenta] = useState(cuenta.subcuenta ?? '');
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
 
-  /* La subcuenta de un cliente la vincula sólo la plataforma (`cuentas.vincular`); la de la empresa, quien carga
-     sus credenciales. */
-  const puedeSubcuenta = cuenta.esPorOmision || sesion?.puedeVincularClientes === true;
-  const rutaDelToken = cuenta.esPorOmision ? '/api/admin/credenciales' : `/api/admin/cuentas/${cuenta.cuentaId}/conexion`;
+  /* El secreto del aviso (opcional) se genera en la ruta de las credenciales de la cuenta. */
+  const rutaDelAviso = cuenta.esPorOmision ? '/api/admin/credenciales' : `/api/admin/cuentas/${cuenta.cuentaId}/conexion`;
 
   const guardar = useCallback(async () => {
     setOcupado(true);
     setAviso(null);
     const nuevoToken = token.trim();
     const nuevaSubcuenta = subcuenta.trim();
-    const cambiaSubcuenta = puedeSubcuenta && nuevaSubcuenta !== (cuenta.subcuenta ?? '');
+    const cambiaSubcuenta = nuevaSubcuenta !== (cuenta.subcuenta ?? '');
 
-    if (cuenta.esPorOmision) {
-      const cuerpo = {};
-      if (nuevoToken) cuerpo.crmToken = nuevoToken;
-      if (cambiaSubcuenta) cuerpo.crmCuentaId = nuevaSubcuenta || null;
-      if (Object.keys(cuerpo).length > 0) {
-        const r = await pedir(rutaDelToken, { metodo: 'PUT', cuerpo });
-        if (r.tipo !== 'datos') {
-          setOcupado(false);
-          setAviso({ tipo: 'mal', texto: motivo(r) });
-          return;
-        }
-      }
-    } else {
-      if (nuevoToken) {
-        const r = await pedir(rutaDelToken, { metodo: 'PUT', cuerpo: { crmToken: nuevoToken } });
-        if (r.tipo !== 'datos') {
-          setOcupado(false);
-          setAviso({ tipo: 'mal', texto: motivo(r) });
-          return;
-        }
-      }
-      if (cambiaSubcuenta) {
-        const r = await pedir(`/api/admin/cuentas/${cuenta.cuentaId}/vinculo`, {
-          metodo: 'PATCH',
-          cuerpo: { orgId: sesion?.organizacion?.id, crmCuentaId: nuevaSubcuenta || null },
-        });
-        if (r.tipo !== 'datos') {
-          setOcupado(false);
-          setAviso({ tipo: 'mal', texto: motivo(r) });
-          return;
-        }
+    const cuerpo = {};
+    if (nuevoToken) cuerpo.crmToken = nuevoToken;
+    if (cambiaSubcuenta) cuerpo.crmCuentaId = nuevaSubcuenta || null;
+    if (Object.keys(cuerpo).length > 0) {
+      const r = cuenta.esPorOmision
+        ? await pedir('/api/admin/credenciales', { metodo: 'PUT', cuerpo })
+        : await pedir('/api/panel-mcp/integracion', { metodo: 'PUT', cuerpo: { cuentaId: cuenta.cuentaId, ...cuerpo }, espera: ESPERA_DE_LA_PRUEBA_MS });
+      if (r.tipo !== 'datos') {
+        setOcupado(false);
+        setAviso({ tipo: 'mal', texto: motivo(r) });
+        return;
       }
     }
     setOcupado(false);
     setToken('');
     setAviso({ tipo: 'bien', texto: 'Guardado.' });
     alGuardar();
-  }, [alGuardar, cuenta, puedeSubcuenta, rutaDelToken, sesion, subcuenta, token]);
+  }, [alGuardar, cuenta, subcuenta, token]);
 
   return (
     <div className="mcp-editar">
@@ -290,18 +271,16 @@ function EditarIntegracion({ cuenta, sesion, alTerminar, alGuardar }) {
             onChange={(e) => setToken(e.target.value)}
           />
         </div>
-        {puedeSubcuenta ? (
-          <div className="fd-campo">
-            <label htmlFor={`subcuenta-${cuenta.cuentaId}`}>Subcuenta (location ID)</label>
-            <input
-              id={`subcuenta-${cuenta.cuentaId}`}
-              type="text"
-              autoComplete="off"
-              value={subcuenta}
-              onChange={(e) => setSubcuenta(e.target.value)}
-            />
-          </div>
-        ) : null}
+        <div className="fd-campo">
+          <label htmlFor={`subcuenta-${cuenta.cuentaId}`}>Subcuenta (location ID)</label>
+          <input
+            id={`subcuenta-${cuenta.cuentaId}`}
+            type="text"
+            autoComplete="off"
+            value={subcuenta}
+            onChange={(e) => setSubcuenta(e.target.value)}
+          />
+        </div>
       </div>
       {aviso ? (
         <div className={`fd-aviso ${aviso.tipo}`} role={aviso.tipo === 'mal' ? 'alert' : 'status'}>
@@ -316,7 +295,7 @@ function EditarIntegracion({ cuenta, sesion, alTerminar, alGuardar }) {
           Cerrar
         </button>
       </div>
-      <AvisoDelCrm configurado={cuenta.avisoDelCrm} alGenerar={alGuardar} ruta={rutaDelToken} />
+      {sesion?.cuentas?.limitado ? null : <AvisoDelCrm configurado={cuenta.avisoDelCrm} alGenerar={alGuardar} ruta={rutaDelAviso} />}
     </div>
   );
 }

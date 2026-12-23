@@ -24,6 +24,7 @@
 import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { contactoPorCorreo, nombreDe, ponerEtiquetas, type FalloDeGhl } from '../ghl/cliente.ts';
 import { mismoNombre } from './clasificar.ts';
+import { ORIGEN_DE_LA_EMPRESA } from './guardar.ts';
 import type { Ambito } from '../datos/contexto.ts';
 import type { AmbitoDeUnCliente } from '../negocio/ambitoDelCliente.ts';
 import { refrescarUnContacto } from '../negocio/sincronizar.ts';
@@ -116,12 +117,13 @@ export async function etiquetarElLead(acceso: AccesoListo, ambito: Ambito, conta
 }
 
 /** Anota en la recepción lo que pasó en GHL (se suma a lo que ya decía, separado por « · »). */
-export async function anotarResultadoEnGhl(ambito: Ambito, recordingId: string, texto: string): Promise<void> {
+export async function anotarResultadoEnGhl(ambito: Ambito, recordingId: string, texto: string, origen: string = ORIGEN_DE_LA_EMPRESA): Promise<void> {
   await conOrganizacion(ambito, async () => {
     const previa = await datos()
       .selectFrom('recepciones_de_fathom')
       .select(['id', 'resultado_en_ghl'])
       .where('recording_id', '=', recordingId)
+      .where('origen', '=', origen)
       .executeTakeFirst();
     if (!previa) return;
     const nuevo = [previa.resultado_en_ghl, texto].filter(Boolean).join(' · ').slice(0, 1000);

@@ -103,7 +103,7 @@ export interface DatosDeSesion {
   cuentas: {
     limitado: boolean;
     activa: string | null;
-    visibles: { id: string; nombre: string; estado: 'activa' | 'pausada'; esPorOmision: boolean }[];
+    visibles: { id: string; nombre: string; estado: 'activa' | 'pausada'; esPorOmision: boolean; esDeComprador?: boolean }[];
   };
   /** Las pantallas que el foco en un cliente filtra. */
   pantallasDelCliente: string[];

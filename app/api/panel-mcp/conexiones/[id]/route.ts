@@ -3,6 +3,7 @@
 // 404, igual que una que no existe.
 
 import { exigir } from '../../../../../lib/autorizacion/portero.ts';
+import { cuentasDelPanel } from '../../../../../lib/foco.ts';
 import { ok, rechazo } from '../../../../../lib/autorizacion/respuesta.ts';
 import { auditar } from '../../../../../lib/autenticacion/auditoria.ts';
 import { autorDelCambio } from '../../../../../lib/autorizacion/sesion.ts';
@@ -22,7 +23,7 @@ export async function DELETE(peticion: Request, ctx: RouteContext<'/api/panel-mc
   return conIdentidad(async (db) => {
     const cortada = await revocarConexion(db, {
       orgId: contexto.orgEfectiva,
-      cuentaIds: contexto.cuentas.visibles.map((c) => c.id),
+      cuentaIds: cuentasDelPanel(contexto.cuentas).map((c) => c.id),
       conexionId: id,
       revocadaPor: autorDelCambio(contexto),
     });

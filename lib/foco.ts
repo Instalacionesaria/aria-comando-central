@@ -58,3 +58,46 @@ export function rotuloDelFoco(
   // El cliente final sólo llega a sus pantallas: el rótulo de la empresa no es para él.
   return cuentas.limitado ? null : { texto: 'Toda la empresa', deUnCliente: false };
 }
+
+// ── El panel de ARIA MCP (2026-12-23) ────────────────────────────────────────
+//
+// El panel muestra la empresa O un cliente, nunca mezclados: los clientes que compraron tienen su propio panel, y se
+// entra a él desde «Clientes». Las usan la pantalla y las rutas del panel, para que las dos muestren lo mismo.
+
+/** Una cuenta de la sesión, con lo que el panel necesita para separar a la empresa de sus clientes. */
+export interface CuentaEnElPanel {
+  id: string;
+  nombre: string;
+  esPorOmision: boolean;
+  /** Nació al activar un Welcome (`identidad.compradores`). */
+  esDeComprador?: boolean;
+}
+
+interface CuentasEnElPanel<C extends CuentaEnElPanel> {
+  limitado: boolean;
+  activa: string | null;
+  visibles: readonly C[];
+}
+
+/** El cliente al que ARIA o la empresa ENTRARON, o `null`. Nunca para el cliente final: él está en lo suyo. */
+export function clienteQueSeMira<C extends CuentaEnElPanel>(cuentas: CuentasEnElPanel<C>): C | null {
+  if (cuentas.limitado || cuentas.activa === null) return null;
+  return cuentas.visibles.find((c) => c.id === cuentas.activa && !c.esPorOmision) ?? null;
+}
+
+/** ¿Es el panel de un cliente? (El suyo, o el de uno al que se entró.) No tiene clientes, personas ni empresas. */
+export function esElPanelDeUnCliente<C extends CuentaEnElPanel>(cuentas: CuentasEnElPanel<C>): boolean {
+  return cuentas.limitado || clienteQueSeMira(cuentas) !== null;
+}
+
+/** Las cuentas que muestra el panel: las del cliente; las de la empresa, sin las de sus compradores. */
+export function cuentasDelPanel<C extends CuentaEnElPanel>(cuentas: CuentasEnElPanel<C>): C[] {
+  if (cuentas.limitado) return [...cuentas.visibles];
+  const cliente = clienteQueSeMira(cuentas);
+  return cliente ? [cliente] : cuentas.visibles.filter((c) => c.esDeComprador !== true);
+}
+
+/** ¿Es un cliente final que administra lo suyo? Todas sus cuentas son de cliente; ninguna es la de la empresa. */
+export function administraLasSuyas<C extends CuentaEnElPanel>(cuentas: CuentasEnElPanel<C>): boolean {
+  return cuentas.limitado && cuentas.visibles.length > 0 && cuentas.visibles.every((c) => !c.esPorOmision);
+}

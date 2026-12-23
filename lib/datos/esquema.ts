@@ -2144,6 +2144,9 @@ export interface TablaCuentasCredenciales {
   aviso_secreto_hash: string | null;
   meta_cuenta_id: string | null;
   meta_token_cifrado: string | null;
+  /** El secreto del webhook de Fathom del cliente, cifrado, y el sufijo de sus llamadas de venta (150). */
+  fathom_secreto_cifrado: string | null;
+  fathom_sufijo: string | null;
   actualizado_el: Generated<Date>;
   actualizado_por: string | null;
 }
@@ -2769,6 +2772,8 @@ export interface TablaRecepcionesDeFathom {
   id: Generated<string>;
   /** El id de la grabación en Fathom. `bigint`: el controlador lo devuelve como texto. */
   recording_id: ColumnType<string, string | number, string | number>;
+  /** De qué Fathom llegó (150): `empresa` (el de la empresa o el de ARIA) o el id de la cuenta del cliente. */
+  origen: Generated<string>;
   webhook_id: string | null;
   recibido_el: Generated<Date>;
   procesado_el: Date | null;

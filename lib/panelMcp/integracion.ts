@@ -2,14 +2,15 @@
 //
 // El panel muestra, cuenta por cuenta, si la integración privada de GoHighLevel está lista, si tiene la subcuenta
 // (location) vinculada y si el aviso del CRM tiene su secreto. Sólo el ESTADO: ni la vista previa del token (los
-// últimos cuatro caracteres) ni nada que sirva para reconstruirlo. Lo ve también el cliente final, que no carga nada:
-// la integración la cargan ARIA o su agencia.
+// últimos cuatro caracteres) ni nada que sirva para reconstruirlo. Quién la carga lo dice `alcance.ts`: desde el 2026-12-23
+// el cliente final carga la de su cuenta (`integracionDelCliente.ts`).
 //
 // Recibe la `Trx` de identidad, como `resolverCredenciales`: las credenciales sólo las lee `app_identidad`.
 
 import type { Trx } from '../datos/capa.ts';
 import { resolverCredenciales, resolverCredencialesDelCliente, type CredencialVisible } from '../credenciales/resolver.ts';
-import { direccionDelWebhookDeFathom } from '../fathom/deLaEmpresa.ts';
+import { descifrar } from '../credenciales/cifrado.ts';
+import { direccionDelWebhookDeFathom, direccionDelWebhookDelCliente } from '../fathom/deLaEmpresa.ts';
 
 /** Una cuenta que la sesión ve (`CuentaDeLaSesion`), lo justo para buscar su integración. */
 export interface CuentaDelPanel {
@@ -96,4 +97,49 @@ export async function fathomDelPanel(db: Trx, orgId: string, puedeEditar: boolea
     sufijo: c.fathomSufijo,
     direccion: puedeEditar ? direccionDelWebhookDeFathom(orgId) : null,
   };
+}
+
+/** El Fathom de la cuenta de un cliente, como lo ve el panel (la 150). Nunca el secreto. */
+export interface FathomDelCliente extends FathomDelPanel {
+  cuentaId: string;
+  nombre: string;
+}
+
+/** El Fathom de cada cuenta de cliente, en el orden en que llegan. La por omisión no va: es el de la empresa. */
+export async function fathomDeLosClientes(
+  db: Trx,
+  orgId: string,
+  cuentas: readonly CuentaDelPanel[],
+  puedeEditar: (cuenta: CuentaDelPanel) => boolean,
+): Promise<FathomDelCliente[]> {
+  const clientes = cuentas.filter((c) => !c.esPorOmision);
+  if (clientes.length === 0) return [];
+  const filas = await db
+    .selectFrom('cuentas_credenciales')
+    .select(['cuenta_id', 'fathom_secreto_cifrado', 'fathom_sufijo'])
+    .where('org_id', '=', orgId)
+    .where('cuenta_id', 'in', clientes.map((c) => c.id))
+    .execute();
+  const porCuenta = new Map(filas.map((f) => [f.cuenta_id, f]));
+  return clientes.map((c) => {
+    const f = porCuenta.get(c.id);
+    return {
+      cuentaId: c.id,
+      nombre: c.nombre,
+      estado: estadoDelSecreto(f?.fathom_secreto_cifrado ?? null),
+      sufijo: f?.fathom_sufijo ?? null,
+      // La dirección lleva la clave que deja pasar al webhook: sólo para quien carga esta cuenta.
+      direccion: puedeEditar(c) ? direccionDelWebhookDelCliente(c.id) : null,
+    };
+  });
+}
+
+function estadoDelSecreto(cifrado: string | null): CredencialVisible['estado'] {
+  if (!cifrado) return 'ausente';
+  try {
+    descifrar(cifrado);
+    return 'activa';
+  } catch {
+    return 'ilegible';
+  }
 }

@@ -25,7 +25,7 @@ const TIPOS = {
   },
   cliente: {
     nombre: 'Cliente final',
-    ayuda: 'Ve sólo las cuentas que marques, y no carga nada: la integración la cargan ARIA o su agencia.',
+    ayuda: 'Ve sólo las cuentas que marques y conecta lo suyo: su GoHighLevel, su Fathom y sus agentes. En la cuenta de la empresa sólo mira. No crea personas ni cuentas.',
     rol: 'usuario',
   },
 };

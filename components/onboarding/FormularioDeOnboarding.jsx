@@ -16,6 +16,9 @@
  *     salta al primer paso con un error;
  *   · SOLO LECTURA: enviado, se muestra lo respondido sin poder editarlo. Su empresa lo puede reabrir desde el panel.
  *
+ *   · MIRANDO: ARIA o la empresa entraron a este cliente (`cliente`, su nombre). Se muestra lo que respondió hasta ahora, y
+ *     lo que falta confirmar marcado, sin poder tocar nada; el servidor tampoco les acepta guardar ni enviar.
+ *
  * Se dibuja dentro del `main` del panel (`components/welcome/Welcome.jsx`), que es el que se desplaza. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -57,7 +60,7 @@ function textoDeLaRespuesta(p, valor, moneda) {
   return p.tipo === 'numero' && moneda && /\{moneda\}/.test(p.etiqueta) ? `${valor} ${moneda}` : valor;
 }
 
-export default function FormularioDeOnboarding() {
+export default function FormularioDeOnboarding({ cliente = null }) {
   const [cargado, setCargado] = useState(null);
   const [respuestas, setRespuestas] = useState({});
   const [pendientes, setPendientes] = useState(() => new Set());
@@ -231,10 +234,12 @@ export default function FormularioDeOnboarding() {
       <div className="ob-pagina">
         <div className="ob-tarjeta">
           <h1 className="ob-titulo" id="obTitulo">
-            {cargado.error === 'no_existe' ? 'No encontramos tu Welcome' : 'No pudimos abrir tu Welcome'}
+            {cliente ? `No pudimos abrir el Welcome de ${cliente}` : cargado.error === 'no_existe' ? 'No encontramos tu Welcome' : 'No pudimos abrir tu Welcome'}
           </h1>
           <p className="aj-ayuda">
-            {cargado.error === 'no_existe'
+            {cargado.error === 'no_existe' && cliente
+              ? 'La cuenta que le vendió ya no está activa, o el lead se borró.'
+              : cargado.error === 'no_existe'
               ? 'Tu Welcome se abre con el enlace que te mandó tu equipo después de tu compra. Si ya lo usaste y no aparece, escríbeles.'
               : cargado.error === 'nuestro'
                 ? 'Hubo un error de nuestro lado. Vuelve a cargar la página en unos minutos.'
@@ -246,6 +251,27 @@ export default function FormularioDeOnboarding() {
   }
 
   const titulo = cargado.nombreDelLead ? `${cargado.nombreDelLead}, preparemos tu kickoff` : 'Preparemos tu kickoff';
+
+  if (cargado.mirando) {
+    return (
+      <div className="ob-pagina">
+        <header className="ob-cabeza">
+          <p className="ob-ceja">WELCOME</p>
+          <h1 className="ob-titulo" id="obTitulo">
+            {`El Welcome de ${cliente ?? cargado.nombreDelLead ?? 'tu cliente'}`}
+          </h1>
+          <div className={`fd-aviso ${cargado.soloLectura ? 'bien' : 'falta'}`} role="status">
+            {cargado.soloLectura
+              ? 'Ya lo envió. Esto es lo que respondió; si hay que corregir algo, vuelve a la empresa y reábrelo en Actividad › Onboardings.'
+              : cargado.enviado
+                ? 'Lo reabriste y todavía no lo volvió a enviar. Esto es lo que lleva: sólo tu cliente puede cambiarlo.'
+                : 'Todavía no lo envía. Esto es lo que lleva: sólo tu cliente puede responderlo.'}
+          </div>
+        </header>
+        <RespuestasEnviadas pasos={pasos} respuestas={respuestas} pendientes={pendientes} />
+      </div>
+    );
+  }
 
   if (cargado.soloLectura) {
     return (
@@ -370,7 +396,7 @@ export default function FormularioDeOnboarding() {
 }
 
 /** Lo enviado, para leer: cada paso con sus preguntas visibles y su respuesta (o «Sin respuesta»). */
-function RespuestasEnviadas({ pasos, respuestas }) {
+function RespuestasEnviadas({ pasos, respuestas, pendientes = new Set() }) {
   const moneda = typeof respuestas.brief_moneda === 'string' && /^[A-Z]{3}$/.test(respuestas.brief_moneda) ? respuestas.brief_moneda : null;
   return pasos.map((paso, i) => (
     <section className="ob-tarjeta" key={paso.titulo} aria-labelledby={`obLeido-${i}`}>
@@ -387,7 +413,10 @@ function RespuestasEnviadas({ pasos, respuestas }) {
                 <dt>
                   <span className="ob-numero">{p.numero}.</span> {p.etiqueta.replace('{moneda}', moneda ?? 'tu moneda')}
                 </dt>
-                <dd className={texto === null ? 'sin-respuesta' : undefined}>{texto ?? 'Sin respuesta'}</dd>
+                <dd className={texto === null ? 'sin-respuesta' : undefined}>
+                  {texto ?? 'Sin respuesta'}
+                  {texto !== null && pendientes.has(p.clave) ? <span className="ob-de-tu-llamada">por confirmar</span> : null}
+                </dd>
               </div>
             );
           })}

@@ -119,6 +119,9 @@ export async function vigente(
       .where('cu.estado', '=', 'activa')
       .where('o.activa', '=', true)
       .where('o.es_principal', '=', false)
+      // Sólo la cuenta de la EMPRESA le da un Welcome a sus compradores. La de un cliente (nivel 3) es la final: activarlo
+      // crearía personas y cuentas debajo de ella (decisión del usuario del 2026-12-23).
+      .where('cu.es_por_omision', '=', true)
       .executeTakeFirst(),
   );
   return fila ? { d, esPorOmision: fila.es_por_omision, empresa: fila.nombre, ajustes: leerAjustes(fila.preguntas_del_welcome) } : null;

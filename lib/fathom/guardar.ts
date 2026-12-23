@@ -77,6 +77,11 @@ export interface EntradaDeFathom {
    * de SU lead (decisión del usuario del 2026-12-17). La recepción sin lead queda en `cuentaId`.
    */
   cuentasDelLead?: readonly string[];
+  /**
+   * De qué Fathom llegó (150): sin esto, el de la empresa (o el de ARIA); el de un cliente, el id de su cuenta. Cada uno
+   * tiene su idempotencia: la grabación de un cliente no tapa la de su empresa aunque traiga el mismo id.
+   */
+  origen?: string;
   /** El sufijo del título de venta («[nombre] - [sufijo]»). Sin él, «ARIA». La 143: cada empresa el suyo. */
   sufijo?: string;
   reunion: FathomMeeting;
@@ -337,6 +342,9 @@ async function buscarLead(
 
 type ValoresDeRecepcion = Omit<Insertable<TablaRecepcionesDeFathom>, 'org_id' | 'intentos'>;
 
+/** El origen de las grabaciones del Fathom de la empresa, y del de ARIA. */
+export const ORIGEN_DE_LA_EMPRESA = 'empresa';
+
 /** Lo que va igual en la recepción, sea cual sea el estado. */
 function columnasDeLaRecepcion(
   e: EntradaDeFathom,
@@ -346,6 +354,7 @@ function columnasDeLaRecepcion(
   const r = e.reunion;
   return {
     cuenta_id: e.cuentaId,
+    origen: e.origen ?? ORIGEN_DE_LA_EMPRESA,
     recording_id: recordingId,
     webhook_id: texto(e.webhookId, 300),
     procesado_el: new Date(),
@@ -371,6 +380,7 @@ async function insertarRecepcion(valores: ValoresDeRecepcion, reprocesarSinLead 
     .selectFrom('recepciones_de_fathom')
     .select(['id', 'estado', 'intentos'])
     .where('recording_id', '=', String(valores.recording_id))
+    .where('origen', '=', String(valores.origen))
     .forUpdate()
     .executeTakeFirst();
   let intentos = 1;
@@ -382,7 +392,8 @@ async function insertarRecepcion(valores: ValoresDeRecepcion, reprocesarSinLead 
   const fila = await datos()
     .insertInto('recepciones_de_fathom')
     .values({ ...valores, intentos })
-    .onConflict((oc) => oc.columns(['org_id', 'recording_id']).doNothing())
+    // Sin nombrar columnas: mientras no corra la 151 están las dos restricciones, la vieja y la de por origen.
+    .onConflict((oc) => oc.doNothing())
     .returning('id')
     .executeTakeFirst();
   return fila?.id ?? null;
@@ -447,7 +458,7 @@ export async function guardarReunionDeFathom(e: EntradaDeFathom): Promise<Result
   // ── La llamada y su transcripción ──
   const grabo = correoComparable(r.recorded_by?.email);
   const persona = e.equipo.find((m) => correoComparable(m.email) === grabo && grabo !== '');
-  const externaId = `fathom:${recordingId}`;
+  const externaId = e.origen === undefined ? `fathom:${recordingId}` : `fathom:${e.origen}:${recordingId}`;
   const insertada = await datos()
     .insertInto('llamadas')
     .values({
@@ -514,6 +525,7 @@ export async function registrarErrorDeFathom(e: EntradaDeFathom, mensaje: string
     .selectFrom('recepciones_de_fathom')
     .select(['id', 'estado', 'intentos'])
     .where('recording_id', '=', recordingId)
+    .where('origen', '=', e.origen ?? ORIGEN_DE_LA_EMPRESA)
     .forUpdate()
     .executeTakeFirst();
   if (previa && previa.estado !== 'error') return;
@@ -528,7 +540,7 @@ export async function registrarErrorDeFathom(e: EntradaDeFathom, mensaje: string
   await datos()
     .insertInto('recepciones_de_fathom')
     .values({ ...columnasDeLaRecepcion(e, recordingId, participantes), estado: 'error', motivo: mensaje.slice(0, 2000) })
-    .onConflict((oc) => oc.columns(['org_id', 'recording_id']).doNothing())
+    .onConflict((oc) => oc.doNothing())
     .execute();
 }
 

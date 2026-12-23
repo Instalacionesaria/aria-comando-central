@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { ZONAS } from '../../lib/negocio/zonas.ts';
+import { entrarAlCliente } from '../../lib/panelMcp/entrar.ts';
 import Ventana from '../Ventana.jsx';
 
 function motivo(r) {
@@ -191,6 +192,27 @@ export function ListaDeEmpresas({ sesion, vuelta }) {
                   {e.slug} · {e.zonaHoraria === 'UTC' ? 'sin zona horaria' : nombreDeZona(e.zonaHoraria)}
                   {e.tieneCredencialDeCrm ? '' : ' · sin integración de GoHighLevel'}
                 </span>
+                {/* Sus clientes (el nivel 3, 2026-12-23): se entra a ellos desde acá, sin pasar por la empresa. */}
+                {e.activa && e.clientes?.length ? (
+                  <span className="mcp-clientes-de">
+                    <span className="mcp-persona-datos">{e.clientes.length === 1 ? '1 cliente:' : `${e.clientes.length} clientes:`}</span>
+                    {e.clientes.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="mcp-cliente-de"
+                        title={`Entrar a ${c.nombre}`}
+                        onClick={async () => {
+                          const error = await entrarAlCliente(c.id, e.id === actual ? null : e.id);
+                          if (error) setAviso(error);
+                        }}
+                      >
+                        <span className="para-lectores">Entrar a </span>
+                        {c.nombre}
+                      </button>
+                    ))}
+                  </span>
+                ) : null}
               </span>
               <span className="mcp-persona-acciones">
                 {!e.activa ? <span className="chip warn">Desactivada</span> : null}

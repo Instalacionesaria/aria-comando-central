@@ -4,9 +4,11 @@
 // PATCH: la guarda o la borra. Lo hacen ARIA y la administración de la empresa (`cuentas.editar`, como el nombre o la
 // zona de la cuenta); el cliente final no. Sólo una cuenta que la sesión ve: la de otra empresa es «no encontrada».
 //
-// Las cuentas de los compradores (la 145) no salen: no tienen GoHighLevel propio, ni página.
+// Las cuentas de los compradores (la 145) no salen en el panel de la empresa: cada una tiene el suyo (2026-12-23).
 
 import { exigir } from '../../../../lib/autorizacion/portero.ts';
+import { cuentasDelPanel } from '../../../../lib/foco.ts';
+import { cuentaDelPanel, puedeEditarLaCuenta } from '../../../../lib/panelMcp/alcance.ts';
 import { ok, rechazo } from '../../../../lib/autorizacion/respuesta.ts';
 import { conIdentidad } from '../../../../lib/datos/capa.ts';
 import { auditarAdministracion } from '../../../../lib/autenticacion/auditoria.ts';
@@ -20,17 +22,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function GET(peticion: Request): Promise<Response> {
   const contexto = await exigir(peticion, ['mcp.usar'], PANTALLA);
   if (contexto instanceof Response) return contexto;
-  const cuentas = contexto.cuentas.visibles.filter((c) => !c.esDeComprador);
+  const cuentas = cuentasDelPanel(contexto.cuentas);
   const paginas = await conIdentidad((db) => captacionDeLasCuentas(db, contexto.orgEfectiva, cuentas));
-  return ok({ paginas, puedeEditar: contexto.permisos.has('cuentas.editar') && !contexto.cuentas.limitado });
+  const puede = (c: { esPorOmision: boolean }) => puedeEditarLaCuenta(contexto, c);
+  return ok({ paginas: paginas.map((p) => ({ ...p, puedeEditar: puede(p) })), puedeEditar: cuentas.some(puede) });
 }
 
 export async function PATCH(peticion: Request): Promise<Response> {
-  // Sólo `cuentas.editar`: el portero pide ALGUNA de la lista, así que `['mcp.usar', 'cuentas.editar']` dejaría pasar a
-  // quien sólo usa el panel.
-  const contexto = await exigir(peticion, ['cuentas.editar'], PANTALLA);
+  // Sólo `mcp.usar`: el cliente final cambia la página de SU cuenta y no tiene `cuentas.editar`. A todos los demás se les
+  // exige abajo, con la cuenta a la vista (`puedeEditarLaCuenta`).
+  const contexto = await exigir(peticion, ['mcp.usar'], PANTALLA);
   if (contexto instanceof Response) return contexto;
-  if (contexto.cuentas.limitado) return rechazo('sin_permiso', 'Esto lo hacen ARIA y la administración de la empresa.');
 
   let cuerpo: unknown;
   try {
@@ -45,8 +47,9 @@ export async function PATCH(peticion: Request): Promise<Response> {
   const leido = leerEnlace(enlace);
   if ('error' in leido) return rechazo('peticion_invalida', leido.error);
 
-  const cuenta = contexto.cuentas.visibles.find((c) => c.id === cuentaId);
-  if (!cuenta || cuenta.esDeComprador) return rechazo('no_encontrado');
+  const cuenta = cuentaDelPanel(contexto, cuentaId);
+  if (!cuenta) return rechazo('no_encontrado');
+  if (!puedeEditarLaCuenta(contexto, cuenta)) return rechazo('sin_permiso', 'Esto lo hacen ARIA y la administración de la empresa.');
 
   const guardada = await conIdentidad(async (db) => {
     if (!(await guardarCaptacion(db, contexto.orgEfectiva, cuentaId, leido.enlace))) return false;

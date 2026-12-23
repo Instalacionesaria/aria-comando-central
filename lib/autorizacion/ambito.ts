@@ -11,6 +11,8 @@
 //   · la EMPRESA con un cliente enfocado lo lee sólo en las pantallas del cliente (Leads y Sales). En las demás sigue
 //     viendo la empresa entera: leen configuración que es de la empresa (las comisiones, el closer asignado), y con
 //     el foco se verían vacías;
+//   · en el PANEL DE ARIA MCP el cliente final lee TODAS sus cuentas aunque tenga una enfocada (2026-12-23): el panel no
+//     le ofrece cambiar el foco y las lista todas, así que las otras se verían vacías;
 //   · todo lo demás, la organización entera con todas sus cuentas: lo de siempre.
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -26,6 +28,7 @@ export function ambitoDe(contexto: Contexto, pantalla: Pantalla): Ambito {
     if (!delCliente) {
       throw new Error(`ambitoDe: el cliente final no tiene ámbito en «${pantalla}»; el portero tendría que haberlo rechazado`);
     }
+    if (pantalla === 'mcp') return { orgId, todaLaOrganizacion: false, cuentas: cuentas.visibles.map((c) => c.id) };
     // Sin cuentas, la lista va vacía y `conOrganizacion` lanza: el portero ya respondió `sin_cuentas` antes.
     const lista = cuentas.activa !== null ? [cuentas.activa] : cuentas.visibles.map((c) => c.id);
     return { orgId, todaLaOrganizacion: false, cuentas: lista };

@@ -1,7 +1,7 @@
 'use client';
 
-/* La actividad de los agentes (panel de ARIA MCP, tanda E del nivel 2, 2026-12-16). La ven ARIA y la administración de
- * la empresa; el cliente final no (decisión del usuario).
+/* La actividad de los agentes (panel de ARIA MCP, tanda E del nivel 2, 2026-12-16). La ven ARIA, la administración de la
+ * empresa y, desde el 2026-12-23, el cliente final la de su cuenta (`lib/panelMcp/alcance.ts`).
  *
  *   · `Requisitos`: por cada cuenta, «Revisar» comprueba lo que el snapshot y la integración tienen que traer (los
  *     campos y el cuadrante, el token y el MCP). A pedido, porque la prueba del token llama a GoHighLevel.
@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
+import { cuentasDelPanel } from '../../lib/foco.ts';
 import { AGENTES_DEL_CASCARON } from '../../lib/mcp/cascaron.ts';
 import { imprimirFicha } from '../../lib/panelMcp/imprimirFicha.ts';
 import Ventana from '../Ventana.jsx';
@@ -39,8 +40,8 @@ const ESTADOS = {
 };
 
 export function Requisitos({ sesion }) {
-  // La cuenta de un comprador (Welcome, 145) no tiene GHL propio: no hay snapshot ni integración que revisar.
-  const cuentas = (sesion?.cuentas?.visibles ?? []).filter((c) => !c.esDeComprador);
+  // Las que muestra el panel: las de la empresa sin las de sus compradores (cada uno tiene el suyo), o la del cliente.
+  const cuentas = sesion?.cuentas ? cuentasDelPanel(sesion.cuentas) : [];
   const [revisiones, setRevisiones] = useState({});
 
   const revisar = useCallback(async (cuentaId) => {

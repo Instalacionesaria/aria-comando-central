@@ -10,7 +10,7 @@
 //     sesión dice `tieneWelcome: false` — mutación: tomar el vínculo de cualquier cuenta visible (la empresa ve todas);
 //   · nadie ve ni escribe el Welcome ajeno: dos empresas y dos leads; un id en el cuerpo no se lee — mutación: leer el
 //     contacto del cuerpo;
-//   · el comprador sólo ve Welcome: su sesión tiene esa sección y nada del panel (403), y `tieneWelcome: true`;
+//   · el comprador ve su Welcome y el panel de su cuenta, y no los onboardings de la empresa (403), con `tieneWelcome: true`;
 //   · el prerrelleno sale de la ficha 1 del Brief y del contacto; el borrador manda, y un paso confirmado no se vuelve a
 //     ofrecer — mutación: devolver el prerrelleno entero;
 //   · enviado, queda en solo lectura (guardar y enviar dan 409); «Reabrir» del panel lo vuelve editable, sólo para la
@@ -240,17 +240,14 @@ test('la empresa ve las cuentas de sus compradores marcadas: «¿Está todo list
   assert.equal(deCompradores, 2, 'la empresa A activó dos compradores (a1 y a2) y no salen marcados');
 });
 
-test('el comprador sólo ve su Welcome: la sección, la bandera y nada del panel', async () => {
+test('el comprador ve su Welcome y el panel de su cuenta; los onboardings de la empresa, no', async () => {
   const s = await leerRespuesta<Record<string, any>>(await sesionRuta(pedirComo('/api/auth/sesion', sesiones.a1)));
   assert.equal(s.cuerpo.tieneWelcome, true);
-  assert.deepEqual((s.cuerpo.secciones as { clave: string }[]).map((x) => x.clave), ['welcome'], 'el comprador ve más que su Welcome');
+  assert.deepEqual((s.cuerpo.secciones as { clave: string }[]).map((x) => x.clave).sort(), ['mcp', 'welcome'], 'el comprador ve más que su panel y su Welcome');
   assert.equal(s.cuerpo.cuentas.limitado, true);
-  for (const r of [
-    await onboardingsRuta(pedirComo('/api/panel-mcp/onboardings', sesiones.a1)),
-    await agentesRuta(pedirComo('/api/panel-mcp/agentes', sesiones.a1)),
-  ]) {
-    assert.equal(r.status, 403, 'el comprador alcanzó el panel');
-  }
+  // Desde el 2026-12-23 tiene el panel de una empresa sobre su cuenta (la 535); los onboardings son de quien le vendió.
+  assert.equal((await onboardingsRuta(pedirComo('/api/panel-mcp/onboardings', sesiones.a1))).status, 403);
+  assert.equal((await agentesRuta(pedirComo('/api/panel-mcp/agentes', sesiones.a1))).status, 200);
 });
 
 test('nadie ve ni escribe el Welcome ajeno: el destino sale del vínculo, no del cuerpo', async () => {

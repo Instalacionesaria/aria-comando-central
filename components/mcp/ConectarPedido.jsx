@@ -12,10 +12,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { useSesion } from '../../app/sesion-contexto.tsx';
+import { clienteQueSeMira } from '../../lib/foco.ts';
 import SelectorDeEmpresa from '../SelectorDeEmpresa.jsx';
 
 export default function ConectarPedido({ pedido }) {
   const sesion = useSesion();
+  // El cliente al que ARIA o la empresa entraron: se conecta la suya. Sin ninguno, las de la empresa (2026-12-23).
+  const cliente = sesion?.cuentas ? clienteQueSeMira(sesion.cuentas) : null;
+  const conClientes = !cliente && sesion?.cuentas?.limitado === false && sesion.cuentas.visibles.some((c) => c.esDeComprador === true);
   const [datos, setDatos] = useState(null);
   const [causa, setCausa] = useState(null);
   const [cuenta, setCuenta] = useState(null);
@@ -87,10 +91,19 @@ export default function ConectarPedido({ pedido }) {
                 </div>
               ) : null}
               <fieldset className="mcp-tipos">
-                <legend>Cuenta de {datos.empresa}</legend>
+                <legend>Cuenta de {cliente ? cliente.nombre : datos.empresa}</legend>
                 {datos.cuentas.length === 0 ? (
                   <p className="aj-ayuda">
-                    No tienes cuentas con su subcuenta de GoHighLevel vinculada. Pídele a ARIA o a tu agencia que la vincule.
+                    Ninguna cuenta tiene su subcuenta de GoHighLevel vinculada. Vincúlala primero en el panel{' '}
+                    <a className="mcp-enlace" href="/mcp">
+                      ARIA MCP
+                    </a>{' '}
+                    (paso 2 de Conexiones) y vuelve a conectar desde GoHighLevel.
+                  </p>
+                ) : null}
+                {conClientes ? (
+                  <p className="aj-ayuda">
+                    Para conectar la de un cliente, entra primero a ese cliente en el panel ARIA MCP y vuelve a conectar desde GoHighLevel.
                   </p>
                 ) : null}
                 {datos.cuentas.map((c) => (

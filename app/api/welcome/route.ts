@@ -2,7 +2,8 @@
 // `app.ariaia.com/welcome`.
 //
 //   GET  → lo que la página necesita: el nombre del lead, el borrador, el prerrelleno de la ficha 1 con los pasos ya
-//          confirmados, y si ya lo envió (solo lectura);
+//          confirmados, y si ya lo envió (solo lectura). ARIA y la empresa, cuando entran a un cliente, reciben el de ese
+//          cliente con `mirando: true`: la página lo muestra sin poder editarlo;
 //   PUT  → guarda el borrador y los pasos confirmados;
 //   POST → envía: valida todo, guarda la ficha de cliente 2, escribe los campos en GHL y suma `research-iniciar` (una vez).
 //   PATCH → suma a la sesión el Welcome de un enlace de activación cuyo correo ya era usuario (`vincularConSesion`): el
@@ -20,7 +21,7 @@
 import { exigir } from '../../../lib/autorizacion/portero.ts';
 import { ok, rechazo } from '../../../lib/autorizacion/respuesta.ts';
 import { abrirElOnboarding, enviarElOnboarding, guardarElBorrador } from '../../../lib/onboarding/enviar.ts';
-import { vinculoDeLaSesion } from '../../../lib/welcome/vinculo.ts';
+import { vinculoDeLaSesion, welcomeDelClienteQueSeMira } from '../../../lib/welcome/vinculo.ts';
 import { vincularConSesion } from '../../../lib/welcome/activar.ts';
 
 /** A qué pantalla pertenece esta operación. Es un `export`, no un comentario. */
@@ -49,11 +50,13 @@ export async function GET(peticion: Request): Promise<Response> {
   const contexto = await exigir(peticion, ['mcp.usar'], PANTALLA);
   if (contexto instanceof Response) return contexto;
   // El destino, SÓLO del vínculo de la sesión.
-  const d = await vinculoDeLaSesion(contexto);
+  const propio = await vinculoDeLaSesion(contexto);
+  // Sin uno propio, el del cliente al que entraron ARIA o la empresa: para mirarlo, nunca para tocarlo.
+  const d = propio ?? (await welcomeDelClienteQueSeMira(contexto));
   if (!d) return rechazo('no_encontrado');
   const abierto = await abrirElOnboarding(d);
   if (!abierto) return rechazo('no_encontrado');
-  return ok(abierto);
+  return ok(propio ? abierto : { ...abierto, mirando: true });
 }
 
 export async function PUT(peticion: Request): Promise<Response> {

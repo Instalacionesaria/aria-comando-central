@@ -6,6 +6,8 @@
 // aprueba con su sesión. La cuenta tiene que ser una de las que ve, activa y con su subcuenta de GoHighLevel.
 
 import { exigir } from '../../../../lib/autorizacion/portero.ts';
+// Las mismas cuentas que muestra el panel: con un cliente abierto, sólo la suya (2026-12-23).
+import { cuentasDelPanel } from '../../../../lib/foco.ts';
 import { ok, rechazo } from '../../../../lib/autorizacion/respuesta.ts';
 import { auditar } from '../../../../lib/autenticacion/auditoria.ts';
 import { codigoValido } from '../../../../lib/autenticacion/totp.ts';
@@ -33,7 +35,7 @@ export async function POST(peticion: Request): Promise<Response> {
   }
 
   return conIdentidad(async (db) => {
-    const cuentas = await cuentasConectables(db, contexto.orgEfectiva, contexto.cuentas.visibles);
+    const cuentas = await cuentasConectables(db, contexto.orgEfectiva, cuentasDelPanel(contexto.cuentas));
     if (!cuentas.some((c) => c.id === cuentaId)) {
       return rechazo('no_encontrado', 'Esa cuenta no la puedes conectar: no es tuya o no tiene su subcuenta de GoHighLevel.');
     }

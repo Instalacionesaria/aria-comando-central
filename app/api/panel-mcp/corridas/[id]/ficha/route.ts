@@ -2,6 +2,7 @@
 // Sólo de una cuenta que la sesión ve, y no para el cliente final, como la lista de corridas.
 
 import { exigir } from '../../../../../../lib/autorizacion/portero.ts';
+import { veLaActividad } from '../../../../../../lib/panelMcp/alcance.ts';
 import { ok, rechazo } from '../../../../../../lib/autorizacion/respuesta.ts';
 import { conOrganizacion } from '../../../../../../lib/datos/contexto.ts';
 import { ambitoDe } from '../../../../../../lib/autorizacion/ambito.ts';
@@ -15,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function GET(peticion: Request, ctx: RouteContext<'/api/panel-mcp/corridas/[id]/ficha'>): Promise<Response> {
   const contexto = await exigir(peticion, ['mcp.usar'], PANTALLA);
   if (contexto instanceof Response) return contexto;
-  if (contexto.cuentas.limitado) return rechazo('sin_permiso', 'Las fichas las ven ARIA y la administración de la empresa.');
+  if (!veLaActividad(contexto)) return rechazo('sin_permiso', 'Las fichas las ven ARIA y la administración de la empresa.');
   const { id } = await ctx.params;
   if (!UUID.test(id)) return rechazo('no_encontrado');
   const html = await conOrganizacion(ambitoDe(contexto, PANTALLA), () => fichaDeLaCorrida(id));

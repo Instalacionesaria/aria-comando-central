@@ -7,6 +7,8 @@
 // final.
 
 import { exigir } from '../../../../lib/autorizacion/portero.ts';
+import { esElPanelDeUnCliente } from '../../../../lib/foco.ts';
+import { cuentaDelPanel, veLaActividad } from '../../../../lib/panelMcp/alcance.ts';
 import { ok, rechazo } from '../../../../lib/autorizacion/respuesta.ts';
 import { conIdentidad } from '../../../../lib/datos/capa.ts';
 import { resolverAccesoAGhl } from '../../../../lib/credenciales/resolver.ts';
@@ -15,7 +17,7 @@ import { conexionesDe } from '../../../../lib/mcp/autorizacion.ts';
 import { conOrganizacion } from '../../../../lib/datos/contexto.ts';
 import { ambitoDe } from '../../../../lib/autorizacion/ambito.ts';
 import { fathomDeLaEmpresa30, loDeLaCuenta } from '../../../../lib/panelMcp/actividad.ts';
-import { fathomDelPanel } from '../../../../lib/panelMcp/integracion.ts';
+import { fathomDelPanel, fathomDeLosClientes } from '../../../../lib/panelMcp/integracion.ts';
 
 /** A qué pantalla pertenece esta operación. Es un `export`, no un comentario. */
 export const PANTALLA = 'mcp';
@@ -34,7 +36,7 @@ interface Requisito {
 export async function POST(peticion: Request): Promise<Response> {
   const contexto = await exigir(peticion, ['mcp.usar'], PANTALLA);
   if (contexto instanceof Response) return contexto;
-  if (contexto.cuentas.limitado) return rechazo('sin_permiso', 'Esta revisión la hacen ARIA y la administración de la empresa.');
+  if (!veLaActividad(contexto)) return rechazo('sin_permiso', 'Esta revisión la hacen ARIA y la administración de la empresa.');
 
   let cuerpo: unknown;
   try {
@@ -44,16 +46,20 @@ export async function POST(peticion: Request): Promise<Response> {
   }
   const cuentaId = (cuerpo as { cuentaId?: unknown } | null)?.cuentaId;
   if (typeof cuentaId !== 'string' || !UUID.test(cuentaId)) return rechazo('peticion_invalida', 'Falta la cuenta.');
-  const cuenta = contexto.cuentas.visibles.find((c) => c.id === cuentaId);
+  const cuenta = cuentaDelPanel(contexto, cuentaId);
   if (!cuenta) return rechazo('no_encontrado');
 
   // `loDeLaCuenta` filtra por esa cuenta, que ya se comprobó entre las que la sesión ve.
-  const negocio = await conOrganizacion(ambitoDe(contexto, PANTALLA), () => loDeLaCuenta(cuenta.id));
-  const { acceso, conexiones, fathom } = await conIdentidad(async (db) => ({
+  const negocio = await conOrganizacion(ambitoDe(contexto, PANTALLA), () =>
+    cuenta.esPorOmision ? loDeLaCuenta(cuenta.id) : loDeLaCuenta(cuenta.id, cuenta.id),
+  );
+  const { acceso, conexiones, fathom, fathomSuyo } = await conIdentidad(async (db) => ({
     acceso: await resolverAccesoAGhl(db, contexto.orgEfectiva, { id: cuenta.id, esPorOmision: cuenta.esPorOmision }),
     conexiones: await conexionesDe(db, contexto.orgEfectiva, [cuenta.id]),
     // El Fathom de la empresa (la 143). `null` para ARIA: su Fathom y su onboarding son los de siempre.
     fathom: await fathomDelPanel(db, contexto.orgEfectiva, false),
+    // El de un cliente (la 150), sólo en su panel: en el de la empresa, sus grabaciones van por el de la empresa.
+    fathomSuyo: esElPanelDeUnCliente(contexto.cuentas) ? ((await fathomDeLosClientes(db, contexto.orgEfectiva, [cuenta], () => false))[0] ?? null) : null,
   }));
 
   const requisitos: Requisito[] = [];
@@ -83,7 +89,7 @@ export async function POST(peticion: Request): Promise<Response> {
   });
 
   if (acceso.tipo !== 'listo') {
-    requisitos.push({ clave: 'token', nombre: 'Token de GoHighLevel', ok: false, texto: 'Falta cargar el token o la subcuenta (paso 1).' });
+    requisitos.push({ clave: 'token', nombre: 'Token de GoHighLevel', ok: false, texto: 'Falta cargar el token o la subcuenta (paso 2 de Conexiones).' });
   } else {
     const r = await probarLaSubcuenta({ token: acceso.token, locationId: acceso.locationId });
     requisitos.push({
@@ -94,7 +100,7 @@ export async function POST(peticion: Request): Promise<Response> {
         r.tipo === 'datos'
           ? `Abre la subcuenta${r.datos.nombre ? ` «${r.datos.nombre}»` : ''}.`
           : r.fallo.tipo === 'no_autorizado'
-            ? 'GoHighLevel rechazó el token para esta subcuenta. Vuelve a cargarlo (paso 1).'
+            ? 'GoHighLevel rechazó el token para esta subcuenta. Vuelve a cargarlo (paso 2 de Conexiones).'
             : 'GoHighLevel no respondió ahora. Vuelve a revisar en un momento.',
     });
   }
@@ -107,8 +113,8 @@ export async function POST(peticion: Request): Promise<Response> {
     texto: viva
       ? `Viva${viva.agentes.length ? `, la usan ${viva.agentes.length} agente(s)` : ''}.`
       : conexiones.length > 0
-        ? `Hay ${conexiones.length} conexión(es), ninguna viva: mira el paso 4 de Conexiones.`
-        : 'Ninguna: conecta el ARIA MCP en tus agentes (paso 3 de Conexiones).',
+        ? `Hay ${conexiones.length} conexión(es), ninguna viva: mira el paso 6 de Conexiones.`
+        : 'Ninguna: conecta el ARIA MCP en tus agentes (paso 4 de Conexiones).',
   });
 
   /* ── LO DEL NIVEL 2 (tanda F4, 2026-12-17): sólo para las empresas. ARIA tiene su Fathom en Vercel y su onboarding en
@@ -116,7 +122,7 @@ export async function POST(peticion: Request): Promise<Response> {
   if (fathom) {
     if (cuenta.esPorOmision) {
       // Con la organización entera a la vista (lo abre la función): el foco de la sesión en un cliente la recortaría a
-      // ése. El cliente final ya quedó afuera al principio de la ruta.
+      // ése. El cliente final no llega acá: `veLaActividad` exige que ninguna de sus cuentas sea la por omisión.
       const deLaEmpresa = await fathomDeLaEmpresa30(contexto.orgEfectiva);
       // El Fathom es de la empresa (uno solo); sus llamadas quedan en la cuenta de cada lead: se cuenta la empresa entera.
       const conectado = fathom.estado === 'activa';
@@ -125,7 +131,7 @@ export async function POST(peticion: Request): Promise<Response> {
         nombre: 'Fathom de la empresa',
         ok: conectado && deLaEmpresa.guardadas > 0,
         texto: !conectado
-          ? 'Falta cargar el secreto de su webhook (Conexiones › Integración › Fathom de la empresa).'
+          ? 'Falta cargar el secreto de su webhook (Conexiones › Fathom y Apify).'
           : deLaEmpresa.llegaron === 0
             ? 'Conectado, pero no llegó ninguna grabación en 30 días.'
             : deLaEmpresa.guardadas === 0
@@ -133,6 +139,23 @@ export async function POST(peticion: Request): Promise<Response> {
               : `${deLaEmpresa.guardadas} llamada(s) de venta guardadas en 30 días.`,
       });
     }
+    if (fathomSuyo) {
+      const conectado = fathomSuyo.estado === 'activa';
+      requisitos.push({
+        clave: 'fathom',
+        nombre: 'Fathom',
+        ok: conectado && negocio.fathomGuardadas30 > 0,
+        texto: !conectado
+          ? 'Falta cargar el secreto de su webhook (Conexiones › Fathom y Apify).'
+          : negocio.fathom30 === 0
+            ? 'Conectado, pero no llegó ninguna grabación en 30 días.'
+            : negocio.fathomGuardadas30 === 0
+              ? `Llegaron ${negocio.fathom30} grabación(es) en 30 días y ninguna se guardó en un lead: revisa que el título sea «[nombre] - ${fathomSuyo.sufijo ?? 'ARIA'}».`
+              : `${negocio.fathomGuardadas30} llamada(s) de venta guardadas en 30 días.`,
+      });
+    }
+    // Un cliente no tiene Welcome para SUS compradores: es la cuenta final (2026-12-23).
+    if (cuenta.esPorOmision)
     requisitos.push({
       clave: 'onboarding',
       nombre: 'Onboarding de los compradores',
@@ -144,6 +167,16 @@ export async function POST(peticion: Request): Promise<Response> {
             ? `${negocio.onboardingsEnviados} enviado(s); ${negocio.onboardingsSinGhl} no quedaron escritos en GoHighLevel: mira «Onboardings» y reinténtalos.`
             : `${negocio.onboardingsEnviados} enviado(s), todos escritos en GoHighLevel.`,
     });
+    if (!cuenta.esPorOmision) {
+      // En la empresa la etiqueta la pone el Welcome al enviarse; un cliente no tiene Welcome para sus compradores.
+      requisitos.push({
+        clave: 'research',
+        nombre: 'El arranque del Research',
+        ok: false,
+        aMano: true,
+        texto: 'Se hace a mano: cuando esté la ficha del Brief, agrega la etiqueta research-iniciar al contacto en GoHighLevel. El Estratega arranca solo después.',
+      });
+    }
     requisitos.push({
       clave: 'apps',
       nombre: 'Las apps de cada agente en GoHighLevel',

@@ -6,7 +6,8 @@
  * debajo Apify: los agentes que lo llevan (los del cascarón con la app «Apify») y el enlace a Apify para crear o abrir
  * la cuenta de la empresa. Apify no se puede comprobar desde aquí: se configura dentro de cada agente en GoHighLevel.
  *
- * ARIA no ve Fathom (el suyo está en Vercel; la ruta devuelve `fathom: null`), pero sí Apify. */
+ * ARIA no ve Fathom (el suyo está en Vercel; la ruta devuelve `fathom: null`), pero sí Apify. En el panel de un cliente
+ * (el nivel 3, la 150) va el Fathom de su cuenta. */
 
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
@@ -80,6 +81,16 @@ export default function HerramientasDeLosAgentes() {
           </div>
         ) : null}
         {datos?.fathom ? <FathomDeLaEmpresa fathom={datos.fathom} puedeEditar={datos.puedeEditar} alGuardar={() => void leer()} /> : null}
+        {(datos?.fathomDeClientes ?? []).map((f) => (
+          <FathomDeLaEmpresa
+            key={f.cuentaId}
+            fathom={f}
+            cuentaId={f.cuentaId}
+            titulo={datos.fathomDeClientes.length > 1 ? `Fathom · ${f.nombre}` : 'Fathom'}
+            puedeEditar={f.direccion !== null}
+            alGuardar={() => void leer()}
+          />
+        ))}
         <Apify />
       </div>
     </div>

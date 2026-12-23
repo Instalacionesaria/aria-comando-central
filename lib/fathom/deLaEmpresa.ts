@@ -15,6 +15,12 @@
 //
 // La `clave` NO es la autenticación del envío: ésa sigue siendo la firma de Fathom con el secreto de la empresa.
 //
+// ── EL FATHOM DE UN CLIENTE (la 150, 2026-12-23) ────────────────────────────
+//
+// Un cliente (nivel 3) conecta el suyo igual que una empresa, con `?cuenta=[cuenta id]&clave=[firma]`. La firma sale de
+// otra clave derivada: la dirección de una cuenta no sirve como la de una empresa, ni al revés. Sus grabaciones se
+// buscan y se guardan SÓLO en su cuenta, y su equipo son las personas limitadas a ella.
+//
 // ── EL ID Y NO EL SLUG ──────────────────────────────────────────────────────
 //
 // El plan decía `?empresa=[slug]`. Va el id: el slug se puede renombrar, y una dirección que deja de funcionar al
@@ -52,6 +58,23 @@ export function clavesDeLaDireccion(empresa: string, clave: string): { esperada:
   return { esperada: Buffer.from(claveDeLaDireccion(empresa)), dada: Buffer.from(clave) };
 }
 
+function claveDeLaDireccionDelCliente(cuentaId: string): string {
+  const clave = createHmac('sha256', claveMaestra()).update('aria:fathom-del-cliente:v1').digest();
+  return createHmac('sha256', clave).update(cuentaId.toLowerCase()).digest().subarray(0, 18).toString('base64url');
+}
+
+/** La dirección del webhook de Fathom de un cliente, para pegar en su Fathom (la 150). */
+export function direccionDelWebhookDelCliente(cuentaId: string, origen = origenPublico()): string {
+  if (!UUID.test(cuentaId)) throw new Error('direccionDelWebhookDelCliente: el id de la cuenta va como uuid');
+  return `${origen.replace(/\/$/, '')}/api/fathom/webhook?cuenta=${cuentaId.toLowerCase()}&clave=${claveDeLaDireccionDelCliente(cuentaId)}`;
+}
+
+/** Como `clavesDeLaDireccion`, para la dirección de un cliente. */
+export function clavesDeLaDireccionDelCliente(cuenta: string, clave: string): { esperada: Buffer; dada: Buffer } | null {
+  if (!UUID.test(cuenta) || !/^[A-Za-z0-9_-]{1,64}$/.test(clave)) return null;
+  return { esperada: Buffer.from(claveDeLaDireccionDelCliente(cuenta)), dada: Buffer.from(clave) };
+}
+
 /** Los secretos válidos de un texto `whsec_…[,whsec_…]` (como `secretosDeFathom` con la variable de Vercel). */
 export function secretosDelTexto(texto: string | null): string[] {
   if (!texto) return [];
@@ -71,6 +94,8 @@ export interface FathomDeLaEmpresa {
    * consulta); en GHL, en orden y con tope (`MAXIMO_DE_CUENTAS_EN_GHL`, y el tiempo de la ruta).
    */
   cuentas: { id: string; esPorOmision: boolean }[];
+  /** Sólo en el Fathom de un CLIENTE (la 150): su cuenta. La recepción sin lead queda ahí, y nada sale de ella. */
+  cuentaDelCliente?: string;
 }
 
 /** Cuántas cuentas de una empresa se buscan como mucho en GHL para una grabación (en la base, todas). */
@@ -113,14 +138,18 @@ export async function fathomDeLaEmpresa(db: Trx, orgId: string): Promise<FathomD
                                 where uc.usuario_id = u.id)`,
     )
     .execute();
+  // Sin las cuentas de sus compradores: cada una es de otro negocio, con sus leads y su propio Fathom (la 150).
   const cuentas = await db
-    .selectFrom('cuentas')
-    .select(['id', 'es_por_omision'])
-    .where('org_id', '=', orgId)
-    .where('estado', '=', 'activa')
-    .orderBy('es_por_omision', 'desc')
+    .selectFrom('cuentas as c')
+    .select(['c.id', 'c.es_por_omision'])
+    .where('c.org_id', '=', orgId)
+    .where('c.estado', '=', 'activa')
+    .where((eb) =>
+      eb.not(eb.exists(eb.selectFrom('compradores as co').select('co.cuenta_id').whereRef('co.org_id', '=', 'c.org_id').whereRef('co.cuenta_id', '=', 'c.id'))),
+    )
+    .orderBy('c.es_por_omision', 'desc')
     // Después de la por omisión, las más nuevas: son las que están arrancando con llamadas.
-    .orderBy('creado_el', 'desc')
+    .orderBy('c.creado_el', 'desc')
     .execute();
   if (!cuentas.some((c) => c.es_por_omision)) return null;
   return {
@@ -129,5 +158,49 @@ export async function fathomDeLaEmpresa(db: Trx, orgId: string): Promise<FathomD
     sufijo: fila.fathom_sufijo?.trim() || SUFIJO_DE_ARIA,
     equipo: usuarios.flatMap((u) => (u.email ? [{ id: u.id, email: u.email }] : [])),
     cuentas: cuentas.map((c) => ({ id: c.id, esPorOmision: c.es_por_omision })),
+  };
+}
+
+/**
+ * Lo que el webhook necesita del Fathom de un CLIENTE (la 150): lo mismo que `fathomDeLaEmpresa`, con su cuenta como
+ * única cuenta. `null` si la cuenta no está activa, es la de la empresa (ésa va por la 143), su empresa no está activa o
+ * es la principal, o no cargó un secreto que se pueda leer. Sólo lectura.
+ */
+export async function fathomDelCliente(db: Trx, cuentaId: string): Promise<FathomDeLaEmpresa | null> {
+  const fila = await db
+    .selectFrom('cuentas as c')
+    .innerJoin('organizaciones as o', 'o.id', 'c.org_id')
+    .innerJoin('cuentas_credenciales as cc', (j) => j.onRef('cc.cuenta_id', '=', 'c.id').onRef('cc.org_id', '=', 'c.org_id'))
+    .select(['c.id', 'c.org_id', 'cc.fathom_secreto_cifrado', 'cc.fathom_sufijo'])
+    .where('c.id', '=', cuentaId)
+    .where('c.estado', '=', 'activa')
+    .where('c.es_por_omision', '=', false)
+    .where('o.activa', '=', true)
+    .where('o.es_principal', '=', false)
+    .executeTakeFirst();
+  if (!fila?.fathom_secreto_cifrado) return null;
+  let secretos: string[];
+  try {
+    secretos = secretosDelTexto(descifrar(fila.fathom_secreto_cifrado));
+  } catch {
+    return null;
+  }
+  if (secretos.length === 0) return null;
+  const usuarios = await db
+    .selectFrom('usuarios as u')
+    .innerJoin('usuarios_cuentas as uc', 'uc.usuario_id', 'u.id')
+    .select(['u.id', 'u.email'])
+    .where('u.org_id', '=', fila.org_id)
+    .where('u.limitado_a_cuentas', '=', true)
+    .where('uc.cuenta_id', '=', fila.id)
+    .where('u.email', 'is not', null)
+    .execute();
+  return {
+    orgId: fila.org_id,
+    secretos,
+    sufijo: fila.fathom_sufijo?.trim() || SUFIJO_DE_ARIA,
+    equipo: usuarios.flatMap((u) => (u.email ? [{ id: u.id, email: u.email }] : [])),
+    cuentas: [{ id: fila.id, esPorOmision: false }],
+    cuentaDelCliente: fila.id,
   };
 }

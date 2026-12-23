@@ -190,7 +190,12 @@ test('se envía sin la obligatoria oculta; ocultar una ya respondida no la borra
 });
 
 test('sólo el Brief de esa empresa recibe los cambios', async () => {
-  const reglas = (agente: string, orgId: string, esDeLaPrincipal = false) => conIdentidad((db) => reglasDeLasPreguntas(db, agente, { orgId, esDeLaPrincipal }));
+  // La cuenta de la empresa: la de un cliente no tiene Welcome y recibe otra regla (535).
+  const reglas = (agente: string, orgId: string, esDeLaPrincipal = false) =>
+    conIdentidad(async (db) => {
+      const c = await db.selectFrom('cuentas').select('id').where('org_id', '=', orgId).where('es_por_omision', '=', true).executeTakeFirstOrThrow();
+      return reglasDeLasPreguntas(db, agente, { orgId, cuentaId: c.id, esDeLaPrincipal });
+    });
   assert.match(await reglas('brief', org.a), /NO hace estas preguntas.*brief_leads_mes/);
   assert.equal(await reglas('brief', org.b), '');
   assert.equal(await reglas('research', org.a), '');

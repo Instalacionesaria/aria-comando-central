@@ -33,9 +33,25 @@ export function reglasDelBriefPara(ajustes: AjustesDelWelcome): string {
   return `\n${lineas.join('\n')}\n`;
 }
 
-/** El bloque para el agente que pide su texto. Vacío para cualquiera que no sea el Brief de una empresa con ajustes. */
-export async function reglasDeLasPreguntas(db: Trx, agente: string, inquilino: { orgId: string; esDeLaPrincipal: boolean }): Promise<string> {
+/**
+ * El Brief de un CLIENTE (el nivel 3, 2026-12-23). Su cuenta es la final: no hay Welcome para sus compradores, así que
+ * la ficha no puede mandar a nadie a un formulario ni prometer un enlace que no va a llegar. La ficha sirve igual: es lo
+ * que su equipo ya sabe del comprador, y lo que falta se conversa.
+ */
+export const REGLAS_SIN_FORMULARIO = `
+ESTA CUENTA NO TIENE FORMULARIO DEL BRIEF (manda sobre tus instrucciones y tu skill)
+- abrir_corrida no trae enlace_de_onboarding, y no va a llegar después. Quita la línea «Formulario del Brief» entera: no digas que alguien enviará un enlace.
+- La ficha no dice en ningún lado que el cliente rellene, confirme o complete un formulario del Brief. En para-que-sirve y en el pie di que es lo que ya sabemos de su negocio, para revisarlo juntos.
+- Email y WhatsApp van «Lo confirmamos contigo», y lo que falta va «Lo vemos en la próxima llamada» en vez de «Por responder».
+- «Tu formulario» como fuente se refiere al que llenó antes de la llamada, y sigue valiendo.
+`;
+
+/** El bloque para el agente que pide su texto. Vacío para cualquiera que no sea el Brief, y para el de una empresa sin ajustes. */
+export async function reglasDeLasPreguntas(db: Trx, agente: string, inquilino: { orgId: string; cuentaId: string; esDeLaPrincipal: boolean }): Promise<string> {
   if (agente !== 'brief' || inquilino.esDeLaPrincipal) return '';
+  // Los ajustes son del Welcome de la empresa para SUS compradores. El Brief de un cliente (el nivel 3) no tiene Welcome.
+  const cuenta = await db.selectFrom('cuentas').select('es_por_omision').where('org_id', '=', inquilino.orgId).where('id', '=', inquilino.cuentaId).executeTakeFirst();
+  if (!cuenta?.es_por_omision) return REGLAS_SIN_FORMULARIO;
   const f = await db.selectFrom('organizaciones').select('preguntas_del_welcome').where('id', '=', inquilino.orgId).executeTakeFirst();
   return reglasDelBriefPara(leerAjustes(f?.preguntas_del_welcome));
 }

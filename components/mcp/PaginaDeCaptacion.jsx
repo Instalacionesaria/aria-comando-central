@@ -4,7 +4,7 @@
  *
  * El flujo principal empieza en una página pública: el formulario del lead y el calendario para agendar (la de ARIA es
  * accelerator.ariaia.com). Cada cuenta guarda aquí la suya, para saber cuál es la que ven sus clientes. Todos la ven;
- * la cargan ARIA y la administración de la empresa. Sólo `https://`. */
+ * la cargan ARIA, la administración de la empresa y, desde el 2026-12-23, el cliente final la de su cuenta. Sólo `https://`. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
@@ -170,7 +170,7 @@ export default function PaginaDeCaptacion() {
         {datos && !datos.puedeEditar ? <p className="aj-ayuda">La cargan ARIA o la administración de tu empresa.</p> : null}
         {datos && datos.paginas.length === 0 ? <p className="aj-ayuda">No hay cuentas que mostrar.</p> : null}
         {(datos?.paginas ?? []).map((p) => (
-          <FilaDeCaptacion key={p.cuentaId} pagina={p} puedeEditar={datos.puedeEditar} alGuardar={leer} />
+          <FilaDeCaptacion key={p.cuentaId} pagina={p} puedeEditar={p.puedeEditar} alGuardar={leer} />
         ))}
       </div>
     </div>

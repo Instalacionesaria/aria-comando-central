@@ -8,6 +8,7 @@
 // La cuenta tiene que ser una de las que ve la sesión, como en la lectura del estado.
 
 import { exigir } from '../../../../../lib/autorizacion/portero.ts';
+import { cuentaDelPanel } from '../../../../../lib/panelMcp/alcance.ts';
 import { ok, rechazo } from '../../../../../lib/autorizacion/respuesta.ts';
 import { conIdentidad } from '../../../../../lib/datos/capa.ts';
 import { resolverAccesoAGhl } from '../../../../../lib/credenciales/resolver.ts';
@@ -38,7 +39,7 @@ export async function POST(peticion: Request): Promise<Response> {
   }
   const cuentaId = (cuerpo as { cuentaId?: unknown } | null)?.cuentaId;
   if (typeof cuentaId !== 'string' || !UUID.test(cuentaId)) return rechazo('peticion_invalida', 'Falta la cuenta.');
-  const cuenta = contexto.cuentas.visibles.find((c) => c.id === cuentaId);
+  const cuenta = cuentaDelPanel(contexto, cuentaId);
   if (!cuenta) return rechazo('no_encontrado');
 
   const acceso = await conIdentidad((db) =>

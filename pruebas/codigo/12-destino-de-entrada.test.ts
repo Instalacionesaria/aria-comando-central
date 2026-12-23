@@ -173,6 +173,10 @@ test('nadie navega a un destino sin validarlo', () => {
       'components/welcome/ActivarWelcome.jsx',
       // Y el panel: quien sólo tiene su Welcome (el comprador, tanda G) y llega a `/mcp` va a `/welcome`, un literal.
       'components/mcp/PanelMcp.jsx',
+      // Y al revés (2026-12-23): ARIA o la empresa en `/welcome` sin haber entrado a un cliente van a `/mcp`, un literal.
+      'components/welcome/Welcome.jsx',
+      // Entrar a un cliente y volver: siempre a `/mcp`, con una de dos secciones escritas en el código.
+      'lib/panelMcp/entrar.ts',
     ].sort(),
     'un archivo nuevo navega por su cuenta: si el destino viene de un parámetro, tiene que ' +
       'pasar por destinoSeguro()',

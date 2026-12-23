@@ -59,6 +59,31 @@ export interface OrganizacionListada {
   creadaEl: Date;
 }
 
+/** Un cliente de una empresa (el nivel 3), para entrar a él desde la lista de empresas. */
+export interface ClienteDeLaEmpresa {
+  id: string;
+  nombre: string;
+}
+
+/**
+ * Los clientes de TODAS las empresas, por empresa (2026-12-23): las cuentas que no son la de la empresa. Cruza
+ * organizaciones por el mismo motivo que `listarOrganizaciones`, y con la misma barrera: `organizaciones.listar`, que
+ * exige quien la llama. Sin ella, la cuenta de un cliente no aparecía en ningún lado y no había por dónde entrar.
+ */
+export async function clientesPorEmpresa(db: Trx): Promise<Map<string, ClienteDeLaEmpresa[]>> {
+  const filas = await db
+    .selectFrom('cuentas')
+    .select(['org_id', 'id', 'nombre'])
+    .where('es_por_omision', '=', false)
+    .where('estado', '<>', 'baja')
+    .orderBy('nombre')
+    .orderBy('id')
+    .execute();
+  const porEmpresa = new Map<string, ClienteDeLaEmpresa[]>();
+  for (const f of filas) porEmpresa.set(f.org_id, [...(porEmpresa.get(f.org_id) ?? []), { id: f.id, nombre: f.nombre }]);
+  return porEmpresa;
+}
+
 /**
  * TODAS las organizaciones. **Sin filtro por inquilino, y es el punto.**
  *

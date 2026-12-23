@@ -133,19 +133,20 @@ interface Integracion {
   avisoDelCrm: boolean;
 }
 
-test('el cliente final ve la integración de su cuenta, sin la vista previa del token, y no edita', async () => {
+test('el cliente final ve la integración de su cuenta, sin la vista previa del token, y la puede cargar', async () => {
   const r = await leerRespuesta<{ integraciones: Integracion[]; puedeEditar: boolean }>(
     await integracion(pedirComo('/api/panel-mcp/integracion', tokenCliente)),
   );
   assert.equal(r.estado, 200, JSON.stringify(r.cuerpo));
-  assert.equal(r.cuerpo.puedeEditar, false);
+  // Desde el 2026-12-23 (decisión del usuario) carga la de SU cuenta; la prueba 535 mira qué puede y qué no.
+  assert.equal(r.cuerpo.puedeEditar, true);
   assert.deepEqual(
     r.cuerpo.integraciones.map((i) => i.cuentaId),
     [cuentaB],
     'el cliente final ve la integración de una cuenta que no es suya',
   );
   const [b] = r.cuerpo.integraciones;
-  assert.deepEqual(Object.keys(b!).sort(), ['avisoDelCrm', 'cuentaId', 'esPorOmision', 'estado', 'nombre', 'subcuenta', 'texto']);
+  assert.deepEqual(Object.keys(b!).sort(), ['avisoDelCrm', 'cuentaId', 'esPorOmision', 'estado', 'nombre', 'puedeEditar', 'subcuenta', 'texto']);
   assert.equal(b!.estado, 'ausente');
   assert.equal(b!.subcuenta, 'loc-513-b');
 });

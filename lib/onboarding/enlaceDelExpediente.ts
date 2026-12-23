@@ -6,6 +6,8 @@
 //     `app.ariaia.com/welcome/activar/[token]` (`lib/welcome/activar.ts`). El token es el mismo de F1
 //     (`lib/onboarding/token.ts`, firmado y con vencimiento): la primera vez el comprador elige su contraseña y entra a
 //     su Welcome; después, el enlace lo manda a entrar.
+//   · la cuenta de un cliente (el nivel 3): ninguno. Es la cuenta final y no tiene Welcome para sus
+//     compradores (2026-12-23); sin enlace, la ficha dice que se lo manda su equipo, como ya sabe hacer el Brief.
 //
 // Va en la respuesta de `abrir_corrida` y no en una herramienta nueva a propósito: GHL guarda la lista de herramientas
 // al conectar el MCP y no se entera de las nuevas, así que un agente ya conectado no la vería. `abrir_corrida` la llama
@@ -14,6 +16,7 @@
 import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { ambitoDelInquilino, type InquilinoDelMcp } from '../mcp/inquilino.ts';
 import { origenPublico } from '../mcp/oauth.ts';
+import { vigente } from './enviar.ts';
 import { tokenDelOnboarding, type DestinoDelOnboarding } from './token.ts';
 
 /** El onboarding de ARIA, que sigue siendo welcome. */
@@ -31,5 +34,7 @@ export async function enlaceDelOnboardingDeLaCorrida(inquilino: InquilinoDelMcp,
     datos().selectFrom('corridas_de_agente').select(['contacto_id', 'cuenta_id']).where('id', '=', corridaId).executeTakeFirst(),
   );
   if (!fila?.contacto_id) return null;
-  return enlaceDeActivacion({ orgId: inquilino.orgId, cuentaId: fila.cuenta_id, contactoId: fila.contacto_id });
+  const d = { orgId: inquilino.orgId, cuentaId: fila.cuenta_id, contactoId: fila.contacto_id };
+  // La misma condición con que se abre: un enlace que no va a abrir no se le manda a nadie.
+  return (await vigente(d)) ? enlaceDeActivacion(d) : null;
 }

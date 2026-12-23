@@ -174,10 +174,10 @@ test('la base sólo acepta https sin espacios y hasta 500 caracteres', async () 
   assert.equal(await enlaceDe(cuentaB), 'https://pagina.ejemplo.com/b');
 });
 
-test('el cliente final ve la de su cuenta y no edita; la empresa ve las suyas sin la del comprador, y edita', async () => {
+test('el cliente final ve y edita la de su cuenta; la empresa ve las suyas sin la del comprador, y edita', async () => {
   const c = await leerRespuesta<{ paginas: Pagina[]; puedeEditar: boolean }>(await GET(pedirComo('/api/panel-mcp/captacion', tokenCliente)));
   assert.equal(c.estado, 200, JSON.stringify(c.cuerpo));
-  assert.equal(c.cuerpo.puedeEditar, false);
+  assert.equal(c.cuerpo.puedeEditar, true, 'el cliente final carga la de su cuenta (2026-12-23)');
   assert.deepEqual(
     c.cuerpo.paginas.map((p) => [p.cuentaId, p.enlace]),
     [[cuentaB, 'https://pagina.ejemplo.com/b']],
@@ -219,10 +219,14 @@ test('la empresa guarda (normalizado y auditado) y borra con null', async () => 
   assert.equal(await enlaceDe(cuentaA), null);
 });
 
-test('el cliente final no guarda, y nadie toca la cuenta de otra empresa ni la de un comprador', async () => {
+test('el cliente final guarda sólo la suya, y nadie toca la cuenta de otra empresa ni la de un comprador', async () => {
   const cliente = await PATCH(pedirComo('/api/panel-mcp/captacion', tokenCliente, { metodo: 'PATCH', cuerpo: { cuentaId: cuentaB, enlace: 'https://otra.ejemplo.com' } }));
-  assert.equal(cliente.status, 403, 'el cliente final guardó');
-  assert.equal(await enlaceDe(cuentaB), 'https://pagina.ejemplo.com/b');
+  assert.equal(cliente.status, 200, 'el cliente final no pudo guardar la suya');
+  assert.equal(await enlaceDe(cuentaB), 'https://otra.ejemplo.com/');
+  await admin.query(`update identidad.cuentas set pagina_de_captacion = 'https://pagina.ejemplo.com/b' where id = $1`, [cuentaB]);
+  const laDeLaEmpresa = await PATCH(pedirComo('/api/panel-mcp/captacion', tokenCliente, { metodo: 'PATCH', cuerpo: { cuentaId: cuentaA, enlace: 'https://otra.ejemplo.com' } }));
+  assert.equal(laDeLaEmpresa.status, 404, 'el cliente final tocó la cuenta de la empresa');
+  assert.equal(await enlaceDe(cuentaA), null);
 
   // Sin `cuentas.editar`, aunque vea todas las cuentas: el portero pide ALGUNA de su lista, así que con
   // `['mcp.usar', 'cuentas.editar']` este pasaría.

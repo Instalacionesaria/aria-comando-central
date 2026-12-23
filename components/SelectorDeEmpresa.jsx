@@ -40,7 +40,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { pedir } from '../lib/http/cliente.ts';
 import { usarCierreDeMenu } from '../lib/menu.ts';
 
-export default function SelectorDeEmpresa({ sesion }) {
+/* `alEntrarAlCliente(cuentaId, orgId)`, opcional (2026-12-23): con él, debajo de cada empresa van sus clientes (el nivel 3)
+   para entrar a uno. Sólo lo pasa la barra del panel de ARIA MCP; devuelve el motivo si no se pudo. */
+export default function SelectorDeEmpresa({ sesion, alEntrarAlCliente = null }) {
   const [abierto, setAbierto] = useState(false);
   const [lista, setLista] = useState(null);
   const [causa, setCausa] = useState(null);
@@ -91,6 +93,19 @@ export default function SelectorDeEmpresa({ sesion }) {
        vieja y media con la nueva es peor que esperar un segundo. */
     window.location.reload();
   }, []);
+
+  const entrar = useCallback(
+    async (cuentaId, orgId) => {
+      setYendo(cuentaId);
+      setCausa(null);
+      const error = await alEntrarAlCliente(cuentaId, orgId);
+      if (error) {
+        setYendo(null);
+        setCausa(error);
+      }
+    },
+    [alEntrarAlCliente],
+  );
 
   const nombre = sesion?.organizacion?.nombre ?? '—';
   const mirando = Boolean(sesion?.mirandoOtraOrganizacion);
@@ -175,7 +190,7 @@ export default function SelectorDeEmpresa({ sesion }) {
 
           {(lista ?? []).map((o) => {
             const aqui = o.id === sesion?.organizacion?.id;
-            return (
+            const laEmpresa = (
               <button
                 key={o.id}
                 type="button"
@@ -197,6 +212,23 @@ export default function SelectorDeEmpresa({ sesion }) {
                 ) : null}
               </button>
             );
+            if (!alEntrarAlCliente || !o.activa || !o.clientes?.length) return laEmpresa;
+            return [
+              laEmpresa,
+              ...o.clientes.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="mp-item mp-cliente"
+                  role="menuitem"
+                  disabled={yendo !== null || c.id === sesion?.cuentas?.activa}
+                  onClick={() => void entrar(c.id, aqui ? null : o.id)}
+                >
+                  <span className="para-lectores">Cliente de {o.nombre}: </span>
+                  {c.nombre}
+                </button>
+              )),
+            ];
           })}
 
           {lista !== null && lista.length === 0 && !causa ? (

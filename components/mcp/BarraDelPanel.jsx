@@ -1,19 +1,22 @@
 'use client';
 
 /* La barra de la izquierda del panel (F0; compartida desde la tanda G del nivel 2, 2026-12-18): el logotipo, el selector
- * de empresa (sólo la plataforma), las pestañas y el menú de la cuenta. La usan `/mcp` (`PanelMcp.jsx`) y `/welcome`
+ * de empresa (sólo la plataforma), los clientes de la empresa (ARIA y la empresa, 2026-12-23), las pestañas y el menú de la cuenta. La usan `/mcp` (`PanelMcp.jsx`) y `/welcome`
  * (`components/welcome/Welcome.jsx`).
  *
  * Las pestañas, en este orden:
- *   · «ARIA MCP», si la sesión tiene la sección `mcp` (todos menos el comprador, que por ahora sólo tiene su Welcome);
+ *   · «ARIA MCP», si la sesión tiene la sección `mcp`;
  *   · «Welcome», debajo, sólo si la sesión tiene un Welcome (`tieneWelcome`: el vínculo del comprador, decidido en el
- *     servidor). Ninguna otra persona la ve, aunque tenga la sección.
+ *     servidor), o si ARIA o la empresa entraron a un cliente que lo tiene (para mirarlo). Nadie más la ve.
  *
  * La pestaña de la página abierta es un botón marcado (`aria-current`); las otras, enlaces: cambiar de página es una
  * navegación completa, y el proxy y la guarda vuelven a mirar la sesión. */
 
 import MenuDeUsuario from '../MenuDeUsuario.jsx';
 import SelectorDeEmpresa from '../SelectorDeEmpresa.jsx';
+import ClienteEnLaBarra from './ClienteEnLaBarra.jsx';
+import { clienteQueSeMira } from '../../lib/foco.ts';
+import { entrarAlCliente } from '../../lib/panelMcp/entrar.ts';
 
 /** Las pestañas que ve la sesión, en orden. En `/mcp`, la suya siempre (como antes de la tanda G). */
 export function pestanasDeLaBarra(sesion, actual) {
@@ -21,7 +24,7 @@ export function pestanasDeLaBarra(sesion, actual) {
   if (actual === 'mcp' || (sesion?.secciones ?? []).some((s) => s.clave === 'mcp')) {
     lista.push({ clave: 'mcp', nombre: 'ARIA MCP', camino: '/mcp', icono: 'M5 12h4M15 12h4M9 8v8M15 8v8M9 12h6' });
   }
-  if (sesion?.tieneWelcome === true) {
+  if (sesion?.tieneWelcome === true || (sesion?.cuentas && clienteQueSeMira(sesion.cuentas)?.esDeComprador === true)) {
     lista.push({ clave: 'welcome', nombre: 'Welcome', camino: '/welcome', icono: 'M5 5h14v14H5zM9 10h6M9 14h4' });
   }
   return lista;
@@ -37,9 +40,10 @@ export default function BarraDelPanel({ sesion, actual }) {
       </div>
       {esDeLaPlataforma ? (
         <div className="mcp-empresa">
-          <SelectorDeEmpresa sesion={sesion} />
+          <SelectorDeEmpresa sesion={sesion} alEntrarAlCliente={entrarAlCliente} />
         </div>
       ) : null}
+      <ClienteEnLaBarra sesion={sesion} />
       <div className="mcp-pestanas">
         <span className="nb-rotulo">PANEL</span>
         {pestanas.map((p) => {

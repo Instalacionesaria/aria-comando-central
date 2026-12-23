@@ -8,7 +8,8 @@
 //
 //   · la empresa ve las corridas de sus cuentas, con el motivo de la que falló — mutación: sin el ámbito;
 //   · la ficha de una corrida es su HTML, y la de otra empresa no existe (404) — mutación: buscar sin el ámbito;
-//   · el cliente final recibe 403 en las tres rutas — mutación: quitar la barrera de `limitado`;
+//   · una persona limitada a la cuenta DE LA EMPRESA recibe 403 en las tres rutas — mutación: quitar la barrera. El
+//     cliente final, en su propia cuenta, sí las ve desde el 2026-12-23 (535);
 //   · «¿está todo listo?» dice qué falta: sin campos, sin cuadrante, sin token y sin MCP, cada uno en falta.
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -147,7 +148,7 @@ test('la ficha es el HTML de la corrida, y la de otra empresa no existe', async 
   assert.equal(otra.status, 404, 'leyó la ficha de otra empresa');
 });
 
-test('el cliente final no ve corridas, fichas ni la revisión', async () => {
+test('una persona limitada a la cuenta de la empresa no ve corridas, fichas ni la revisión', async () => {
   assert.equal((await corridas(pedirComo('/api/panel-mcp/corridas', tokenCliente))).status, 403);
   assert.equal((await ficha(pedirComo(`/api/panel-mcp/corridas/${deLaEmpresa}/ficha`, tokenCliente), ctx(deLaEmpresa))).status, 403);
   const req = await requisitos(pedirComo('/api/panel-mcp/requisitos', tokenCliente, { metodo: 'POST', cuerpo: { cuentaId: cuenta } }));

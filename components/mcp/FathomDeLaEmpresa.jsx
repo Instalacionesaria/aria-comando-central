@@ -8,7 +8,9 @@
  * calendario del snapshot.
  *
  * La dirección sólo la ve quien carga credenciales: lleva la clave que deja pasar al webhook. El secreto nunca vuelve;
- * se ve sólo si está cargado. ARIA no ve este bloque: su Fathom está en Vercel. */
+ * se ve sólo si está cargado. ARIA no ve este bloque: su Fathom está en Vercel.
+ *
+ * Con `cuentaId` es el de un CLIENTE (la 150, 2026-12-23): lo mismo, con la dirección de su cuenta y guardado en ella. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
@@ -21,10 +23,11 @@ const ESTADOS = {
 
 function motivo(r) {
   if (r.tipo === 'rechazado') return r.detalle ?? `El servidor respondió ${r.estado} · ${r.codigo}.`;
-  return 'No se pudo contactar al servidor. No se guardó nada.';
+  return 'No llegó la respuesta del servidor. Recarga la página para ver si se guardó.';
 }
 
-export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar }) {
+export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar, cuentaId = null, titulo = 'Fathom de la empresa' }) {
+  const id = cuentaId ?? 'empresa';
   const [editando, setEditando] = useState(false);
   const [secreto, setSecreto] = useState('');
   const [sufijo, setSufijo] = useState(fathom.sufijo ?? '');
@@ -63,7 +66,10 @@ export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar }) {
       return;
     }
     setOcupado(true);
-    const r = await pedir('/api/admin/credenciales', { metodo: 'PUT', cuerpo });
+    const r =
+      cuentaId === null
+        ? await pedir('/api/admin/credenciales', { metodo: 'PUT', cuerpo })
+        : await pedir('/api/panel-mcp/integracion', { metodo: 'PUT', cuerpo: { cuentaId, ...cuerpo } });
     setOcupado(false);
     if (r.tipo !== 'datos') {
       setAviso({ tipo: 'mal', texto: motivo(r) });
@@ -72,14 +78,14 @@ export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar }) {
     setSecreto('');
     setAviso({ tipo: 'bien', texto: 'Guardado.' });
     alGuardar();
-  }, [alGuardar, fathom.sufijo, secreto, sufijo]);
+  }, [alGuardar, cuentaId, fathom.sufijo, secreto, sufijo]);
 
   /* Ordenado (2026-12-21): qué hace, y debajo los tres pasos con su acción en el mismo paso (la dirección con «Copiar» en
      el 2, el secreto con su botón en el 3). */
   return (
     <div className="mcp-cuenta">
       <div className="mcp-cuenta-cabeza">
-        <span className="mcp-cuenta-nombre">Fathom de la empresa</span>
+        <span className="mcp-cuenta-nombre">{titulo}</span>
         <span className={`chip ${estado.clase}`}>{estado.texto}</span>
       </div>
       <p className="aj-ayuda">
@@ -94,7 +100,7 @@ export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar }) {
             Pega esta dirección. En «Triggered for», las grabaciones compartidas con el equipo, y marca «Include transcript».
             <div className="mcp-copiable">
               <input
-                id="fathomDireccion"
+                id={`fathomDireccion-${id}`}
                 aria-label="Dirección del webhook de Fathom"
                 ref={campo}
                 type="text"
@@ -128,9 +134,9 @@ export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar }) {
         <div className="mcp-editar">
           <div className="aj-fila">
             <div className="fd-campo">
-              <label htmlFor="fathomSecreto">Secreto del webhook</label>
+              <label htmlFor={`fathomSecreto-${id}`}>Secreto del webhook</label>
               <input
-                id="fathomSecreto"
+                id={`fathomSecreto-${id}`}
                 type="password"
                 autoComplete="off"
                 placeholder={fathom.estado === 'activa' ? 'Déjalo vacío para no cambiarlo' : 'whsec_…'}
@@ -139,8 +145,8 @@ export default function FathomDeLaEmpresa({ fathom, puedeEditar, alGuardar }) {
               />
             </div>
             <div className="fd-campo">
-              <label htmlFor="fathomSufijo">Sufijo del título</label>
-              <input id="fathomSufijo" type="text" maxLength={40} placeholder="ARIA" value={sufijo} onChange={(e) => setSufijo(e.target.value)} />
+              <label htmlFor={`fathomSufijo-${id}`}>Sufijo del título</label>
+              <input id={`fathomSufijo-${id}`} type="text" maxLength={40} placeholder="ARIA" value={sufijo} onChange={(e) => setSufijo(e.target.value)} />
             </div>
           </div>
           <div className="fd-acciones">

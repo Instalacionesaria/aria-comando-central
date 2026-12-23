@@ -64,11 +64,12 @@ import { leerElToken, type DestinoDelOnboarding } from '../onboarding/token.ts';
 import { vigente } from '../onboarding/enviar.ts';
 
 /**
- * Las pestañas del comprador: sólo su Welcome (G2), por ahora lo único que ve. Con el rol `usuario` (restringido por
+ * Las pestañas del comprador: su Welcome (G2) y, desde el 2026-12-23, el panel de ARIA MCP de su cuenta, igual al de una
+ * empresa (`lib/panelMcp/alcance.ts`). Con el rol `usuario` (restringido por
  * pestañas) una persona sin ninguna no ve nada, y el disparador de n8n trata el «`usuario` sin pestañas» como un alta a
  * completar: por eso va al menos ésta. La base la acepta desde la 146 (`usuarios_secciones_seccion_check`).
  */
-export const SECCIONES_DEL_COMPRADOR: readonly string[] = ['welcome'];
+export const SECCIONES_DEL_COMPRADOR: readonly string[] = ['mcp', 'welcome'];
 
 /** El rol del comprador: el restringido por pestañas, sin nada de la plataforma (lo exige la base, 087). */
 export const ROL_DEL_COMPRADOR = 'usuario';
@@ -170,6 +171,20 @@ async function frenado(db: Trx, ip: string | null, contactoId: string): Promise<
     .where(sql<boolean>`(${ip === null ? sql`false` : sql`ip = ${ip}`} or detalle->>'contacto' = ${contactoId})`)
     .executeTakeFirst();
   return Number(f?.n ?? 0) >= TOPE_DE_RECHAZOS;
+}
+
+/**
+ * La zona horaria con la que nace la cuenta del comprador: la de la cuenta que le vendió. Sin ella quedaría en UTC, y las
+ * citas de la tarde de sus leads se correrían un día sin ningún error (`lib/negocio/zonas.ts`).
+ */
+async function zonaDeLaVendedora(db: Trx, d: DestinoDelOnboarding): Promise<string> {
+  const f = await db
+    .selectFrom('cuentas')
+    .select('zona_horaria')
+    .where('org_id', '=', d.orgId)
+    .where('id', '=', d.cuentaId)
+    .executeTakeFirstOrThrow();
+  return f.zona_horaria;
 }
 
 /** El slug libre de la empresa para la cuenta nueva, como el alta de clientes (`crearCuenta`). */
@@ -280,11 +295,11 @@ async function unaActivacion(
 
     const nombre = lead.nombre ?? correo.slice(0, MAXIMO_DEL_NOMBRE);
 
-    // 1 · La cuenta de nivel 3, dentro de la empresa que le vendió. Sin subcuenta del CRM (no tiene una): sólo la usa el
-    //     Welcome, y lo que la sincronización recorre son las cuentas con `crm_cuenta_id`.
+    // 1 · La cuenta de nivel 3, dentro de la empresa que le vendió. Sin subcuenta del CRM: la conecta después, en su
+    //     panel, y lo que la sincronización recorre son las cuentas con `crm_cuenta_id`.
     const cuenta = await db
       .insertInto('cuentas')
-      .values({ org_id: d.orgId, nombre, slug: await slugLibre(db, d.orgId, nombre) })
+      .values({ org_id: d.orgId, nombre, slug: await slugLibre(db, d.orgId, nombre), zona_horaria: await zonaDeLaVendedora(db, d) })
       .returning('id')
       .executeTakeFirstOrThrow();
 
@@ -409,7 +424,7 @@ export async function vincularConSesion(token: string, sesion: SesionQueVincula)
         const nombre = lead.nombre ?? (suyo ?? 'Comprador').slice(0, MAXIMO_DEL_NOMBRE);
         const cuenta = await db
           .insertInto('cuentas')
-          .values({ org_id: d.orgId, nombre, slug: await slugLibre(db, d.orgId, nombre) })
+          .values({ org_id: d.orgId, nombre, slug: await slugLibre(db, d.orgId, nombre), zona_horaria: await zonaDeLaVendedora(db, d) })
           .returning('id')
           .executeTakeFirstOrThrow();
         await db
@@ -419,6 +434,12 @@ export async function vincularConSesion(token: string, sesion: SesionQueVincula)
         await db
           .insertInto('compradores')
           .values({ org_id: d.orgId, cuenta_id: cuenta.id, cuenta_vendedora_id: d.cuentaId, contacto_id: d.contactoId })
+          .execute();
+        // Las pestañas de un comprador, por si activó el primero cuando sólo se daba el Welcome, o lo dieron de alta a mano.
+        await db
+          .insertInto('usuarios_secciones')
+          .values(SECCIONES_DEL_COMPRADOR.map((seccion) => ({ usuario_id: sesion.usuarioId, seccion, concedida_por: null })))
+          .onConflict((oc) => oc.columns(['usuario_id', 'seccion']).doNothing())
           .execute();
         await db.updateTable('sesiones').set({ cuenta_activa: cuenta.id }).where('id', '=', sesion.sesionId).execute();
         // La auditoría, en esta misma transacción y con la persona como autora: no la dio de alta nadie de la empresa.

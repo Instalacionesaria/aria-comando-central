@@ -532,8 +532,15 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // (desde la tanda G; antes, la del token firmado del enlace).
   'lib/onboarding/enviar.ts',
   // El Welcome de la sesión (tanda G, G2): lee de identidad el vínculo del comprador (`compradores`, 145) para las cuentas
-  // que la sesión ya ve. Sólo lee, y sólo para el cliente final de su propia empresa.
+  // que la sesión ya ve. Sólo lee: el del cliente final en su propia empresa y, para mirarlo, el del cliente al que
+  // entraron ARIA o la empresa (2026-12-23).
   'lib/welcome/vinculo.ts',
+  // Los clientes de la empresa en el panel (2026-12-23): lee el vínculo de compra de las cuentas que la sesión ya ve.
+  'lib/panelMcp/clientes.ts',
+  // Cargar la integración de la cuenta de un cliente (2026-12-23): su token, su subcuenta y su Fathom, en
+  // `cuentas_credenciales` y `cuentas`. Sólo la cuenta que la ruta comprobó entre las del panel de la sesión, con la
+  // organización en cada `where`; la subcuenta, sólo si su token la abre en GoHighLevel (o si es ARIA).
+  'lib/panelMcp/integracionDelCliente.ts',
   // La activación del Welcome del comprador (tanda G, 145): crea en identidad la cuenta de nivel 3, el usuario limitado a
   // ella, el vínculo con el lead, la auditoría y la sesión, en una transacción. Sólo para la empresa, la cuenta y el lead
   // que dice el token firmado (comparado en la ruta antes de tocar la base), y sólo si siguen activos y no es la principal.
@@ -578,6 +585,10 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
  * defiende para la escotilla.
  */
 export const CRUZAN_LOS_DOS_DOMINIOS: readonly string[] = [
+  /* Los clientes de la empresa en el panel (2026-12-23). **Qué queda a medias si la segunda mitad falla: NADA**: sólo lee.
+     De identidad, el vínculo de compra; de negocio, si el Welcome empezó o se envió. Si una falla, la ruta responde el
+     error y no una lista a medias. */
+  'lib/panelMcp/clientes.ts',
   /* El onboarding del comprador (tanda F, 2026-12-17). **Qué queda a medias si la segunda mitad falla: nada que haya que
      deshacer.** De identidad sólo LEE (la cuenta y su acceso a GHL). La escritura de negocio va PRIMERO y es una sola: las
      respuestas y la ficha de cliente 2. Después se escribe en GHL; si eso falla, el resultado queda en `en_ghl` y el panel

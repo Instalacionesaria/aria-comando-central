@@ -9,10 +9,14 @@
 // también las de sus compradores, y ESO no la vuelve compradora. Y sólo en su propia empresa: una sesión mirando otra
 // organización no tiene Welcome.
 //
+// Con una excepción de LECTURA (2026-12-23): ARIA y la empresa, cuando ENTRAN a un cliente, ven el Welcome de ese cliente
+// sin poder tocarlo (`welcomeDelClienteQueSeMira`). Sólo lo usa el `GET`; guardar y enviar siguen pidiendo el vínculo propio.
+//
 // Sólo lee identidad. Que la empresa y la cuenta vendedora sigan activas lo vuelve a mirar `lib/onboarding/enviar.ts`
 // (`vigente`) cada vez que abre, guarda o envía.
 
 import { conIdentidad } from '../datos/capa.ts';
+import { clienteQueSeMira } from '../foco.ts';
 import type { Contexto } from '../autorizacion/sesion.ts';
 import type { DestinoDelOnboarding } from '../onboarding/token.ts';
 
@@ -39,6 +43,25 @@ export async function vinculoDeLaSesion(sesion: SesionDelComprador): Promise<Des
       .execute(),
   );
   const f = filas.find((x) => x.cuenta_id === sesion.cuentas.activa) ?? filas[0];
+  return f ? { orgId: sesion.orgEfectiva, cuentaId: f.cuenta_vendedora_id, contactoId: f.contacto_id } : null;
+}
+
+/**
+ * El Welcome del cliente al que ARIA o la empresa entraron (la cuenta enfocada), o `null` si no entraron a ninguno o esa
+ * cuenta no nació de una compra. Sólo para mirar: quien llama tiene que responderlo sin dejar editar. La cuenta sale de
+ * las que la sesión ve, en la empresa que está mirando; nunca de algo que mande el navegador.
+ */
+export async function welcomeDelClienteQueSeMira(sesion: SesionDelComprador): Promise<DestinoDelOnboarding | null> {
+  const cliente = clienteQueSeMira(sesion.cuentas);
+  if (!cliente) return null;
+  const f = await conIdentidad((db) =>
+    db
+      .selectFrom('compradores')
+      .select(['cuenta_vendedora_id', 'contacto_id'])
+      .where('org_id', '=', sesion.orgEfectiva)
+      .where('cuenta_id', '=', cliente.id)
+      .executeTakeFirst(),
+  );
   return f ? { orgId: sesion.orgEfectiva, cuentaId: f.cuenta_vendedora_id, contactoId: f.contacto_id } : null;
 }
 

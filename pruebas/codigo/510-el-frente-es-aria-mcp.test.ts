@@ -73,14 +73,14 @@ test('después de entrar se va al panel, salvo que el destino ya sea el panel', 
   assert.equal(destinoTrasEntrar('/welcome'), '/welcome');
 });
 
-test('el Welcome es una sección propia, del cliente final, y la única que la activación concede', () => {
+test('el Welcome es una sección propia, del cliente final, y la activación la concede junto con el panel', () => {
   const seccion = SECCIONES.find((s) => s.clave === 'welcome');
   assert.ok(seccion, 'no hay sección welcome');
   assert.equal(seccion.capacidadRequerida, 'mcp.usar');
   assert.equal(seccion.menu, undefined, 'el Welcome tiene su página y la barra del panel');
   assert.ok(SECCIONES_DEL_CLIENTE.has('welcome'), 'el comprador no tendría ninguna pantalla');
   const activar = sinComentarios(readFileSync(join(RAIZ, 'lib/welcome/activar.ts'), 'utf8'));
-  assert.match(activar, /SECCIONES_DEL_COMPRADOR: readonly string\[\] = \['welcome'\];/, 'la activación no concede (sólo) el Welcome');
+  assert.match(activar, /SECCIONES_DEL_COMPRADOR: readonly string\[\] = \['mcp', 'welcome'\];/, 'la activación no concede (sólo) el panel y el Welcome');
   const migracion = readFileSync(join(RAIZ, 'db/migraciones/146_la_pestana_del_welcome.sql'), 'utf8');
   assert.match(migracion, /'mcp',\s*'welcome'\s*\)\);/, 'el check de la base no acepta la pestaña del Welcome');
   // Quien sólo tiene el Welcome y llega a `/mcp` (la entrada lleva ahí) va a su Welcome, con un literal.

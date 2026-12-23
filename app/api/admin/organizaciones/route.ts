@@ -35,7 +35,7 @@ import { exigir } from '../../../../lib/autorizacion/portero.ts';
 import { mensajeDeDisparador, ok, rechazo } from '../../../../lib/autorizacion/respuesta.ts';
 import { conIdentidad } from '../../../../lib/datos/capa.ts';
 import { auditarAdministracion } from '../../../../lib/autenticacion/auditoria.ts';
-import { listarOrganizaciones } from '../../../../lib/administracion/organizaciones.ts';
+import { clientesPorEmpresa, listarOrganizaciones } from '../../../../lib/administracion/organizaciones.ts';
 
 /**
  * A qué pantalla pertenece el `GET`. Es un `export`, no un comentario.
@@ -95,7 +95,12 @@ export async function GET(peticion: Request): Promise<Response> {
   // barrera es `organizaciones.listar`, que solo tiene el rol de plataforma. Ponerla en el
   // servidor la convirtió en algo que puede dejar a alguien sin salida, y el `03` § 5 ya
   // estableció que un estado sin salida es un defecto.
-  const organizaciones = await conIdentidad(async (db) => listarOrganizaciones(db));
+  const organizaciones = await conIdentidad(async (db) => {
+    const lista = await listarOrganizaciones(db);
+    // Sus clientes (el nivel 3), para entrar a uno desde la lista de empresas.
+    const clientes = await clientesPorEmpresa(db);
+    return lista.map((o) => ({ ...o, clientes: clientes.get(o.id) ?? [] }));
+  });
   return ok({ organizaciones });
 }
 

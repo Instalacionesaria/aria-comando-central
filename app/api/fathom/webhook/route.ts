@@ -41,7 +41,10 @@
 //      lead, en la por omisión). Su equipo son sus usuarios, el título de venta termina en SU sufijo, y «asistio» se pone
 //      en el GHL de la cuenta del lead, con su token. La transacción ve la organización entera (`cuentas: '*'`).
 //
-// Sin `?empresa=`, todo sigue como en la 116: ARIA no cambia.
+// Con `?cuenta=[cuenta]&clave=[…]` la grabación es de UN CLIENTE de una empresa (la 150, 2026-12-23): lo mismo, con el
+// secreto, el sufijo y el equipo de esa cuenta, y con el ámbito de esa sola cuenta: el lead se busca y todo se guarda ahí.
+//
+// Sin `?empresa=` ni `?cuenta=`, todo sigue como en la 116: ARIA no cambia.
 //
 // ═══════════════════════════════════════════════════════════════════════════════
 // 200 SIEMPRE, SALVO QUE NUESTRA BASE NO ESTÉ
@@ -67,7 +70,9 @@ import {
 import {
   MAXIMO_DE_CUENTAS_EN_GHL,
   clavesDeLaDireccion,
+  clavesDeLaDireccionDelCliente,
   fathomDeLaEmpresa,
+  fathomDelCliente,
   type FathomDeLaEmpresa,
 } from '../../../../lib/fathom/deLaEmpresa.ts';
 
@@ -119,8 +124,17 @@ export async function POST(peticion: Request): Promise<Response> {
   // ── 0 · ¿De una empresa? Su dirección se comprueba sin tocar la base ──
   const url = new URL(peticion.url);
   const empresa = url.searchParams.get('empresa');
-  if (empresa !== null) {
-    const claves = clavesDeLaDireccion(empresa, url.searchParams.get('clave') ?? '');
+  const cliente = url.searchParams.get('cuenta');
+  const deFuera = empresa !== null || cliente !== null;
+  if (deFuera) {
+    const clave = url.searchParams.get('clave') ?? '';
+    // Con las dos, ninguna: el panel nunca arma una dirección así.
+    const claves =
+      empresa !== null && cliente !== null
+        ? null
+        : empresa !== null
+          ? clavesDeLaDireccion(empresa, clave)
+          : clavesDeLaDireccionDelCliente(cliente!, clave);
     if (!claves || !coincide(claves.dada, claves.esperada)) {
       console.warn('fathom/webhook: la dirección de empresa no es válida.');
       return rechazo('sin_permiso');
@@ -128,7 +142,7 @@ export async function POST(peticion: Request): Promise<Response> {
   }
 
   // ── 1 · El secreto y las cabeceras, sin leer el cuerpo ──
-  if (empresa === null && secretosDeFathom().length === 0) {
+  if (!deFuera && secretosDeFathom().length === 0) {
     console.error('fathom/webhook: FATHOM_SECRETO_WEBHOOK no está definido (o ninguno empieza con whsec_): se rechaza todo.');
     return rechazo('sin_permiso');
   }
@@ -159,9 +173,9 @@ export async function POST(peticion: Request): Promise<Response> {
   // ── 3 · La firma: ARIA, antes de tocar la base; una empresa, con su secreto (su dirección ya se comprobó en el 0) ──
   let deLaEmpresa: FathomDeLaEmpresa | null = null;
   let secretos: string[];
-  if (empresa !== null) {
+  if (deFuera) {
     try {
-      deLaEmpresa = await conIdentidad((db) => fathomDeLaEmpresa(db, empresa));
+      deLaEmpresa = await conIdentidad((db) => (empresa !== null ? fathomDeLaEmpresa(db, empresa) : fathomDelCliente(db, cliente!)));
     } catch (e) {
       if (esFallaDeLaBase(e)) {
         console.error('fathom/webhook: la base no responde; Fathom va a reintentar.');
@@ -170,7 +184,7 @@ export async function POST(peticion: Request): Promise<Response> {
       throw e;
     }
     if (!deLaEmpresa) {
-      console.warn('fathom/webhook: la empresa no está activa o no cargó el secreto de su Fathom.');
+      console.warn('fathom/webhook: la empresa (o el cliente) no está activa o no cargó el secreto de su Fathom.');
       return rechazo('sin_permiso');
     }
     secretos = deLaEmpresa.secretos;
@@ -226,18 +240,22 @@ export async function POST(peticion: Request): Promise<Response> {
       const miembros: MiembroDelEquipo[] = usuarios.flatMap((u) => (u.email ? [{ id: u.id, email: u.email }] : []));
       return { orgId: principal.id, equipo: miembros };
     });
-    const porOmision = await porOmisionDe(orgId);
+    // Donde queda una recepción sin lead: la cuenta por omisión de la empresa; en el Fathom de un cliente, la suya.
+    const porOmision = deLaEmpresa?.cuentaDelCliente
+      ? ambitoDeUnCliente(orgId, deLaEmpresa.cuentaDelCliente)
+      : await porOmisionDe(orgId);
     // Las cuentas donde se busca al lead: ARIA, sólo la suya (como siempre); una empresa, todas sus cuentas activas, y
     // la llamada queda en la cuenta de SU lead (decisión del usuario del 2026-12-17). El ámbito de la transacción es
     // entonces la organización entera.
     const cuentas: CuentaDeFathom[] = deLaEmpresa ? deLaEmpresa.cuentas : [{ id: porOmision.cuentas[0], esPorOmision: true }];
-    const ambito: Ambito = deLaEmpresa ? { orgId, todaLaOrganizacion: true, cuentas: '*' } : porOmision;
+    const ambito: Ambito = deLaEmpresa && !deLaEmpresa.cuentaDelCliente ? { orgId, todaLaOrganizacion: true, cuentas: '*' } : porOmision;
     entrada = {
       cuentaId: porOmision.cuentas[0],
       reunion,
       webhookId: id,
       equipo,
       ...(deLaEmpresa ? { sufijo: deLaEmpresa.sufijo, cuentasDelLead: cuentas.map((c) => c.id) } : {}),
+      ...(deLaEmpresa?.cuentaDelCliente ? { origen: deLaEmpresa.cuentaDelCliente } : {}),
     };
     // El token de GHL de CADA cuenta, para el paso 6: se pide con el cliente, nunca «la de la empresa» a secas
     // (pruebas/codigo/277). Sólo lectura, salvo la auditoría que el resolver deja si no se descifra.
@@ -307,7 +325,7 @@ async function pasoEnGhl(
   });
   if (listos.length === 0) {
     const a = accesos.get(cuentas[0]?.id ?? '');
-    await anotarResultadoEnGhl(ambito, recordingId, `sin_acceso: ${a && a.tipo !== 'listo' ? a.que : 'ninguna cuenta con acceso'}`);
+    await anotarResultadoEnGhl(ambito, recordingId, `sin_acceso: ${a && a.tipo !== 'listo' ? a.que : 'ninguna cuenta con acceso'}`, entrada.origen);
     return r;
   }
 
@@ -351,7 +369,7 @@ async function pasoEnGhl(
       notas.push(`busqueda_recortada: ${listos.length - enGhl.length} cuenta(s) sin buscar en GHL (tope ${MAXIMO_DE_CUENTAS_EN_GHL})`);
     }
     actual = await conOrganizacion(ambito, () => guardarReunionDeFathom({ ...entrada, reprocesarSinLead: true }));
-    await anotarResultadoEnGhl(ambito, recordingId, notas.join(' · '));
+    await anotarResultadoEnGhl(ambito, recordingId, notas.join(' · '), entrada.origen);
   }
 
   if (actual.estado === 'guardada' && actual.contactoId) {
@@ -367,7 +385,7 @@ async function pasoEnGhl(
       }
     }
     if (texto.startsWith('etiqueta_fallo')) console.warn(`fathom/webhook: la grabación ${recordingId}: ${texto}`);
-    await anotarResultadoEnGhl(ambito, recordingId, texto);
+    await anotarResultadoEnGhl(ambito, recordingId, texto, entrada.origen);
   }
   return actual;
 }

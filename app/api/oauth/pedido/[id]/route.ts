@@ -4,6 +4,8 @@
 // equipo de ARIA, las de la empresa que está mirando (se cambia con el selector).
 
 import { exigir } from '../../../../../lib/autorizacion/portero.ts';
+// Las mismas cuentas que muestra el panel: con un cliente abierto, sólo la suya (2026-12-23).
+import { cuentasDelPanel } from '../../../../../lib/foco.ts';
 import { ok, rechazo } from '../../../../../lib/autorizacion/respuesta.ts';
 import { conIdentidad } from '../../../../../lib/datos/capa.ts';
 import { cuentasConectables, leerPedido, secretoDelSegundoFactor } from '../../../../../lib/mcp/autorizacion.ts';
@@ -23,7 +25,7 @@ export async function GET(peticion: Request, ctx: RouteContext<'/api/oauth/pedid
     if (!pedido) return null;
     return {
       ...pedido,
-      cuentas: await cuentasConectables(db, contexto.orgEfectiva, contexto.cuentas.visibles),
+      cuentas: await cuentasConectables(db, contexto.orgEfectiva, cuentasDelPanel(contexto.cuentas)),
       pideCodigo: (await secretoDelSegundoFactor(db, contexto.usuarioId)) !== null,
     };
   });

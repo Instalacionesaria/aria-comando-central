@@ -10,6 +10,7 @@
 
 import { sql } from 'kysely';
 import { conOrganizacion, datos } from '../datos/contexto.ts';
+import { ORIGEN_DE_LA_EMPRESA } from '../fathom/guardar.ts';
 
 /** Una corrida como la ve el panel: sin la entrada ni la salida, que pueden ser grandes. */
 export interface CorridaDelPanel {
@@ -28,8 +29,11 @@ export interface CorridaDelPanel {
 
 export const TOPE_DE_CORRIDAS = 50;
 
-/** Las últimas corridas del ámbito abierto, la más reciente primero. */
-export async function corridasDelPanel(): Promise<CorridaDelPanel[]> {
+/**
+ * Las últimas corridas del ámbito abierto, la más reciente primero. `sinLasCuentas`: las de los compradores de la empresa,
+ * que tienen su propio panel (2026-12-23); mezcladas, le gastaban el tope a las de la empresa.
+ */
+export async function corridasDelPanel(sinLasCuentas: readonly string[] = []): Promise<CorridaDelPanel[]> {
   {
     const { rows } = await sql<{
       id: string;
@@ -49,6 +53,7 @@ export async function corridasDelPanel(): Promise<CorridaDelPanel[]> {
              coalesce(c.salida ? 'html', false) as con_ficha
         from negocio.corridas_de_agente c
         left join negocio.contactos k on k.org_id = c.org_id and k.id = c.contacto_id
+       where not (c.cuenta_id = any(cast(${[...sinLasCuentas]} as uuid[])))
        order by c.abierta_el desc, c.id
        limit ${TOPE_DE_CORRIDAS}`.execute(datos());
     return rows.map((f) => ({
@@ -88,7 +93,7 @@ export interface LoDeLaCuenta {
   faltan: string[];
   /** Los leads con cuadrante que entraron en los últimos 30 días. */
   conCuadrante: number;
-  /** Las grabaciones de Fathom que llegaron a la cuenta en 30 días, y cuántas se guardaron en un lead (tanda F4). */
+  /** Las grabaciones que llegaron a la cuenta en 30 días por el Fathom pedido (el de la empresa, o el de ese cliente: 150), y cuántas se guardaron en un lead (tanda F4). */
   fathom30: number;
   fathomGuardadas30: number;
   /** Los onboardings que enviaron sus compradores, y cuántos no quedaron escritos en GHL (tanda F4). */
@@ -97,7 +102,7 @@ export interface LoDeLaCuenta {
 }
 
 /** Lo de negocio de una cuenta, dentro del ámbito de esa cuenta que abre la ruta. */
-export async function loDeLaCuenta(cuentaId: string): Promise<LoDeLaCuenta> {
+export async function loDeLaCuenta(cuentaId: string, origenDeFathom: string = ORIGEN_DE_LA_EMPRESA): Promise<LoDeLaCuenta> {
   {
     const { rows } = await sql<{
       campos: number;
@@ -128,9 +133,9 @@ export async function loDeLaCuenta(cuentaId: string): Promise<LoDeLaCuenta> {
                where k.cuenta_id = ${cuentaId}::uuid and k.cuadrante is not null
                  and coalesce(k.alta_en_el_crm, k.creado_el) > now() - interval '30 days') as con_cuadrante,
              (select count(*)::int from negocio.recepciones_de_fathom r
-               where r.cuenta_id = ${cuentaId}::uuid and r.recibido_el > now() - interval '30 days') as fathom30,
+               where r.cuenta_id = ${cuentaId}::uuid and r.origen = ${origenDeFathom} and r.recibido_el > now() - interval '30 days') as fathom30,
              (select count(*)::int from negocio.recepciones_de_fathom r
-               where r.cuenta_id = ${cuentaId}::uuid and r.recibido_el > now() - interval '30 days' and r.estado = 'guardada') as fathom_guardadas30,
+               where r.cuenta_id = ${cuentaId}::uuid and r.origen = ${origenDeFathom} and r.recibido_el > now() - interval '30 days' and r.estado = 'guardada') as fathom_guardadas30,
              (select count(*)::int from negocio.onboardings o where o.cuenta_id = ${cuentaId}::uuid and o.enviado_el is not null) as onboardings,
              (select count(*)::int from negocio.onboardings o
                where o.cuenta_id = ${cuentaId}::uuid and o.enviado_el is not null
@@ -231,7 +236,7 @@ export async function fathomDeLaEmpresa30(orgId: string): Promise<{ llegaron: nu
     const { rows } = await sql<{ llegaron: number; guardadas: number }>`
       select count(*)::int as llegaron, (count(*) filter (where r.estado = 'guardada'))::int as guardadas
         from negocio.recepciones_de_fathom r
-       where r.recibido_el > now() - interval '30 days'`.execute(datos());
+       where r.origen = 'empresa' and r.recibido_el > now() - interval '30 days'`.execute(datos());
     return rows[0] ?? { llegaron: 0, guardadas: 0 };
   });
 }

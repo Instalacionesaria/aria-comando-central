@@ -6,10 +6,11 @@
  * del panel. Cada sección se lee de arriba abajo como un paso a paso:
  *
  *   · «Conexiones e integraciones» — todos: la integración de GoHighLevel, el cascarón de cada agente (2026-12-15), la
- *     dirección para conectar el ARIA MCP, las conexiones y el estado de los agentes. Es lo único que ven la
- *     administración de una empresa (nivel 2) y el cliente final (nivel 3); con una sola sección no se dibuja el menú.
- *   · «Actividad» — ARIA y la empresa, no el cliente final (tanda E, 2026-12-16): «¿está todo listo?» por cuenta y las
- *     corridas de los agentes con su ficha.
+ *     dirección para conectar el ARIA MCP, las conexiones y el estado de los agentes. Con una sola sección no se dibuja
+ *     el menú.
+ *   · «Actividad» — ARIA, la empresa y el cliente final en su cuenta (tanda E, 2026-12-16; el cliente, desde el
+ *     2026-12-23): «¿está todo listo?» por cuenta y las corridas de los agentes con su ficha.
+ *   · «Clientes» — ARIA y la empresa (2026-12-23): las cuentas de nivel 3 y «Entrar».
  *   · «Instrucciones y skills» — sólo ARIA (`puedeAdministrarElMcp`): lo que recibe cada agente.
  *   · «Empresas» — sólo ARIA (tanda B, 2026-12-15): crear una empresa, editarla y entrar a ella.
  *   · «Personas» — ARIA y, desde la tanda B, la administración de la empresa (`puedeCrearPersonas` o
@@ -23,13 +24,18 @@
  * de las pestañas de un departamento (`.cd-pestanas`, `app/departamentos.css`). La barra de la izquierda es la de
  * `BarraDelPanel.jsx`, compartida con `/welcome` desde la tanda G.
  *
- * El comprador de una empresa (tanda G del nivel 2) por ahora sólo tiene su Welcome: si llega acá (la entrada lleva a
- * `/mcp`), se lo manda a `/welcome`. */
+ * EL PANEL DE UN CLIENTE (nivel 3, decisión del usuario del 2026-12-23): el mismo que el de una empresa sobre su cuenta,
+ * sin personas, empresas, clientes ni las preguntas del Welcome (es la cuenta final). Lo ve el cliente en la suya, y
+ * ARIA o la empresa cuando entran a él: `esElPanelDeUnCliente` (`lib/foco.ts`).
+ *
+ * Quien sólo tiene la pestaña del Welcome (un comprador activado antes de eso): si llega acá, se lo manda a `/welcome`. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSesion } from '../../app/sesion-contexto.tsx';
+import { administraLasSuyas, clienteQueSeMira, esElPanelDeUnCliente } from '../../lib/foco.ts';
 import BarraDelPanel from './BarraDelPanel.jsx';
 import Cascarones from './Cascarones.jsx';
+import Clientes from './Clientes.jsx';
 import Conectar from './Conectar.jsx';
 import Conexiones from './Conexiones.jsx';
 import Integracion from './Integracion.jsx';
@@ -53,16 +59,24 @@ export function seccionesDelPanel(sesion) {
       bajada: 'Sigue los pasos en orden para que tus agentes de GoHighLevel trabajen con ARIA.',
     },
   ];
-  // La actividad de los agentes: ARIA y la empresa, no el cliente final (tanda E, 2026-12-16).
-  if (sesion && sesion.cuentas?.limitado !== true) {
+  // El panel de un cliente (el suyo, o el de uno al que se entró): lo mismo que una empresa, menos lo que sigue abajo.
+  const deUnCliente = sesion?.cuentas ? esElPanelDeUnCliente(sesion.cuentas) : true;
+  // La actividad de los agentes: ARIA, la empresa y el cliente final que administra lo suyo.
+  if (sesion && (sesion.cuentas?.limitado !== true || administraLasSuyas(sesion.cuentas))) {
     lista.push({
       clave: 'actividad',
       nombre: 'Actividad',
       bajada: 'Qué hicieron tus agentes y si a cada cuenta le falta algo para que trabajen.',
     });
   }
-  // Las preguntas del Welcome (149): cada empresa, las suyas. ARIA no: su Welcome es welcome.ariaia.com.
-  if (sesion && sesion.cuentas?.limitado !== true && sesion.organizacion?.esPrincipal !== true) {
+  if (deUnCliente) return lista;
+  // Las preguntas del Welcome (149) y los clientes: cada empresa, los suyos. ARIA no: sus clientes son las empresas.
+  if (sesion && sesion.organizacion?.esPrincipal !== true) {
+    lista.push({
+      clave: 'clientes',
+      nombre: 'Clientes',
+      bajada: 'Las cuentas de tus clientes. Entra a una para ver el mismo panel que ve tu cliente y ayudarle a conectar lo suyo.',
+    });
     lista.push({
       clave: 'preguntas',
       nombre: 'Welcome',
@@ -117,6 +131,13 @@ export default function PanelMcp() {
   const clavesJuntas = claves.join(' ');
 
   // Arranca en la primera y, ya en el navegador, toma la del `#`: así el HTML del servidor y el primer dibujo coinciden.
+  const deUnCliente = sesion?.cuentas ? esElPanelDeUnCliente(sesion.cuentas) : true;
+  // De quién es lo que se ve: el cliente al que se entró, la cuenta del cliente final, o la empresa.
+  const deQuien =
+    (sesion?.cuentas ? clienteQueSeMira(sesion.cuentas)?.nombre : null) ??
+    (sesion?.cuentas && administraLasSuyas(sesion.cuentas) && sesion.cuentas.visibles.length === 1 ? sesion.cuentas.visibles[0].nombre : null) ??
+    sesion?.organizacion?.nombre ??
+    '';
   const [abierta, setAbierta] = useState('conexiones');
   useEffect(() => {
     const lista = clavesJuntas.split(' ');
@@ -165,7 +186,7 @@ export default function PanelMcp() {
       <main className="mcp-main" aria-labelledby="mcpTitulo">
         <div className="mcp-contenido">
           <header className={`mcp-cabecera${secciones.length > 1 ? '' : ' sin-menu'}`}>
-            <span className="mcp-ceja">{sesion?.organizacion?.nombre ?? ''}</span>
+            <span className="mcp-ceja">{deQuien}</span>
             <h1 className="mcp-titulo" id="mcpTitulo">
               ARIA MCP
             </h1>
@@ -225,11 +246,19 @@ export default function PanelMcp() {
                 <Corridas sesion={sesion} />
               </Paso>
               {/* ARIA no: sus compradores van por welcome.ariaia.com y el n8n de Walter (tanda F4). */}
-              {sesion?.organizacion?.esPrincipal !== true ? (
+              {sesion?.organizacion?.esPrincipal !== true && !deUnCliente ? (
                 <Paso numero={3} titulo="Onboardings" ayuda="Los Welcome que enviaron los compradores de tus clientes, y si quedaron escritos en GoHighLevel. «Reintentar» vuelve a escribir los que fallaron; «Reabrir» deja que el comprador lo corrija (sin volver a disparar el Research); «Ver ficha 2» abre su ficha de cliente 2.">
                   <Onboardings sesion={sesion} />
                 </Paso>
               ) : null}
+            </div>
+          ) : null}
+
+          {claves.includes('clientes') ? (
+            <div className="mcp-seccion" id="mcpSeccion-clientes" role="tabpanel" aria-labelledby="mcpPestana-clientes" hidden={elegida.clave !== 'clientes'}>
+              <Paso numero={1} titulo="Tus clientes" ayuda="Cada cliente tiene su propio panel, igual al tuyo. «Entrar» te lleva ahí; para volver, usa el botón de la barra.">
+                <Clientes />
+              </Paso>
             </div>
           ) : null}
 
