@@ -14,6 +14,7 @@ import { pedir } from '../../lib/http/cliente.ts';
 import { ZONAS } from '../../lib/negocio/zonas.ts';
 import { entrarAlCliente } from '../../lib/panelMcp/entrar.ts';
 import Ventana from '../Ventana.jsx';
+import Revision from './Revision.jsx';
 
 function motivo(r) {
   if (r.tipo === 'rechazado') return r.detalle ?? `El servidor respondió ${r.estado} · ${r.codigo}.`;
@@ -30,10 +31,6 @@ export function slugDe(nombre) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
     .replace(/-+$/g, '');
-}
-
-function nombreDeZona(valor) {
-  return ZONAS.find((z) => z.valor === valor)?.nombre ?? valor;
 }
 
 /** Pasa la sesión a la empresa y vuelve a cargar el panel en la sección pedida. */
@@ -146,6 +143,7 @@ export function ListaDeEmpresas({ sesion, vuelta }) {
   const [empresas, setEmpresas] = useState(null);
   const [causa, setCausa] = useState(null);
   const [editando, setEditando] = useState(null);
+  const [revisando, setRevisando] = useState(null);
   const [propia, setPropia] = useState(0);
   const [aviso, setAviso] = useState(null);
 
@@ -184,14 +182,10 @@ export function ListaDeEmpresas({ sesion, vuelta }) {
           {empresas.map((e) => (
             <li className="row-i mcp-fila" key={e.id}>
               <span className="mcp-persona">
-                <span className="rn">
-                  {e.nombre}
-                  {e.esPrincipal ? <span className="mcp-cuenta-ceja"> · ARIA</span> : null}
-                </span>
-                <span className="mcp-persona-datos">
-                  {e.slug} · {e.zonaHoraria === 'UTC' ? 'sin zona horaria' : nombreDeZona(e.zonaHoraria)}
-                  {e.tieneCredencialDeCrm ? '' : ' · sin integración de GoHighLevel'}
-                </span>
+                <span className="rn">{e.nombre}</span>
+                {/* Sólo lo que distingue a una de otra (2026-12-23): si no está conectada, nada. El identificador y la zona
+                    horaria están en «Editar», y lo que le falta, en «Revisar». */}
+                {e.tieneCredencialDeCrm ? <span className="mcp-empresa-conectada">GoHighLevel conectado</span> : null}
                 {/* Sus clientes (el nivel 3, 2026-12-23): se entra a ellos desde acá, sin pasar por la empresa. */}
                 {e.activa && e.clientes?.length ? (
                   <span className="mcp-clientes-de">
@@ -230,6 +224,12 @@ export function ListaDeEmpresas({ sesion, vuelta }) {
                     Entrar
                   </button>
                 ) : null}
+                {/* Si tiene todo conectado, sin entrar a ella (2026-12-23). */}
+                {e.activa ? (
+                  <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setRevisando(e)}>
+                    Revisar
+                  </button>
+                ) : null}
                 {sesion?.puedeEditarEmpresas ? (
                   <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setEditando(e.id)}>
                     Editar
@@ -246,6 +246,17 @@ export function ListaDeEmpresas({ sesion, vuelta }) {
             {aviso}
           </div>
         </div>
+      ) : null}
+      {revisando ? (
+        <Revision
+          titulo={revisando.nombre}
+          // La de la empresa no trae su id en la lista: la ruta la busca cuando no se le manda ninguna.
+          cuentas={[{ id: 'empresa', nombre: revisando.nombre, esPorOmision: true }, ...(revisando.clientes ?? [])]}
+          revisar={(cuenta) =>
+            pedir(`/api/admin/organizaciones/${revisando.id}/revisar`, { metodo: 'POST', cuerpo: cuenta.esPorOmision ? {} : { cuentaId: cuenta.id } })
+          }
+          alCerrar={() => setRevisando(null)}
+        />
       ) : null}
       {empresa ? (
         <EditarEmpresa

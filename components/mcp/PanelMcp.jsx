@@ -9,7 +9,7 @@
  *     dirección para conectar el ARIA MCP, las conexiones y el estado de los agentes. Con una sola sección no se dibuja
  *     el menú.
  *   · «Actividad» — ARIA, la empresa y el cliente final en su cuenta (tanda E, 2026-12-16; el cliente, desde el
- *     2026-12-23): «¿está todo listo?» por cuenta y las corridas de los agentes con su ficha.
+ *     2026-12-23): las corridas de los agentes con su ficha. «¿Está todo listo?» se fue a Conexiones y a Empresas.
  *   · «Instrucciones y skills» — sólo ARIA (`puedeAdministrarElMcp`): lo que recibe cada agente.
  *   · «Empresas» — sólo ARIA (tanda B, 2026-12-15): crear una empresa, editarla y entrar a ella.
  *   · «Personas» — ARIA y, desde la tanda B, la administración de la empresa (`puedeCrearPersonas` o
@@ -37,7 +37,7 @@ import PasosDeConexion from './PasosDeConexion.jsx';
 import PreguntasDelWelcome from './PreguntasDelWelcome.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
 import Personas from './Personas.jsx';
-import { Corridas, Onboardings, Requisitos } from './Actividad.jsx';
+import { Corridas, Onboardings } from './Actividad.jsx';
 import { AltaDeEmpresa, ListaDeEmpresas } from './EmpresasDelPanel.jsx';
 import EditorDeInstrucciones from './EditorDeInstrucciones.jsx';
 import Paso from './Paso.jsx';
@@ -58,7 +58,7 @@ export function seccionesDelPanel(sesion) {
     lista.push({
       clave: 'actividad',
       nombre: 'Actividad',
-      bajada: 'Qué hicieron tus agentes y si a cada cuenta le falta algo para que trabajen.',
+      bajada: 'Qué hicieron tus agentes con cada lead, del primer contacto a la estrategia.',
     });
   }
   if (deUnCliente) return lista;
@@ -201,12 +201,9 @@ export default function PanelMcp() {
               <Paso numero={1} titulo="El recorrido de tus agentes" ayuda="Trabajan en este orden, del lead a la estrategia. Elige uno para ver sus corridas; «Ver ficha» abre lo que guardó.">
                 <Corridas sesion={sesion} />
               </Paso>
-              <Paso numero={2} titulo="¿Está todo listo?" ayuda="Por cada cuenta, lo que el snapshot y la integración tienen que traer. «Revisar» lo comprueba ahora.">
-                <Requisitos sesion={sesion} />
-              </Paso>
               {/* ARIA no: sus compradores van por welcome.ariaia.com y el n8n de Walter (tanda F4). */}
               {sesion?.organizacion?.esPrincipal !== true && !deUnCliente ? (
-                <Paso numero={3} titulo="Onboardings" ayuda="Los Welcome que enviaron los compradores de tus clientes, y si quedaron escritos en GoHighLevel. «Reintentar» vuelve a escribir los que fallaron; «Reabrir» deja que el comprador lo corrija (sin volver a disparar el Research); «Ver ficha 2» abre su ficha de cliente 2.">
+                <Paso numero={2} titulo="Onboardings" ayuda="Los Welcome que enviaron los compradores de tus clientes, y si quedaron escritos en GoHighLevel. «Reintentar» vuelve a escribir los que fallaron; «Reabrir» deja que el comprador lo corrija (sin volver a disparar el Research); «Ver ficha 2» abre su ficha de cliente 2.">
                   <Onboardings sesion={sesion} />
                 </Paso>
               ) : null}
@@ -236,7 +233,7 @@ export default function PanelMcp() {
               <Paso numero={1} titulo="Crea una empresa" ayuda="Un cliente nuevo de ARIA. Nace con su cuenta; después le das sus personas y su integración.">
                 <AltaDeEmpresa alCrear={() => setVueltaDeEmpresas((v) => v + 1)} />
               </Paso>
-              <Paso numero={2} titulo="Tus empresas" ayuda="Entra a una para administrarla, o edítala.">
+              <Paso numero={2} titulo="Tus empresas" ayuda="Entra a una para administrarla, o a uno de sus clientes. «Revisar» dice si tiene todo conectado.">
                 <ListaDeEmpresas sesion={sesion} vuelta={vueltaDeEmpresas} />
               </Paso>
             </div>

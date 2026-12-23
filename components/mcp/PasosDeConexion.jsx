@@ -8,6 +8,8 @@
  * lo suyo como siempre y lo pasa con `alLeer`: el avance no agrega ninguna petición (`lib/panelMcp/avance.ts`). */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { administraLasSuyas, cuentasDelPanel } from '../../lib/foco.ts';
+import { pedir } from '../../lib/http/cliente.ts';
 import { avanceDeConexiones } from '../../lib/panelMcp/avance.ts';
 import Agentes from './Agentes.jsx';
 import Cascarones from './Cascarones.jsx';
@@ -17,6 +19,7 @@ import HerramientasDeLosAgentes from './HerramientasDeLosAgentes.jsx';
 import Integracion from './Integracion.jsx';
 import PaginaDeCaptacion from './PaginaDeCaptacion.jsx';
 import Paso from './Paso.jsx';
+import Revision from './Revision.jsx';
 
 const TITULOS = {
   pagina: 'Tu página de captación',
@@ -29,9 +32,17 @@ const TITULOS = {
 };
 const CLAVES = Object.keys(TITULOS);
 
+/** Revisa una de las cuentas de este panel. */
+const revisarLaCuenta = (cuenta) => pedir('/api/panel-mcp/requisitos', { metodo: 'POST', cuerpo: { cuentaId: cuenta.id } });
+
 export default function PasosDeConexion({ sesion }) {
   const [leido, setLeido] = useState({});
   const [abiertos, setAbiertos] = useState(null);
+  const [revisando, setRevisando] = useState(false);
+  // La misma condición que la ruta (`veLaActividad`): alguien limitado a la cuenta de la empresa no la revisa.
+  // ARIA la tiene en la lista de empresas, y no se repite acá.
+  const enEmpresas = sesion?.puedeCambiarDeEmpresa === true && sesion?.puedeCrearEmpresas === true;
+  const puedeRevisar = !enEmpresas && Boolean(sesion?.cuentas) && (!sesion.cuentas.limitado || administraLasSuyas(sesion.cuentas));
 
   const guardar = useCallback((clave, datos) => setLeido((antes) => ({ ...antes, [clave]: datos })), []);
   const alLeerCaptacion = useCallback((d) => guardar('captacion', d), [guardar]);
@@ -86,9 +97,16 @@ export default function PasosDeConexion({ sesion }) {
             <span>Revisando qué está conectado…</span>
           )}
         </div>
-        <button type="button" className="mcp-avance-todos" onClick={() => setAbiertos(new Set(todosAbiertos ? [] : CLAVES))}>
-          {todosAbiertos ? 'Cerrar todos' : 'Abrir todos'}
-        </button>
+        <div className="mcp-avance-acciones">
+          <button type="button" className="mcp-avance-todos" onClick={() => setAbiertos(new Set(todosAbiertos ? [] : CLAVES))}>
+            {todosAbiertos ? 'Cerrar todos' : 'Abrir todos'}
+          </button>
+          {puedeRevisar ? (
+            <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setRevisando(true)}>
+              Revisar
+            </button>
+          ) : null}
+        </div>
         <div className="mcp-avance-barra" aria-hidden="true">
           {(avance ?? CLAVES).map((p, i) => (
             <i key={CLAVES[i]} className={p.listo === true ? 'listo' : p.clave && p.clave === siguiente?.clave ? 'sigue' : undefined} />
@@ -123,6 +141,9 @@ export default function PasosDeConexion({ sesion }) {
         'Un agente queda activo cuando el ARIA MCP le responde bien. Si dice «Falta conectar», vuelve al paso 4; si dice «Con errores», avisa a ARIA.',
         <Agentes alLeer={alLeerAgentes} />,
       )}
+      {revisando ? (
+        <Revision titulo={sesion?.organizacion?.nombre} cuentas={cuentasDelPanel(sesion.cuentas)} revisar={revisarLaCuenta} alCerrar={() => setRevisando(false)} />
+      ) : null}
     </>
   );
 }

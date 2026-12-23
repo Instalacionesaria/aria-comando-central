@@ -44,6 +44,7 @@ import { GET as abrirWelcome, POST as enviarWelcome, PUT as guardarWelcome } fro
 import { GET as sesionRuta } from '../../app/api/auth/sesion/route.ts';
 import { PATCH as entrar } from '../../app/api/auth/cliente/route.ts';
 import { GET as empresasRuta, POST as crearEmpresa } from '../../app/api/admin/organizaciones/route.ts';
+import { POST as revisarEmpresa } from '../../app/api/admin/organizaciones/[id]/revisar/route.ts';
 import { POST as crearUsuario } from '../../app/api/admin/usuarios/route.ts';
 import { POST as crearCuenta } from '../../app/api/admin/cuentas/route.ts';
 import { GET as clientesRuta } from '../../app/api/panel-mcp/clientes/route.ts';
@@ -327,6 +328,26 @@ test('ve las corridas de su cuenta, no las de la empresa aunque hablen de él', 
   assert.deepEqual(q.cuerpo.requisitos.map((x) => x.clave), ['campos', 'formulario', 'cuadrante', 'token', 'mcp', 'fathom', 'research', 'apps']);
   assert.equal(q.cuerpo.requisitos.find((x) => x.clave === 'token')?.ok, true);
   assert.equal((await revisar(a.cuenta)).status, 404);
+});
+
+test('ARIA revisa una empresa o a su cliente sin entrar; nadie más, y sólo cuentas de esa empresa', async () => {
+  type R = { cuentaId: string; requisitos: { clave: string }[] };
+  const revisar = (token: string, org: string, cuerpo: unknown) =>
+    revisarEmpresa(pedirComo(`/api/admin/organizaciones/${org}/revisar`, token, { metodo: 'POST', cuerpo }), { params: Promise.resolve({ id: org }) } as never);
+  const deLaEmpresa = await leerRespuesta<R>(await revisar(tokens.aria, a.org, {}));
+  assert.deepEqual([deLaEmpresa.estado, deLaEmpresa.cuerpo.cuentaId], [200, a.cuenta], JSON.stringify(deLaEmpresa.cuerpo));
+  assert.ok(deLaEmpresa.cuerpo.requisitos.some((x) => x.clave === 'onboarding'));
+  const delCliente = await leerRespuesta<R>(await revisar(tokens.aria, a.org, { cuentaId: comprador }));
+  assert.deepEqual([delCliente.estado, delCliente.cuerpo.cuentaId], [200, comprador]);
+  assert.ok(delCliente.cuerpo.requisitos.some((x) => x.clave === 'research') && !delCliente.cuerpo.requisitos.some((x) => x.clave === 'onboarding'));
+  assert.ok(!JSON.stringify([deLaEmpresa.cuerpo, delCliente.cuerpo]).includes('pit-'), 'viajó un token');
+  // La sesión de ARIA sigue donde estaba: revisar no es entrar.
+  const s = await leerRespuesta<{ mirandoOtraOrganizacion: boolean }>(await sesionRuta(pedirComo('/api/auth/sesion', tokens.aria)));
+  assert.equal(s.cuerpo.mirandoOtraOrganizacion, false);
+
+  assert.equal((await revisar(tokens.aria, b.org, { cuentaId: comprador })).status, 404, 'revisó por una empresa la cuenta de otra');
+  assert.equal((await revisar(tokens.aria, 'x', {})).status, 404);
+  for (const t of [tokens.empresa, tokens.cliente]) assert.equal((await revisar(t, a.org, {})).status, 403);
 });
 
 test('su Fathom entra por su dirección y queda en su cuenta; el de la empresa no busca ahí', async () => {

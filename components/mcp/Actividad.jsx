@@ -3,8 +3,6 @@
 /* La actividad de los agentes (panel de ARIA MCP, tanda E del nivel 2, 2026-12-16). La ven ARIA, la administración de la
  * empresa y, desde el 2026-12-23, el cliente final la de su cuenta (`lib/panelMcp/alcance.ts`).
  *
- *   · `Requisitos`: por cada cuenta, «Revisar» comprueba lo que el snapshot y la integración tienen que traer (los
- *     campos y el cuadrante, el token y el MCP). A pedido, porque la prueba del token llama a GoHighLevel.
  *   · `Corridas`: las últimas corridas de los agentes, con su estado y por qué fallaron, y «Ver ficha», que abre el HTML
  *     que guardó la corrida en una ventana. El HTML va en un `iframe` aislado (`sandbox` sin `allow-same-origin`): es
  *     contenido que escribió un agente, y no puede tocar la sesión del panel.
@@ -61,75 +59,6 @@ const ESTADOS = {
   fallida: { clase: 'crit', texto: 'Falló' },
   cancelada: { clase: 'warn', texto: 'Cancelada' },
 };
-
-export function Requisitos({ sesion }) {
-  // Las que muestra el panel: las de la empresa sin las de sus compradores (cada uno tiene el suyo), o la del cliente.
-  const cuentas = sesion?.cuentas ? cuentasDelPanel(sesion.cuentas) : [];
-  const [revisiones, setRevisiones] = useState({});
-
-  const revisar = useCallback(async (cuentaId) => {
-    setRevisiones((r) => ({ ...r, [cuentaId]: { cargando: true } }));
-    const r = await pedir('/api/panel-mcp/requisitos', { metodo: 'POST', cuerpo: { cuentaId } });
-    setRevisiones((antes) => ({
-      ...antes,
-      [cuentaId]: r.tipo === 'datos' ? { requisitos: r.datos.requisitos } : { causa: motivo(r) },
-    }));
-  }, []);
-
-  return (
-    <div className="card mcp-tarjeta">
-      <div className="card-body aj-cuerpo">
-        {cuentas.length === 0 ? <p className="aj-ayuda">No hay cuentas a la vista.</p> : null}
-        {cuentas.map((c) => {
-          const rev = revisiones[c.id];
-          // Lo que se revisa a mano no cuenta: desde aquí no se puede saber si está (tanda F4).
-          const comprobables = rev?.requisitos ? rev.requisitos.filter((x) => !x.aMano) : null;
-          const listos = comprobables ? comprobables.filter((x) => x.ok).length : null;
-          return (
-            <div className="mcp-cuenta" key={c.id}>
-              <div className="mcp-cuenta-cabeza">
-                <span className="mcp-cuenta-nombre">
-                  {c.nombre}
-                  {c.esPorOmision ? <span className="mcp-cuenta-ceja"> · la empresa</span> : null}
-                </span>
-                <span className="mcp-agente-resumen">
-                  {listos !== null ? (
-                    <span className={`chip ${listos === comprobables.length ? 'ok' : 'warn'}`}>
-                      {listos} de {comprobables.length} listos
-                    </span>
-                  ) : null}
-                  <button type="button" className="fd-btn sec" disabled={rev?.cargando} onClick={() => void revisar(c.id)}>
-                    {rev?.cargando ? 'Revisando…' : rev ? 'Volver a revisar' : 'Revisar'}
-                  </button>
-                </span>
-              </div>
-              {rev?.causa ? (
-                <div className="fd-aviso mal" role="alert">
-                  {rev.causa}
-                </div>
-              ) : null}
-              {rev?.requisitos ? (
-                <ul className="mcp-requisitos">
-                  {rev.requisitos.map((x) => (
-                    <li key={x.clave} className={x.aMano ? 'a-mano' : x.ok ? 'ok' : 'falta'}>
-                      <span className="mcp-requisito-marca" aria-hidden="true">
-                        {x.aMano ? '?' : x.ok ? '✓' : '!'}
-                      </span>
-                      <span>
-                        <b>{x.nombre}</b>
-                        <span className="para-lectores">{x.aMano ? ': revisar a mano.' : x.ok ? ': listo.' : ': falta.'}</span> {x.texto}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 /* Los 5 agentes en su orden (aunque no tengan corridas) y, al final, cualquier otro que aparezca. La API ya las trae de
    la más nueva a la más vieja, y ese orden se conserva dentro de cada grupo. */
