@@ -62,7 +62,7 @@ export function rotuloDelFoco(
 // ── El panel de ARIA MCP (2026-12-23) ────────────────────────────────────────
 //
 // El panel muestra la empresa O un cliente, nunca mezclados: los clientes que compraron tienen su propio panel, y se
-// entra a él desde «Clientes». Las usan la pantalla y las rutas del panel, para que las dos muestren lo mismo.
+// entra a él desde la barra de la izquierda. Las usan la pantalla y las rutas del panel, para que las dos muestren lo mismo.
 
 /** Una cuenta de la sesión, con lo que el panel necesita para separar a la empresa de sus clientes. */
 export interface CuentaEnElPanel {

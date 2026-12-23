@@ -1,4 +1,4 @@
-// Los clientes de la empresa que se está mirando (el nivel 3), para la pestaña «Clientes» del panel (2026-12-23). Los ven
+// Los clientes de la empresa que se está mirando (el nivel 3), para el menú de clientes de la barra del panel (2026-12-23). Los ven
 // ARIA y la empresa; el cliente final no: recibe 403. Entrar a uno es `PATCH /api/auth/cliente`, que ya existía.
 
 import { exigir } from '../../../../lib/autorizacion/portero.ts';

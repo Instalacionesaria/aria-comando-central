@@ -14,14 +14,14 @@ function motivo(r: Respuesta<unknown>): string {
   return 'No llegó al servidor. No se cambió nada.';
 }
 
-/** Al panel, en una sección. `assign` a la misma página con otro `#` no recarga, y la sesión ya cambió: se recarga. */
-function alPanel(seccion: 'conexiones' | 'clientes'): void {
+/** Al panel, en su primera sección. `assign` a la misma página con otro `#` no recarga, y la sesión ya cambió: se recarga. */
+function alPanel(): void {
   if (window.location.pathname === '/mcp') {
-    window.history.replaceState(null, '', `/mcp#${seccion}`);
+    window.history.replaceState(null, '', '/mcp#conexiones');
     window.location.reload();
     return;
   }
-  window.location.assign(`/mcp#${seccion}`);
+  window.location.assign('/mcp#conexiones');
 }
 
 /** @param orgId la empresa del cliente, si no es la que se está mirando; si lo es, `null`. */
@@ -34,19 +34,19 @@ export async function entrarAlCliente(cuentaId: string, orgId: string | null = n
   if (r.tipo !== 'datos') {
     // La sesión ya está en la otra empresa: quedarse acá mostraría los datos de la anterior. Se recarga en la suya.
     if (orgId !== null) {
-      alPanel('clientes');
+      alPanel();
       return null;
     }
     return motivo(r);
   }
-  alPanel('conexiones');
+  alPanel();
   return null;
 }
 
-/** Vuelve a la empresa: quita el foco y abre la lista de clientes. */
+/** Vuelve a la empresa: quita el foco y abre su panel. */
 export async function volverALaEmpresa(): Promise<string | null> {
   const r = await pedir('/api/auth/cliente', { metodo: 'PATCH', cuerpo: { cuentaId: null } });
   if (r.tipo !== 'datos') return motivo(r);
-  alPanel('clientes');
+  alPanel();
   return null;
 }

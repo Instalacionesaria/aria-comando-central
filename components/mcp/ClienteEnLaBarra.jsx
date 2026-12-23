@@ -5,17 +5,29 @@
  * La cuenta de un cliente vive dentro de una empresa, y hasta hoy ningún control del panel la mostraba. Va debajo del
  * selector de empresa, con la misma píldora, y sólo para ARIA y la empresa: el cliente final está siempre en lo suyo.
  * Con un cliente abierto, la píldora va en el tono de atención, como «mirando otra organización», y debajo está la
- * SALIDA, siempre a la vista: un estado sin salida es un defecto (`SelectorDeEmpresa.jsx`). */
+ * SALIDA, siempre a la vista: un estado sin salida es un defecto (`SelectorDeEmpresa.jsx`).
+ *
+ * Debajo de cada nombre, cómo va su Welcome (`GET /api/panel-mcp/clientes`), que se pide al ABRIR el menú. Si no llega, el
+ * menú funciona igual: los nombres salen de la sesión. Hubo una pestaña «Clientes» con lo mismo y se quitó por repetida. */
 
 import { useCallback, useRef, useState } from 'react';
+import { pedir } from '../../lib/http/cliente.ts';
 import { usarCierreDeMenu } from '../../lib/menu.ts';
 import { clienteQueSeMira } from '../../lib/foco.ts';
 import { entrarAlCliente, volverALaEmpresa } from '../../lib/panelMcp/entrar.ts';
+
+const WELCOME = {
+  sin_empezar: 'Welcome sin empezar',
+  en_curso: 'Welcome a medias',
+  enviado: 'Welcome enviado',
+  reabierto: 'Welcome reabierto',
+};
 
 export default function ClienteEnLaBarra({ sesion }) {
   const [abierto, setAbierto] = useState(false);
   const [causa, setCausa] = useState(null);
   const [yendo, setYendo] = useState(false);
+  const [estados, setEstados] = useState(null);
   const caja = useRef(null);
   const disparador = useRef(null);
   const cerrar = useCallback(() => {
@@ -33,6 +45,11 @@ export default function ClienteEnLaBarra({ sesion }) {
       setYendo(false);
       setCausa(error);
     }
+  }, []);
+
+  const leerLosEstados = useCallback(async () => {
+    const r = await pedir('/api/panel-mcp/clientes');
+    if (r.tipo === 'datos') setEstados(new Map((r.datos.clientes ?? []).map((c) => [c.id, c])));
   }, []);
 
   const cuentas = sesion?.cuentas;
@@ -55,6 +72,7 @@ export default function ClienteEnLaBarra({ sesion }) {
           onClick={(e) => {
             e.stopPropagation();
             setAbierto((v) => !v);
+            if (!estados) void leerLosEstados();
           }}
         >
           <span className="acct-name">
@@ -81,6 +99,8 @@ export default function ClienteEnLaBarra({ sesion }) {
           <div className="mp-sep" />
           {clientes.map((c) => {
             const aqui = c.id === mirando?.id;
+            const suyo = estados?.get(c.id);
+            const detalle = [WELCOME[suyo?.welcome], suyo?.pausado ? 'pausado' : null].filter(Boolean).join(' · ');
             return (
               <button
                 key={c.id}
@@ -93,6 +113,7 @@ export default function ClienteEnLaBarra({ sesion }) {
               >
                 {c.nombre}
                 {aqui ? ' · acá estás' : ''}
+                {detalle ? <span className="mp-sub">{detalle}</span> : null}
               </button>
             );
           })}

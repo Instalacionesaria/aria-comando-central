@@ -10,7 +10,6 @@
  *     el menú.
  *   · «Actividad» — ARIA, la empresa y el cliente final en su cuenta (tanda E, 2026-12-16; el cliente, desde el
  *     2026-12-23): «¿está todo listo?» por cuenta y las corridas de los agentes con su ficha.
- *   · «Clientes» — ARIA y la empresa (2026-12-23): las cuentas de nivel 3 y «Entrar».
  *   · «Instrucciones y skills» — sólo ARIA (`puedeAdministrarElMcp`): lo que recibe cada agente.
  *   · «Empresas» — sólo ARIA (tanda B, 2026-12-15): crear una empresa, editarla y entrar a ella.
  *   · «Personas» — ARIA y, desde la tanda B, la administración de la empresa (`puedeCrearPersonas` o
@@ -35,7 +34,6 @@ import { useSesion } from '../../app/sesion-contexto.tsx';
 import { administraLasSuyas, clienteQueSeMira, esElPanelDeUnCliente } from '../../lib/foco.ts';
 import BarraDelPanel from './BarraDelPanel.jsx';
 import Cascarones from './Cascarones.jsx';
-import Clientes from './Clientes.jsx';
 import Conectar from './Conectar.jsx';
 import Conexiones from './Conexiones.jsx';
 import Integracion from './Integracion.jsx';
@@ -70,13 +68,8 @@ export function seccionesDelPanel(sesion) {
     });
   }
   if (deUnCliente) return lista;
-  // Las preguntas del Welcome (149) y los clientes: cada empresa, los suyos. ARIA no: sus clientes son las empresas.
+  // Las preguntas del Welcome (149): cada empresa, las suyas. ARIA no: su Welcome es welcome.ariaia.com.
   if (sesion && sesion.organizacion?.esPrincipal !== true) {
-    lista.push({
-      clave: 'clientes',
-      nombre: 'Clientes',
-      bajada: 'Las cuentas de tus clientes. Entra a una para ver el mismo panel que ve tu cliente y ayudarle a conectar lo suyo.',
-    });
     lista.push({
       clave: 'preguntas',
       nombre: 'Welcome',
@@ -251,14 +244,6 @@ export default function PanelMcp() {
                   <Onboardings sesion={sesion} />
                 </Paso>
               ) : null}
-            </div>
-          ) : null}
-
-          {claves.includes('clientes') ? (
-            <div className="mcp-seccion" id="mcpSeccion-clientes" role="tabpanel" aria-labelledby="mcpPestana-clientes" hidden={elegida.clave !== 'clientes'}>
-              <Paso numero={1} titulo="Tus clientes" ayuda="Cada cliente tiene su propio panel, igual al tuyo. «Entrar» te lleva ahí; para volver, usa el botón de la barra.">
-                <Clientes />
-              </Paso>
             </div>
           ) : null}
 
