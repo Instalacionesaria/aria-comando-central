@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import AvisoDelCrm from '../ajustes/AvisoDelCrm.jsx';
 import Ventana from '../Ventana.jsx';
+import { ConexionDeLaCuenta, usarConexiones } from './Conexiones.jsx';
 import { esElPanelDeUnCliente } from '../../lib/foco.ts';
 import { ZONAS } from '../../lib/negocio/zonas.ts';
 
@@ -41,7 +42,9 @@ function motivo(r) {
   return 'No llegó la respuesta del servidor. Recarga la página para ver si se guardó.';
 }
 
-export default function Integracion({ sesion, alLeer }) {
+export default function Integracion({ sesion, alLeer, alLeerConexiones }) {
+  // La conexión del ARIA MCP de cada cuenta va con ella (2026-12-23).
+  const { conexiones, causa: causaDeLasConexiones, leer: leerConexiones } = usarConexiones(alLeerConexiones);
   const [datos, setDatos] = useState(null);
   const [causa, setCausa] = useState(null);
   const [editando, setEditando] = useState(null);
@@ -80,6 +83,11 @@ export default function Integracion({ sesion, alLeer }) {
         {causa ? (
           <div className="fd-aviso mal" role="alert">
             {causa}
+          </div>
+        ) : null}
+        {causaDeLasConexiones ? (
+          <div className="fd-aviso mal" role="alert">
+            {`No se pudo leer la conexión del ARIA MCP: ${causaDeLasConexiones}`}
           </div>
         ) : null}
         {datos === null && !causa ? <p className="aj-ayuda">Cargando…</p> : null}
@@ -143,6 +151,11 @@ export default function Integracion({ sesion, alLeer }) {
                   <BotonProbar cuentaId={i.cuentaId} prueba={pruebas[i.cuentaId]} alProbar={probar} />
                 </div>
               )}
+              <ConexionDeLaCuenta
+                cuenta={i.nombre}
+                conexiones={conexiones ? conexiones.filter((c) => c.cuentaId === i.cuentaId) : null}
+                alDesconectar={() => void leerConexiones()}
+              />
             </div>
           );
         })}

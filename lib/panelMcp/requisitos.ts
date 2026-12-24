@@ -89,7 +89,7 @@ export async function requisitosDeLaCuenta(
     texto: viva
       ? `Viva${viva.agentes.length ? `, la usan ${viva.agentes.length} agente(s)` : ''}.`
       : conexiones.length > 0
-        ? `Hay ${conexiones.length} conexión(es), ninguna viva: mira el paso 6 de Conexiones.`
+        ? `Hay ${conexiones.length} conexión(es), ninguna viva: mira el paso 2 de Conexiones.`
         : 'Ninguna: conecta el ARIA MCP en tus agentes (paso 4 de Conexiones).',
   });
 

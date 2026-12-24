@@ -40,6 +40,14 @@ const QUE_HACE = {
   estratega: 'Arma la estrategia',
 };
 
+/** Si el agente está conectado y responde (`GET /api/panel-mcp/agentes`). No es lo mismo que su última corrida. */
+const SITUACION = {
+  activo: { clase: 'ok', texto: 'Activo' },
+  con_errores: { clase: 'crit', texto: 'Con errores' },
+  sin_actividad: { clase: 'dev', texto: 'Conectado' },
+  falta_conectar: { clase: 'warn', texto: 'Falta conectar' },
+};
+
 const RELATIVO = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
 
 /** «hace 2 horas», «ayer». La fecha exacta está en la lista de abajo. */
@@ -76,6 +84,7 @@ export function Corridas({ sesion }) {
   const [causa, setCausa] = useState(null);
   const [viendo, setViendo] = useState(null);
   const [elegida, setElegida] = useState(null);
+  const [situaciones, setSituaciones] = useState(() => new Map());
   const nombreDeLaCuenta = new Map((sesion?.cuentas?.visibles ?? []).map((c) => [c.id, c.nombre]));
   // Las del panel: la de un comprador no cuenta, porque sus corridas están en su propio panel.
   const variasCuentas = sesion?.cuentas ? cuentasDelPanel(sesion.cuentas).length > 1 : false;
@@ -94,6 +103,18 @@ export function Corridas({ sesion }) {
   useEffect(() => {
     void leer();
   }, [leer]);
+
+  // Si no llega, el recorrido se ve igual, sin esa línea.
+  useEffect(() => {
+    let vigente = true;
+    void (async () => {
+      const r = await pedir('/api/panel-mcp/agentes');
+      if (vigente && r.tipo === 'datos') setSituaciones(new Map((r.datos.agentes ?? []).map((a) => [a.clave, a.estado])));
+    })();
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   return (
     <div className="card mcp-tarjeta">
@@ -117,6 +138,7 @@ export function Corridas({ sesion }) {
               const ultima = g.corridas[0] ?? null;
               const fallidas = g.corridas.filter((c) => c.estado === 'fallida').length;
               const elegido = g.agente === abierto;
+              const situacion = SITUACION[situaciones.get(g.agente)] ?? null;
               return (
                 <li key={g.agente} className={ultima ? `con-${ESTADOS[ultima.estado]?.clase ?? 'warn'}` : undefined}>
                   <button
@@ -127,6 +149,7 @@ export function Corridas({ sesion }) {
                     onClick={() => setElegida(g.agente)}
                   >
                     <span className="mcp-estacion-nombre">{NOMBRE_DEL_AGENTE.get(g.agente) ?? g.agente}</span>
+                    {situacion ? <span className={`mcp-situacion ${situacion.clase}`}>{situacion.texto}</span> : null}
                     <span className="mcp-estacion-que">{QUE_HACE[g.agente] ?? 'Agente retirado'}</span>
                     {ultima ? (
                       <span className="mcp-estacion-ultima">

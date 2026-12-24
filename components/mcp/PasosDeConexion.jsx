@@ -1,20 +1,19 @@
 'use client';
 
-/* «Conexiones e integraciones» (sacado de `PanelMcp.jsx` el 2026-12-23): los 7 pasos para que los agentes de una cuenta
+/* «Conexiones e integraciones» (sacado de `PanelMcp.jsx` el 2026-12-23): los 5 pasos para que los agentes de una cuenta
  * trabajen, con el avance arriba.
  *
  * Al abrir, los pasos listos quedan cerrados y se abre el primero que falta. Se decide UNA vez, cuando llegó todo: un paso
  * que queda listo mientras se trabaja en él no se cierra solo, porque se llevaría el aviso de «Guardado». Cada tarjeta lee
- * lo suyo como siempre y lo pasa con `alLeer`: el avance no agrega ninguna petición (`lib/panelMcp/avance.ts`). */
+ * lo suyo como siempre y lo pasa con `alLeer` (`lib/panelMcp/avance.ts`). Los agentes, que se ven en Actividad, los lee acá:
+ * que el cascarón esté pegado sólo se sabe por ellos. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { administraLasSuyas, cuentasDelPanel } from '../../lib/foco.ts';
 import { pedir } from '../../lib/http/cliente.ts';
 import { avanceDeConexiones } from '../../lib/panelMcp/avance.ts';
-import Agentes from './Agentes.jsx';
 import Cascarones from './Cascarones.jsx';
 import Conectar from './Conectar.jsx';
-import Conexiones from './Conexiones.jsx';
 import HerramientasDeLosAgentes from './HerramientasDeLosAgentes.jsx';
 import Integracion from './Integracion.jsx';
 import PaginaDeCaptacion from './PaginaDeCaptacion.jsx';
@@ -27,8 +26,6 @@ const TITULOS = {
   cascaron: 'Crea cada agente y pega su cascarón',
   mcp: 'Conecta el ARIA MCP en tu agente',
   herramientas: 'Fathom y Apify',
-  conexiones: 'Revisa las conexiones',
-  agentes: 'Comprueba tus agentes',
 };
 const CLAVES = Object.keys(TITULOS);
 
@@ -48,7 +45,16 @@ export default function PasosDeConexion({ sesion }) {
   const alLeerCaptacion = useCallback((d) => guardar('captacion', d), [guardar]);
   const alLeerIntegracion = useCallback((d) => guardar('integracion', d), [guardar]);
   const alLeerConexiones = useCallback((d) => guardar('conexiones', d), [guardar]);
-  const alLeerAgentes = useCallback((d) => guardar('agentes', d), [guardar]);
+  useEffect(() => {
+    let vigente = true;
+    void (async () => {
+      const r = await pedir('/api/panel-mcp/agentes');
+      if (vigente && r.tipo === 'datos') guardar('agentes', r.datos.agentes ?? []);
+    })();
+    return () => {
+      vigente = false;
+    };
+  }, [guardar]);
 
   const avance = useMemo(() => avanceDeConexiones(leido), [leido]);
   const siguiente = avance?.find((p) => p.listo === false) ?? null;
@@ -121,8 +127,8 @@ export default function PasosDeConexion({ sesion }) {
       )}
       {paso(
         'integracion',
-        'El token y la subcuenta de cada cuenta. Sin la subcuenta vinculada no se puede conectar el ARIA MCP.',
-        <Integracion sesion={sesion} alLeer={alLeerIntegracion} />,
+        'El token y la subcuenta de cada cuenta, y si sus agentes ya están conectados. Sin la subcuenta vinculada no se puede conectar el ARIA MCP.',
+        <Integracion sesion={sesion} alLeer={alLeerIntegracion} alLeerConexiones={alLeerConexiones} />,
       )}
       {paso('cascaron', 'El texto que va en las instrucciones de cada agente de GoHighLevel. Si alguien lo cambió, vuelve a copiarlo de aquí.', <Cascarones />)}
       {paso('mcp', 'Copia la dirección y sigue los pasos dentro de GoHighLevel.', <Conectar />)}
@@ -130,16 +136,6 @@ export default function PasosDeConexion({ sesion }) {
         'herramientas',
         'Lo que tu empresa conecta con sus propias cuentas: Fathom graba las llamadas de venta que lee el Sales Coach, y Apify deja investigar a los agentes.',
         <HerramientasDeLosAgentes alLeer={alLeerIntegracion} />,
-      )}
-      {paso(
-        'conexiones',
-        'Las subcuentas de GoHighLevel conectadas: si están vivas, qué agentes las usan y desde cuándo. Una conexión sirve a todos los agentes de su subcuenta.',
-        <Conexiones alLeer={alLeerConexiones} />,
-      )}
-      {paso(
-        'agentes',
-        'Un agente queda activo cuando el ARIA MCP le responde bien. Si dice «Falta conectar», vuelve al paso 4; si dice «Con errores», avisa a ARIA.',
-        <Agentes alLeer={alLeerAgentes} />,
       )}
       {revisando ? (
         <Revision titulo={sesion?.organizacion?.nombre} cuentas={cuentasDelPanel(sesion.cuentas)} revisar={revisarLaCuenta} alCerrar={() => setRevisando(false)} />

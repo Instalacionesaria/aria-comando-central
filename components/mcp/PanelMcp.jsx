@@ -198,7 +198,7 @@ export default function PanelMcp() {
 
           {claves.includes('actividad') ? (
             <div className="mcp-seccion" id="mcpSeccion-actividad" role="tabpanel" aria-labelledby="mcpPestana-actividad" hidden={elegida.clave !== 'actividad'}>
-              <Paso numero={1} titulo="El recorrido de tus agentes" ayuda="Trabajan en este orden, del lead a la estrategia. Elige uno para ver sus corridas; «Ver ficha» abre lo que guardó.">
+              <Paso numero={1} titulo="El recorrido de tus agentes" ayuda="Trabajan en este orden, del lead a la estrategia. Elige uno para ver sus corridas y sus fichas. Si alguno dice «Falta conectar», ve al paso 4 de Conexiones; si dice «Con errores», avisa a ARIA.">
                 <Corridas sesion={sesion} />
               </Paso>
               {/* ARIA no: sus compradores van por welcome.ariaia.com y el n8n de Walter (tanda F4). */}

@@ -4,7 +4,7 @@
 // falta conectar; uno de menos manda a repetir lo hecho.
 //   · nada se afirma hasta haber leído todo — mutación: calcular con lo que haya;
 //   · un paso con varias cuentas está listo sólo si lo están TODAS — mutación: `some`;
-//   · conectada pide el token Y la subcuenta; un agente con errores ya se identificó, pero no está activo;
+//   · conectada pide el token Y la subcuenta; un agente con errores ya se identificó: su cascarón está;
 //   · lo que no se puede comprobar (el Fathom de ARIA) no cuenta ni a favor ni en contra.
 
 import test from 'node:test';
@@ -23,9 +23,9 @@ const COMPLETO: Required<LoLeido> = {
 };
 const listos = (l: LoLeido) => Object.fromEntries(avanceDeConexiones(l)!.map((p) => [p.clave, p.listo]));
 
-test('todo conectado: los siete pasos listos; y sin haber leído todo, no dice nada', () => {
+test('todo conectado: los cinco pasos listos; y sin haber leído todo, no dice nada', () => {
   assert.ok(avanceDeConexiones(COMPLETO)!.every((p) => p.listo === true));
-  assert.equal(avanceDeConexiones(COMPLETO)!.length, 7);
+  assert.equal(avanceDeConexiones(COMPLETO)!.length, 5);
   for (const falta of Object.keys(COMPLETO)) assert.equal(avanceDeConexiones({ ...COMPLETO, [falta]: undefined }), null, falta);
 });
 
@@ -38,12 +38,12 @@ test('con varias cuentas, listo es todas; y conectada pide también la subcuenta
   assert.equal(listos({ ...COMPLETO, captacion: { paginas: [] } }).pagina, false);
 });
 
-test('los agentes: con errores ya tiene su cascarón, pero no está activo; sólo una conexión viva cuenta', () => {
+test('un agente con errores ya tiene su cascarón; sólo una conexión viva cuenta', () => {
   const l = listos({ ...COMPLETO, agentes: agentes('activo', 'con_errores') });
-  assert.deepEqual([l.cascaron, l.agentes], [true, false]);
+  assert.equal(l.cascaron, true);
   assert.equal(listos({ ...COMPLETO, agentes: agentes('activo', 'sin_actividad') }).cascaron, false);
   const cortada = listos({ ...COMPLETO, conexiones: [{ estado: 'cortada' }] });
-  assert.deepEqual([cortada.mcp, cortada.conexiones], [false, false]);
+  assert.equal(cortada.mcp, false);
 });
 
 test('el Fathom: el de la empresa o el del cliente; el de ARIA no se puede comprobar y no cuenta', () => {
@@ -59,4 +59,11 @@ test('la dirección del Fathom va con la clave tapada, y «Copiar» copia la ent
   const f = readFileSync(join(RAIZ, 'components/mcp/FathomDeLaEmpresa.jsx'), 'utf8');
   assert.match(f, /value=\{destapada \? fathom\.direccion : fathom\.direccion\.replace\(\/\(clave=\)\.\*\$\/, '\$1••••••••'\)\}/);
   assert.match(f, /clipboard\.writeText\(fathom\.direccion\)/);
+});
+
+test('desconectar pide una casilla además del clic, y va dentro de la integración de su cuenta', () => {
+  const f = readFileSync(join(RAIZ, 'components/mcp/Conexiones.jsx'), 'utf8');
+  assert.match(f, /disabled=\{!entendido \|\| ocupado\} onClick=\{\(\) => void desconectar\(\)\}/);
+  assert.equal((f.match(/metodo: 'DELETE'/g) ?? []).length, 1, 'hay otro camino para desconectar');
+  assert.match(readFileSync(join(RAIZ, 'components/mcp/Integracion.jsx'), 'utf8'), /c\.cuentaId === i\.cuentaId/);
 });
