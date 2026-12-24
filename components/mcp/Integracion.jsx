@@ -14,10 +14,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import AvisoDelCrm from '../ajustes/AvisoDelCrm.jsx';
-import Ventana from '../Ventana.jsx';
 import { ConexionDeLaCuenta, usarConexiones } from './Conexiones.jsx';
-import { esElPanelDeUnCliente } from '../../lib/foco.ts';
-import { ZONAS } from '../../lib/negocio/zonas.ts';
 
 const ESTADOS = {
   activa: { clase: 'ok', texto: 'Conectada' },
@@ -48,7 +45,6 @@ export default function Integracion({ sesion, alLeer, alLeerConexiones }) {
   const [datos, setDatos] = useState(null);
   const [causa, setCausa] = useState(null);
   const [editando, setEditando] = useState(null);
-  const [agregando, setAgregando] = useState(false);
 
   const leer = useCallback(async () => {
     const r = await pedir('/api/panel-mcp/integracion');
@@ -159,77 +155,8 @@ export default function Integracion({ sesion, alLeer, alLeerConexiones }) {
             </div>
           );
         })}
-        {datos && sesion?.puedeCrearClientes === true && !esElPanelDeUnCliente(sesion.cuentas) ? (
-          <div className="aj-fila">
-            <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setAgregando(true)}>
-              Agregar cuenta
-            </button>
-          </div>
-        ) : null}
       </div>
-      {agregando ? <AgregarCuenta sesion={sesion} alCerrar={() => setAgregando(false)} /> : null}
     </div>
-  );
-}
-
-/* Una cuenta nueva: la subcuenta de GoHighLevel de un cliente de la agencia (tanda B, 2026-12-15). Va a la ruta de
-   siempre, `POST /api/admin/cuentas`. Después de crearla se recarga el panel: la lista de cuentas de la sesión (la del
-   alta de personas y la de /conectar) sale de la sesión, y sin recargar no la incluiría. Su subcuenta (location) se
-   vincula después con «Editar», junto con su token. */
-function AgregarCuenta({ sesion, alCerrar }) {
-  const [nombre, setNombre] = useState('');
-  const [zona, setZona] = useState(sesion?.organizacion?.zonaHoraria && sesion.organizacion.zonaHoraria !== 'UTC' ? sesion.organizacion.zonaHoraria : 'America/Lima');
-  const [ocupado, setOcupado] = useState(false);
-  const [aviso, setAviso] = useState(null);
-
-  const crear = useCallback(async () => {
-    setAviso(null);
-    if (!nombre.trim()) {
-      setAviso('Escribe el nombre de la cuenta.');
-      return;
-    }
-    setOcupado(true);
-    const r = await pedir('/api/admin/cuentas', { metodo: 'POST', cuerpo: { nombre: nombre.trim(), zonaHoraria: zona } });
-    setOcupado(false);
-    if (r.tipo !== 'datos') {
-      setAviso(motivo(r));
-      return;
-    }
-    window.location.reload();
-  }, [nombre, zona]);
-
-  return (
-    <Ventana titulo="Agregar cuenta" subtitulo={`La subcuenta de GoHighLevel de un cliente de ${sesion?.organizacion?.nombre ?? 'la empresa'}.`} alCerrar={alCerrar}>
-      <div className="aj-cuerpo">
-        <div className="fd-campo">
-          <label htmlFor="cuentaNombre">Nombre</label>
-          <input id="cuentaNombre" type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-        </div>
-        <div className="fd-campo">
-          <label htmlFor="cuentaZona">Zona horaria</label>
-          <select id="cuentaZona" value={zona} onChange={(e) => setZona(e.target.value)}>
-            {ZONAS.map((z) => (
-              <option key={z.valor} value={z.valor}>
-                {z.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
-        <p className="aj-ayuda">
-          Después, con «Editar», cárgale su token y su subcuenta.
-        </p>
-        {aviso ? (
-          <div className="fd-aviso mal" role="alert">
-            {aviso}
-          </div>
-        ) : null}
-        <div className="fd-acciones">
-          <button type="button" className="fd-btn" disabled={ocupado} onClick={() => void crear()}>
-            {ocupado ? 'Creando…' : 'Crear la cuenta'}
-          </button>
-        </div>
-      </div>
-    </Ventana>
   );
 }
 
