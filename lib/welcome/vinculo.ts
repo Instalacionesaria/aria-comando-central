@@ -5,12 +5,15 @@
 // que mande el navegador: ni un id de contacto en el cuerpo, ni uno en la dirección. Por eso un comprador no puede abrir
 // el Welcome de otro lead, y una persona sin vínculo no tiene Welcome (404).
 //
-// Sólo el cliente final (`limitado_a_cuentas`) tiene vínculo: la administración de la empresa ve todas las cuentas,
-// también las de sus compradores, y ESO no la vuelve compradora. Y sólo en su propia empresa: una sesión mirando otra
-// organización no tiene Welcome.
+// Hay dos clases de comprador, y cada una tiene su vínculo:
+//   · el cliente final (`limitado_a_cuentas`) de una empresa: `identidad.compradores` (145), por su cuenta;
+//   · la empresa que le compró a ARIA: `identidad.empresas_compradoras` (152), por su organización. Lo llena quien la
+//     administra (la pestaña `welcome` y `mcp.usar` las pide el portero antes; una persona recortada no llega).
+// La administración de una empresa ve todas las cuentas, también las de sus compradores, y ESO no la vuelve compradora de
+// ésas: el suyo es el de su empresa. Y sólo en su propia empresa: una sesión mirando otra organización no tiene uno propio.
 //
 // Con una excepción de LECTURA (2026-12-23): ARIA y la empresa, cuando ENTRAN a un cliente, ven el Welcome de ese cliente
-// sin poder tocarlo (`welcomeDelClienteQueSeMira`). Sólo lo usa el `GET`; guardar y enviar siguen pidiendo el vínculo propio.
+// sin poder tocarlo (`welcomeDelClienteQueSeMira`), y ARIA, cuando entra a una empresa que le compró, el de esa empresa. Sólo lo usa el `GET`; guardar y enviar siguen pidiendo el vínculo propio.
 //
 // Sólo lee identidad. Que la empresa y la cuenta vendedora sigan activas lo vuelve a mirar `lib/onboarding/enviar.ts`
 // (`vigente`) cada vez que abre, guarda o envía.
@@ -29,7 +32,11 @@ export type SesionDelComprador = Pick<Contexto, 'orgPropia' | 'orgEfectiva' | 'c
  * tiene enfocada; si no, la ÚLTIMA que se activó, que es la compra que está por responder.
  */
 export async function vinculoDeLaSesion(sesion: SesionDelComprador): Promise<DestinoDelOnboarding | null> {
-  if (!sesion.cuentas.limitado || sesion.orgPropia !== sesion.orgEfectiva) return null;
+  if (sesion.orgPropia !== sesion.orgEfectiva) return null;
+  if (!sesion.cuentas.limitado) {
+    // Dentro de un cliente, lo que hay en pantalla es del cliente: el Welcome de la empresa no se abre (ni se escribe) ahí.
+    return clienteQueSeMira(sesion.cuentas) ? null : welcomeDeLaEmpresa(sesion.orgEfectiva);
+  }
   const suyas = sesion.cuentas.visibles.map((c) => c.id);
   if (suyas.length === 0) return null;
   const filas = await conIdentidad((db) =>
@@ -46,14 +53,31 @@ export async function vinculoDeLaSesion(sesion: SesionDelComprador): Promise<Des
   return f ? { orgId: sesion.orgEfectiva, cuentaId: f.cuenta_vendedora_id, contactoId: f.contacto_id } : null;
 }
 
+/** El Welcome de una empresa que le compró a ARIA (152), o `null`. Si compró más de una vez, el de la última. */
+async function welcomeDeLaEmpresa(orgId: string): Promise<DestinoDelOnboarding | null> {
+  const f = await conIdentidad((db) =>
+    db
+      .selectFrom('empresas_compradoras')
+      .select(['org_vendedora_id', 'cuenta_vendedora_id', 'contacto_id'])
+      .where('org_id', '=', orgId)
+      .orderBy('activado_el', 'desc')
+      .orderBy('contacto_id', 'desc')
+      .limit(1)
+      .executeTakeFirst(),
+  );
+  return f ? { orgId: f.org_vendedora_id, cuentaId: f.cuenta_vendedora_id, contactoId: f.contacto_id } : null;
+}
+
 /**
- * El Welcome del cliente al que ARIA o la empresa entraron (la cuenta enfocada), o `null` si no entraron a ninguno o esa
- * cuenta no nació de una compra. Sólo para mirar: quien llama tiene que responderlo sin dejar editar. La cuenta sale de
+ * El Welcome del cliente al que ARIA o la empresa entraron (la cuenta enfocada) o, si ARIA entró a una empresa sin enfocar
+ * a nadie, el de esa empresa. `null` si no hay a quién mirar o no nació de una compra. Sólo para mirar: quien llama tiene que responderlo sin dejar editar. La cuenta sale de
  * las que la sesión ve, en la empresa que está mirando; nunca de algo que mande el navegador.
  */
 export async function welcomeDelClienteQueSeMira(sesion: SesionDelComprador): Promise<DestinoDelOnboarding | null> {
   const cliente = clienteQueSeMira(sesion.cuentas);
-  if (!cliente) return null;
+  if (!cliente) {
+    return !sesion.cuentas.limitado && sesion.orgPropia !== sesion.orgEfectiva ? welcomeDeLaEmpresa(sesion.orgEfectiva) : null;
+  }
   const f = await conIdentidad((db) =>
     db
       .selectFrom('compradores')
@@ -65,7 +89,7 @@ export async function welcomeDelClienteQueSeMira(sesion: SesionDelComprador): Pr
   return f ? { orgId: sesion.orgEfectiva, cuentaId: f.cuenta_vendedora_id, contactoId: f.contacto_id } : null;
 }
 
-/** ¿La sesión tiene un Welcome? Lo que decide si el menú lo muestra (`GET /api/auth/sesion`). */
+/** ¿La sesión tiene un Welcome, suyo o para mirar? Lo que decide si el menú lo muestra (`GET /api/auth/sesion`). */
 export async function tieneWelcome(sesion: SesionDelComprador): Promise<boolean> {
-  return (await vinculoDeLaSesion(sesion)) !== null;
+  return (await vinculoDeLaSesion(sesion)) !== null || (await welcomeDelClienteQueSeMira(sesion)) !== null;
 }

@@ -23,7 +23,7 @@
 //     vuelve a solo lectura — mutación: sin la toma atómica, o etiquetar siempre;
 //   · un campo rechazado o un corte pasajero no dejan al cliente sin su Research (la etiqueta va igual, con un reintento);
 //   · `leer_ficha_de_cliente_2` lee el onboarding de la empresa (y ya no es sólo de ARIA);
-//   · `abrir_corrida` del Brief lleva el enlace de onboarding del lead (ARIA: welcome.ariaia.com).
+//   · `abrir_corrida` del Brief lleva el enlace de onboarding del lead (el de ARIA también: 536).
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import test, { after, before } from 'node:test';
@@ -43,7 +43,7 @@ import {
   reabrirElOnboarding,
   ETIQUETA_DEL_RESEARCH,
 } from '../../lib/onboarding/enviar.ts';
-import { ONBOARDING_DE_ARIA, enlaceDelOnboardingDeLaCorrida } from '../../lib/onboarding/enlaceDelExpediente.ts';
+import { enlaceDelOnboardingDeLaCorrida } from '../../lib/onboarding/enlaceDelExpediente.ts';
 
 const SLUG = 'mu-525';
 const LOCATION = 'loc525AbCdEfGhIjKlMn';
@@ -389,5 +389,4 @@ test('leer_ficha_de_cliente_2 lee el onboarding de la empresa', async () => {
   const inquilino = { conexionId: randomUUID(), usuarioId: randomUUID(), orgId: org, cuentaId: cuenta, locationId: LOCATION, limitado: false, esDeLaPrincipal: false };
   const enlace = await enlaceDelOnboardingDeLaCorrida(inquilino, c.id);
   assert.ok(enlace?.endsWith(`/welcome/activar/${tokenDelOnboarding({ orgId: org, cuentaId: cuenta, contactoId: lead })}`), String(enlace));
-  assert.equal(await enlaceDelOnboardingDeLaCorrida({ ...inquilino, esDeLaPrincipal: true }, c.id), ONBOARDING_DE_ARIA);
 });

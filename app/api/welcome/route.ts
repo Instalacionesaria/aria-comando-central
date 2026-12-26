@@ -33,7 +33,7 @@ export const maxDuration = 120;
 /** En BYTES: la base mide en bytes. Las respuestas limpias tienen su propio tope (`TOPE_DE_LAS_RESPUESTAS`). */
 const TOPE_DEL_CUERPO = 400_000;
 
-const YA_ENVIADO = 'Ya enviaste tu Welcome y quedó guardado. Si necesitas cambiar algo, pídeselo a tu equipo: ellos lo reabren.';
+const YA_ENVIADO = 'Ya enviaste tu Welcome y quedó guardado. Si necesitas cambiar algo, pídeselo a quien te vendió: lo reabre.';
 
 async function cuerpoDe(peticion: Request): Promise<{ respuestas: unknown; confirmados: unknown } | Response> {
   const texto = await peticion.text();

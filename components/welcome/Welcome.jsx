@@ -4,8 +4,10 @@
  * izquierda la barra compartida (`BarraDelPanel.jsx`), con «Welcome» marcada; a la derecha el formulario de las 52
  * preguntas (`FormularioDeOnboarding.jsx`), que pide todo a `/api/welcome`.
  *
- * También la abren ARIA y la empresa cuando entran a un cliente (2026-12-23): lo ven sin poder editarlo. Si no están en
- * ningún cliente (acaban de cambiar de empresa desde acá), no hay Welcome que mostrar: van a su panel. */
+ * Es la del cliente final y, desde el 2026-12-26, la de la empresa que le compró a ARIA (la abre quien la administra).
+ * También la abren ARIA y la empresa cuando entran a un cliente (2026-12-23), y ARIA cuando entra a una empresa que le
+ * compró: lo ven sin poder editarlo. Si no hay Welcome que mostrar (acaban de cambiar de empresa desde acá), van a su
+ * panel. */
 
 import { useEffect } from 'react';
 import { useSesion } from '../../app/sesion-contexto.tsx';
@@ -16,7 +18,10 @@ import FormularioDeOnboarding from '../onboarding/FormularioDeOnboarding.jsx';
 export default function Welcome() {
   const sesion = useSesion();
   const cliente = sesion?.cuentas ? clienteQueSeMira(sesion.cuentas) : null;
-  const sinWelcome = Boolean(sesion) && sesion.cuentas?.limitado !== true && cliente?.esDeComprador !== true;
+  // Al cliente final sin vínculo no se lo manda al panel: el formulario le explica cómo se abre su Welcome.
+  const sinWelcome = Boolean(sesion) && sesion.cuentas?.limitado !== true && sesion.tieneWelcome !== true;
+  // ARIA dentro de una empresa que le compró: a quién mira es a la empresa.
+  const empresa = !cliente && sesion?.puedeCambiarDeEmpresa === true && sesion.organizacion?.esPrincipal !== true ? sesion.organizacion?.nombre : null;
   useEffect(() => {
     // Un literal, y navegación completa: el proxy vuelve a mirar la sesión.
     if (sinWelcome) window.location.replace('/mcp');
@@ -34,7 +39,7 @@ export default function Welcome() {
     <div className="mcp-app">
       <BarraDelPanel sesion={sesion} actual="welcome" />
       <main className="mcp-main ob-en-panel" aria-labelledby="obTitulo">
-        <FormularioDeOnboarding cliente={cliente?.nombre ?? null} />
+        <FormularioDeOnboarding cliente={cliente?.nombre ?? empresa ?? null} reabreEn={empresa ? 'ARIA' : 'la empresa'} />
       </main>
     </div>
   );

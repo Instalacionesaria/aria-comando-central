@@ -39,7 +39,7 @@ import { firmarComoFathom } from '../../lib/analizadores/nucleo/fathom.ts';
 import { direccionDelWebhookDeFathom } from '../../lib/fathom/deLaEmpresa.ts';
 import { ejecutarHerramienta } from '../../lib/mcp/ejecutar.ts';
 import type { InquilinoDelMcp } from '../../lib/mcp/inquilino.ts';
-import { ONBOARDING_DE_ARIA, enlaceDelOnboardingDeLaCorrida } from '../../lib/onboarding/enlaceDelExpediente.ts';
+import { enlaceDelOnboardingDeLaCorrida } from '../../lib/onboarding/enlaceDelExpediente.ts';
 import { ambitoDeUnCliente } from '../../lib/negocio/ambitoDelCliente.ts';
 import { fathomDeLaEmpresa30, loDeLaCuenta, onboardingsDelPanel } from '../../lib/panelMcp/actividad.ts';
 import { POST as fathom } from '../../app/api/fathom/webhook/route.ts';
@@ -240,7 +240,7 @@ test('el flujo feliz de una empresa: SA → Fathom → Coach → Brief → onboa
   // activación del Welcome, con el mismo token.
   const brief = await abrir('brief', l.ghl);
   const enlace = await enlaceDelOnboardingDeLaCorrida(inquilino, brief);
-  assert.ok(enlace && enlace !== ONBOARDING_DE_ARIA && /\/welcome\/activar\/[A-Za-z0-9_.-]+$/.test(enlace), String(enlace));
+  assert.ok(enlace && /\/welcome\/activar\/[A-Za-z0-9_.-]+$/.test(enlace), String(enlace));
   // La ficha 1 marca sus filas con la clave de la pregunta (G5): el Welcome las ofrece prerrellenadas.
   await guardar(
     brief,

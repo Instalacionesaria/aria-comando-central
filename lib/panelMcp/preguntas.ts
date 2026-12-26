@@ -1,7 +1,7 @@
 // Las preguntas del Welcome de la empresa, como las lee y guarda el panel de ARIA MCP (nivel 2, 2026-12-22; la 149).
 //
 // Qué se puede cambiar y qué no lo decide `lib/onboarding/preguntasDeLaEmpresa.ts`. Por identidad, con la organización en
-// el `where`. La principal no: el Welcome de ARIA es welcome.ariaia.com y no sale de aquí.
+// el `where`. La principal no: las de ARIA son las 52, tal cual (decisión del usuario).
 
 import type { Trx } from '../datos/capa.ts';
 import { leerAjustes, type AjustesDelWelcome } from '../onboarding/preguntasDeLaEmpresa.ts';

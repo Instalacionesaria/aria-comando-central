@@ -35,6 +35,7 @@ import { exigir } from '../../../../lib/autorizacion/portero.ts';
 import { mensajeDeDisparador, ok, rechazo } from '../../../../lib/autorizacion/respuesta.ts';
 import { conIdentidad } from '../../../../lib/datos/capa.ts';
 import { auditarAdministracion } from '../../../../lib/autenticacion/auditoria.ts';
+import { welcomeDeLasEmpresas } from '../../../../lib/panelMcp/clientes.ts';
 import { clientesPorEmpresa, listarOrganizaciones } from '../../../../lib/administracion/organizaciones.ts';
 
 /**
@@ -101,7 +102,15 @@ export async function GET(peticion: Request): Promise<Response> {
     const clientes = await clientesPorEmpresa(db);
     return lista.map((o) => ({ ...o, clientes: clientes.get(o.id) ?? [] }));
   });
-  return ok({ organizaciones });
+  // Cómo va el Welcome de las que le compraron a ARIA (152). Mejor esfuerzo: de esta lista también sale el conmutador de
+  // empresa, y no puede caerse porque eso no se pudo leer. Sin registro: ninguna ruta de administración lo lleva (ADR-0506).
+  let welcome: Awaited<ReturnType<typeof welcomeDeLasEmpresas>> | null = null;
+  try {
+    welcome = await welcomeDeLasEmpresas();
+  } catch {
+    welcome = null;
+  }
+  return ok({ organizaciones: organizaciones.map((o) => ({ ...o, welcome: welcome?.get(o.id) ?? null })) });
 }
 
 /**

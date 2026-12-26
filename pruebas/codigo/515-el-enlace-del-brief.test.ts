@@ -7,7 +7,7 @@
 // de herramientas al conectar (una herramienta nueva no le llegaría), así que el servidor del MCP suma
 // `enlace_de_onboarding` a la respuesta de `abrir_corrida` del Brief (`app/api/mcp/route.ts`):
 //   · sólo en `abrir_corrida` y sólo para el agente `brief`: los demás no lo necesitan y no se les arma un token;
-//   · con `enlaceDelOnboardingDeLaCorrida`, que le da a ARIA welcome.ariaia.com y a las empresas el de la plataforma;
+//   · con `enlaceDelOnboardingDeLaCorrida`, que arma el del Welcome de ese lead en la plataforma, también para ARIA (536);
 //   · de mejor esfuerzo: si falla, la corrida se abre igual (un `try` alrededor).
 // La base de punta a punta (pruebas/base/528) comprueba el enlace; ésta, que la ruta lo pone donde debe.
 // ═══════════════════════════════════════════════════════════════════════════════

@@ -62,11 +62,11 @@ export function seccionesDelPanel(sesion) {
     });
   }
   if (deUnCliente) return lista;
-  // Las preguntas del Welcome (149): cada empresa, las suyas. ARIA no: su Welcome es welcome.ariaia.com.
+  // Las preguntas del Welcome (149): cada empresa, las suyas. Las de ARIA no se ajustan: son las 52, tal cual.
   if (sesion && sesion.organizacion?.esPrincipal !== true) {
     lista.push({
       clave: 'preguntas',
-      nombre: 'Welcome',
+      nombre: 'Preguntas del Welcome',
       bajada: 'Lo que tu cliente responde después de comprarte. Elige qué le preguntas y con qué palabras.',
     });
   }
@@ -201,9 +201,9 @@ export default function PanelMcp() {
               <Paso numero={1} titulo="El recorrido de tus agentes" ayuda="Trabajan en este orden, del lead a la estrategia. Elige uno para ver sus corridas y sus fichas. Si alguno dice «Falta conectar», ve al paso 4 de Conexiones; si dice «Con errores», avisa a ARIA.">
                 <Corridas sesion={sesion} />
               </Paso>
-              {/* ARIA no: sus compradores van por welcome.ariaia.com y el n8n de Walter (tanda F4). */}
-              {sesion?.organizacion?.esPrincipal !== true && !deUnCliente ? (
-                <Paso numero={2} titulo="Onboardings" ayuda="Los Welcome que enviaron los compradores de tus clientes, y si quedaron escritos en GoHighLevel. «Reintentar» vuelve a escribir los que fallaron; «Reabrir» deja que el comprador lo corrija (sin volver a disparar el Research); «Ver ficha 2» abre su ficha de cliente 2.">
+              {/* También en ARIA (2026-12-26): sus compradores llenan el mismo Welcome. */}
+              {!deUnCliente ? (
+                <Paso numero={2} titulo="Onboardings" ayuda="Los Welcome que enviaron los compradores de esta empresa, y si quedaron escritos en GoHighLevel. «Reintentar» vuelve a escribir los que fallaron; «Reabrir» deja que el comprador lo corrija (sin volver a disparar el Research); «Ver ficha 2» abre su ficha de cliente 2.">
                   <Onboardings sesion={sesion} />
                 </Paso>
               ) : null}
@@ -230,10 +230,10 @@ export default function PanelMcp() {
 
           {claves.includes('empresas') ? (
             <div className="mcp-seccion" id="mcpSeccion-empresas" role="tabpanel" aria-labelledby="mcpPestana-empresas" hidden={elegida.clave !== 'empresas'}>
-              <Paso numero={1} titulo="Crea una empresa" ayuda="Un cliente nuevo de ARIA. Nace con su cuenta; después le das sus personas y su integración.">
+              <Paso numero={1} titulo="Crea una empresa" ayuda="Quien le compra a ARIA no hace falta crearlo: su empresa nace sola cuando abre el enlace de su Brief. Si la creas antes a mano, dale un administrador con el mismo correo del lead, para que el Welcome se sume a ella.">
                 <AltaDeEmpresa alCrear={() => setVueltaDeEmpresas((v) => v + 1)} />
               </Paso>
-              <Paso numero={2} titulo="Tus empresas" ayuda="Entra a una para administrarla, o a uno de sus clientes. «Revisar» dice si tiene todo conectado.">
+              <Paso numero={2} titulo="Tus empresas" ayuda="Entra a una para administrarla, o a uno de sus clientes. «Revisar» dice si tiene todo conectado. Debajo del nombre, cómo va su Welcome.">
                 <ListaDeEmpresas sesion={sesion} vuelta={vueltaDeEmpresas} />
               </Paso>
             </div>

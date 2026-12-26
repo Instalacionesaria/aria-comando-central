@@ -9,7 +9,7 @@
 // instrucciones, pero casi ninguna las va a cargar el primer día, y con las de base la ficha no puede nombrar a ARIA.
 //
 // Va acá y no en los documentos: no depende de lo que ARIA o la empresa hayan subido, vale también para una versión
-// propia, y ARIA (la organización principal) sigue recibiendo sus textos byte por byte. La base tiene el control de
+// propia, y ARIA (la organización principal) sigue recibiendo los suyos (sólo se le suma cuánto prellena el Brief). La base tiene el control de
 // lo mismo: `agentes._nombra_a_aria` (148) rechaza una ficha que nombre a ARIA o su oferta.
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -42,6 +42,18 @@ export const SE_DEDUCEN: readonly string[] = [
   'oferta',
 ];
 
+/** Cuánto prellena el Brief para el Welcome de la plataforma. También va en ARIA, que desde el 2026-12-26 manda a sus
+ *  compradores a ese mismo Welcome. */
+const CUANTO_PRELLENA_EL_BRIEF: readonly string[] = [
+  'CUÁNTO PRELLENAS (manda sobre el PASO 4 de tus instrucciones y sobre las secciones 3, 4 y 5 de la skill)',
+  '- REPASO: antes de armar la ficha recorre las 52 preguntas UNA POR UNA contra la transcripción y la ficha del lead. Cada una termina en dicho, deducido o por responder. Cuenta también lo dicho de pasada: «sí, en un Excel» responde crm.',
+  '- DICHO: el cliente lo dijo. Se escribe como siempre. capacidad y base_clientes también se escriben si dijo la cifra en la llamada, y entonces salen de «Lo que solo tú puedes responder». caso_exito nunca se prellena.',
+  `- DEDUCIDO: no lo dijo con esas palabras, pero se desprende de un hecho concreto que sí dijo. Sólo en estas preguntas: ${SE_DEDUCEN.join(', ')}. La celda lleva la respuesta; debajo, en .de, «Lo dedujimos de tu llamada: confírmalo»; y la fila lleva, además de data-clave y data-valor, el atributo data-origen="deducido" (este atributo sí se permite).`,
+  '- Ejemplos: administra casas de playa para alquilar → rubro «Eventos y turismo»; todos sus clientes son del sur de Lima → pais_venta «Perú», ciudades «Lima»; vende a propietarios de casas de playa → nicho «Sí, tengo uno» y nicho_cual «Propietarios de casas de playa al sur de Lima»; «uno cada uno o dos meses» → clientes_nuevos con data-valor="1".',
+  '- Nunca deduzcas una cifra de dinero, metas, leads, citas, horas, antigüedad, experiencia ni trasfondo: si no lo dijo, «Por responder». Que no mencione algo no es una respuesta: si no habló de agentes de IA, no es «No».',
+  '- En «N de M respuestas ya escritas», N cuenta las dichas y las deducidas.',
+];
+
 const POR_AGENTE: Readonly<Record<string, readonly string[]>> = {
   sales_assistant: [
     '- Ruta sugerida: prioriza y valida → «Propuesta en la llamada»; financia → «Propuesta con opción de pago»; descarta → «No aplica»; sin cuadrante → «Por definir en la llamada».',
@@ -55,13 +67,7 @@ const POR_AGENTE: Readonly<Record<string, readonly string[]>> = {
   ],
   brief: [
     '- La ficha la recibe el cliente de esta empresa. Arriba y al pie no va ningún nombre de empresa: el pie empieza con «Preparado para ti con…».',
-    'CUÁNTO PRELLENAS EN ESTA EMPRESA (cambia la sección 3 y la 5 de la skill)',
-    '- REPASO: antes de armar la ficha recorre las 52 preguntas UNA POR UNA contra la transcripción y la ficha del lead. Cada una termina en dicho, deducido o por responder. Cuenta también lo dicho de pasada: «sí, en un Excel» responde crm.',
-    '- DICHO: el cliente lo dijo. Se escribe como siempre. capacidad y base_clientes también se escriben si dijo la cifra en la llamada, y entonces salen de «Lo que solo tú puedes responder». caso_exito nunca se prellena.',
-    `- DEDUCIDO: no lo dijo con esas palabras, pero se desprende de un hecho concreto que sí dijo. Sólo en estas preguntas: ${SE_DEDUCEN.join(', ')}. La celda lleva la respuesta; debajo, en .de, «Lo dedujimos de tu llamada: confírmalo»; y la fila lleva, además de data-clave y data-valor, el atributo data-origen="deducido" (este atributo sí se permite).`,
-    '- Ejemplos: administra casas de playa para alquilar → rubro «Eventos y turismo»; todos sus clientes son del sur de Lima → pais_venta «Perú», ciudades «Lima»; vende a propietarios de casas de playa → nicho «Sí, tengo uno» y nicho_cual «Propietarios de casas de playa al sur de Lima»; «uno cada uno o dos meses» → clientes_nuevos con data-valor="1".',
-    '- Nunca deduzcas una cifra de dinero, metas, leads, citas, horas, antigüedad, experiencia ni trasfondo: si no lo dijo, «Por responder». Que no mencione algo no es una respuesta: si no habló de agentes de IA, no es «No».',
-    '- En «N de M respuestas ya escritas», N cuenta las dichas y las deducidas.',
+    ...CUANTO_PRELLENA_EL_BRIEF,
   ],
   research: [
     '- El documento habla del mercado del cliente. No lo firmes ni nombres quién lo hizo.',
@@ -78,9 +84,10 @@ const SOLO_EN_LAS_INSTRUCCIONES: Readonly<Record<string, readonly string[]>> = {
 };
 const RECORDATORIO = '- Si el cliente le vende a personas, vale el MODO PERSONAS de tus instrucciones por encima de esta skill.';
 
-/** El bloque de reglas de un agente en una empresa que no es ARIA. Para la principal, vacío: su texto no cambia. */
+/** El bloque de reglas de un agente en una empresa que no es ARIA. Para la principal, vacío (su texto no cambia), salvo el
+ *  Brief: cuánto prellena para el Welcome. */
 export function reglasDeLaEmpresa(agente: string, inquilino: { esDeLaPrincipal: boolean }, tipo: 'instrucciones' | 'skill' = 'instrucciones'): string {
-  if (inquilino.esDeLaPrincipal) return '';
+  if (inquilino.esDeLaPrincipal) return agente === 'brief' ? `\n\n${CUANTO_PRELLENA_EL_BRIEF.join('\n')}\n` : '';
   const suyas = Object.hasOwn(POR_AGENTE, agente) ? [...POR_AGENTE[agente]!] : [];
   if (Object.hasOwn(SOLO_EN_LAS_INSTRUCCIONES, agente)) suyas.push(...(tipo === 'skill' ? [RECORDATORIO] : SOLO_EN_LAS_INSTRUCCIONES[agente]!));
   return `\n\n${[TITULO, ...PARA_TODOS, ...suyas].join('\n')}\n`;

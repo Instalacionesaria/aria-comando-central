@@ -197,9 +197,14 @@ test('las envolturas y las plantillas de la base no nombran a ARIA', async () =>
   assert.deepEqual(sucias, []);
 });
 
-test('las reglas de la empresa van para todas menos ARIA, y cada agente trae las suyas', () => {
+test('las reglas de la empresa van para todas menos ARIA (sólo cuánto prellena su Brief), y cada agente trae las suyas', () => {
   for (const agente of ['sales_assistant', 'sales_coach', 'brief', 'research', 'estratega', 'otro']) {
-    assert.equal(reglasDeLaEmpresa(agente, { esDeLaPrincipal: true }), '', `el texto de ARIA cambió en ${agente}`);
+    const deAria = reglasDeLaEmpresa(agente, { esDeLaPrincipal: true });
+    if (agente === 'brief') {
+      // Desde el 2026-12-26 sus compradores llenan el mismo Welcome: el Brief prellena igual, y nada más cambia.
+      assert.match(deAria, /^\n\nCUÁNTO PRELLENAS/);
+      assert.doesNotMatch(deAria, /NO es ARIA|ningún nombre de empresa/);
+    } else assert.equal(deAria, '', `el texto de ARIA cambió en ${agente}`);
     assert.match(reglasDeLaEmpresa(agente, { esDeLaPrincipal: false }), /NO es ARIA/);
   }
   assert.match(reglasDeLaEmpresa('sales_assistant', { esDeLaPrincipal: false }), /Ruta sugerida: .*«Propuesta en la llamada»/);

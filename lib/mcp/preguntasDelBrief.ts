@@ -48,10 +48,12 @@ ESTA CUENTA NO TIENE FORMULARIO DEL BRIEF (manda sobre tus instrucciones y tu sk
 
 /** El bloque para el agente que pide su texto. Vacío para cualquiera que no sea el Brief, y para el de una empresa sin ajustes. */
 export async function reglasDeLasPreguntas(db: Trx, agente: string, inquilino: { orgId: string; cuentaId: string; esDeLaPrincipal: boolean }): Promise<string> {
-  if (agente !== 'brief' || inquilino.esDeLaPrincipal) return '';
+  if (agente !== 'brief') return '';
   // Los ajustes son del Welcome de la empresa para SUS compradores. El Brief de un cliente (el nivel 3) no tiene Welcome.
   const cuenta = await db.selectFrom('cuentas').select('es_por_omision').where('org_id', '=', inquilino.orgId).where('id', '=', inquilino.cuentaId).executeTakeFirst();
   if (!cuenta?.es_por_omision) return REGLAS_SIN_FORMULARIO;
+  // Las preguntas de ARIA no se ajustan: sus compradores responden las 52, tal cual.
+  if (inquilino.esDeLaPrincipal) return '';
   const f = await db.selectFrom('organizaciones').select('preguntas_del_welcome').where('id', '=', inquilino.orgId).executeTakeFirst();
   return reglasDelBriefPara(leerAjustes(f?.preguntas_del_welcome));
 }

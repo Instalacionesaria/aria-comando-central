@@ -10,7 +10,7 @@
 //   · se activa UNA vez: crea cuenta, usuario y vínculo, y el segundo intento dice «ya activado» sin crear nada —
 //     mutación: no mirar el vínculo antes (choca la unicidad y se mapea igual: se quita también el mapeo);
 //   · un token alterado o vencido no entra (404 sin tocar la base) — mutación: no comparar la firma;
-//   · una empresa inactiva, una cuenta pausada o la principal son «inválido» — mutación: no llamar a `vigente()`;
+//   · una empresa inactiva o una cuenta pausada son «inválido» (el de ARIA abre: 536) — mutación: no llamar a `vigente()`;
 //   · un correo que ya es de otra persona no crea nada, y queda anotado; los rechazos repetidos frenan (429);
 //   · el freno va con un candado por lead: con el candado tomado, la activación ESPERA (cien POST en paralelo no leen
 //     todos el mismo conteo) — mutación: quitar el candado;
@@ -282,7 +282,7 @@ test('los rechazos repetidos de un mismo lead frenan el siguiente intento (429),
   assert.deepEqual(await cuantas(), antes);
 });
 
-test('un token alterado o vencido no entra, y una empresa inactiva, una cuenta pausada o la principal tampoco', async () => {
+test('un token alterado o vencido no entra, y una empresa inactiva o una cuenta pausada tampoco', async () => {
   const lead = await unLead('cuatro', `comprador-cuatro-${PASADO}@ejemplo.test`);
   const token = tokenDe(lead);
   const antes = await cuantas();
@@ -317,7 +317,7 @@ test('un token alterado o vencido no entra, y una empresa inactiva, una cuenta p
   assert.equal((await pedirEstado(tokenPausada)).status, 404);
   assert.equal((await pedirActivar(tokenPausada, cuerpo)).status, 404);
 
-  // ARIA (la principal) sigue con welcome.ariaia.com: un token suyo es inválido.
+  // El de ARIA abre sólo para un lead que existe (536): con uno inventado es inválido.
   const principal = await unaFila<{ org: string; cuenta: string }>(
     admin,
     `select o.id as org, c.id as cuenta from identidad.organizaciones o join identidad.cuentas c on c.org_id = o.id and c.es_por_omision where o.es_principal`,

@@ -15,13 +15,7 @@ import { pedir } from '../../lib/http/cliente.ts';
 import { usarCierreDeMenu } from '../../lib/menu.ts';
 import { clienteQueSeMira } from '../../lib/foco.ts';
 import { entrarAlCliente, volverALaEmpresa } from '../../lib/panelMcp/entrar.ts';
-
-const WELCOME = {
-  sin_empezar: 'Welcome sin empezar',
-  en_curso: 'Welcome a medias',
-  enviado: 'Welcome enviado',
-  reabierto: 'Welcome reabierto',
-};
+import { ESTADO_DEL_WELCOME } from './estadoDelWelcome.js';
 
 export default function ClienteEnLaBarra({ sesion }) {
   const [abierto, setAbierto] = useState(false);
@@ -100,7 +94,7 @@ export default function ClienteEnLaBarra({ sesion }) {
           {clientes.map((c) => {
             const aqui = c.id === mirando?.id;
             const suyo = estados?.get(c.id);
-            const detalle = [WELCOME[suyo?.welcome], suyo?.pausado ? 'pausado' : null].filter(Boolean).join(' · ');
+            const detalle = [ESTADO_DEL_WELCOME[suyo?.welcome], suyo?.pausado ? 'pausado' : null].filter(Boolean).join(' · ');
             return (
               <button
                 key={c.id}

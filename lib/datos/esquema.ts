@@ -2323,6 +2323,15 @@ export interface TablaCompradores {
   activado_el: Generated<Date>;
 }
 
+/** La empresa de nivel 2 que le compró a ARIA y el lead del que salió (152). Sólo identidad. */
+export interface TablaEmpresasCompradoras {
+  org_id: string;
+  org_vendedora_id: string;
+  cuenta_vendedora_id: string;
+  contacto_id: string;
+  activado_el: Generated<Date>;
+}
+
 /** A qué clientes entra una persona limitada (080). */
 export interface TablaUsuariosCuentas {
   org_id: string;
@@ -2933,6 +2942,7 @@ export interface BaseDeDatos {
   versiones_de_los_documentos: TablaVersionesDeLosDocumentos;
   entregas_de_los_documentos: TablaEntregasDeLosDocumentos;
   compradores: TablaCompradores;
+  empresas_compradoras: TablaEmpresasCompradoras;
   pedidos_de_borrado_de_meta: TablaPedidosDeBorradoDeMeta;
   acuerdos: TablaAcuerdos;
   participacion_en_benchmarks: VistaParticipacionEnBenchmarks;

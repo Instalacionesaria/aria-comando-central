@@ -12,7 +12,10 @@
 //
 // Todas reciben el DESTINO (la empresa, la cuenta vendedora y el lead). Desde la tanda G no sale de un token: lo saca la
 // ruta del vínculo de la sesión (`lib/welcome/vinculo.ts`, `identidad.compradores`), nunca de algo que mande el
-// navegador. Acá se vuelve a mirar que la empresa y la cuenta sigan activas y no sean la principal (`vigente`).
+// navegador. Acá se vuelve a mirar que la empresa y la cuenta sigan activas (`vigente`).
+//
+// Desde el 2026-12-26 también es el de los compradores de ARIA (152), sin welcome.ariaia.com ni n8n: el mismo camino, con
+// la cuenta de ARIA como vendedora. Lo único suyo es la agenda de la Kickoff (`AGENDA_DEL_KICKOFF_DE_ARIA`).
 //
 // ── EL ORDEN DE ENVIAR, Y POR QUÉ ────────────────────────────────────────────
 //
@@ -22,7 +25,7 @@
 //
 // ── LO QUE FRENA EL ABUSO ────────────────────────────────────────────────────
 //
-//   · sólo empresas y cuentas ACTIVAS, y nunca la principal (ARIA tiene welcome): la misma condición que el MCP;
+//   · sólo empresas y cuentas ACTIVAS: la misma condición que el MCP;
 //   · un envío por contacto por `ESPERA_ENTRE_ENVIOS_S`: la toma es atómica (el upsert sólo pisa si el anterior es viejo),
 //     así que un bucle de POST no se convierte en un bucle de llamadas a GHL con la credencial de la empresa;
 //   · la etiqueta se pone UNA vez: un reenvío (después de «Reabrir») corrige las respuestas y los campos, pero no vuelve a
@@ -68,6 +71,10 @@ import type { DestinoDelOnboarding } from './token.ts';
 /** La etiqueta que dispara al Research en GHL. */
 export const ETIQUETA_DEL_RESEARCH = 'research-iniciar';
 
+/** Dónde agenda su Kickoff quien le compró a ARIA: el calendario que tenía welcome.ariaia.com. Las empresas no tienen uno
+ *  acá: lo manda su equipo. */
+export const AGENDA_DEL_KICKOFF_DE_ARIA = 'https://calls.ariaia.com/widget/booking/6BPXnxQwyUPGtKHuE0QY';
+
 /** Cuánto tiene que pasar entre dos envíos del mismo onboarding. */
 export const ESPERA_ENTRE_ENVIOS_S = 60;
 
@@ -102,29 +109,31 @@ export interface OnboardingAbierto {
   enviado: boolean;
   /** Enviado y no reabierto: la página lo muestra sin poder editarlo, y guardar o enviar se rechaza. */
   soloLectura: boolean;
+  /** El calendario de la llamada de inicio, para mostrarlo al terminar. `null` si quien vendió no tiene uno acá. */
+  agenda: string | null;
 }
 
-/** La misma condición que el MCP: empresa activa (y no la principal) y cuenta activa. También la usa `lib/welcome`.
+/** La misma condición que el MCP: empresa activa y cuenta activa. También la usa `lib/welcome`, que con `esPrincipal`
+ *  decide qué nace: una cuenta de nivel 3, o la empresa de quien le compró a ARIA.
  *  `empresa` es el nombre de la empresa que le vendió: la marca de la ficha de cliente 2. `ajustes`, sus preguntas. */
 export async function vigente(
   d: DestinoDelOnboarding,
-): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean; empresa: string; ajustes: AjustesDelWelcome } | null> {
+): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean; esPrincipal: boolean; empresa: string; ajustes: AjustesDelWelcome } | null> {
   const fila = await conIdentidad((db) =>
     db
       .selectFrom('cuentas as cu')
       .innerJoin('organizaciones as o', 'o.id', 'cu.org_id')
-      .select(['cu.es_por_omision', 'o.nombre', 'o.preguntas_del_welcome'])
+      .select(['cu.es_por_omision', 'o.nombre', 'o.es_principal', 'o.preguntas_del_welcome'])
       .where('cu.id', '=', d.cuentaId)
       .where('cu.org_id', '=', d.orgId)
       .where('cu.estado', '=', 'activa')
       .where('o.activa', '=', true)
-      .where('o.es_principal', '=', false)
       // Sólo la cuenta de la EMPRESA le da un Welcome a sus compradores. La de un cliente (nivel 3) es la final: activarlo
       // crearía personas y cuentas debajo de ella (decisión del usuario del 2026-12-23).
       .where('cu.es_por_omision', '=', true)
       .executeTakeFirst(),
   );
-  return fila ? { d, esPorOmision: fila.es_por_omision, empresa: fila.nombre, ajustes: leerAjustes(fila.preguntas_del_welcome) } : null;
+  return fila ? { d, esPorOmision: fila.es_por_omision, esPrincipal: fila.es_principal, empresa: fila.nombre, ajustes: leerAjustes(fila.preguntas_del_welcome) } : null;
 }
 
 function estaReabierto(enGhl: unknown): boolean {
@@ -206,6 +215,7 @@ export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<
       confirmados,
       enviado,
       soloLectura,
+      agenda: v.esPrincipal ? AGENDA_DEL_KICKOFF_DE_ARIA : null,
     };
   });
 }

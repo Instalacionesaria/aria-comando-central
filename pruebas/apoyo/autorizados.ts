@@ -535,8 +535,8 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // (desde la tanda G; antes, la del token firmado del enlace).
   'lib/onboarding/enviar.ts',
   // El Welcome de la sesión (tanda G, G2): lee de identidad el vínculo del comprador (`compradores`, 145) para las cuentas
-  // que la sesión ya ve. Sólo lee: el del cliente final en su propia empresa y, para mirarlo, el del cliente al que
-  // entraron ARIA o la empresa (2026-12-23).
+  // que la sesión ya ve, y el de su empresa si le compró a ARIA (`empresas_compradoras`, 152). Sólo lee: el propio y, para
+  // mirarlo, el del cliente al que entraron ARIA o la empresa, o el de la empresa a la que entró ARIA.
   'lib/welcome/vinculo.ts',
   // Los clientes de la empresa en el panel (2026-12-23): lee el vínculo de compra de las cuentas que la sesión ya ve.
   'lib/panelMcp/clientes.ts',
@@ -545,8 +545,9 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // organización en cada `where`; la subcuenta, sólo si su token la abre en GoHighLevel (o si es ARIA).
   'lib/panelMcp/integracionDelCliente.ts',
   // La activación del Welcome del comprador (tanda G, 145): crea en identidad la cuenta de nivel 3, el usuario limitado a
-  // ella, el vínculo con el lead, la auditoría y la sesión, en una transacción. Sólo para la empresa, la cuenta y el lead
-  // que dice el token firmado (comparado en la ruta antes de tocar la base), y sólo si siguen activos y no es la principal.
+  // ella, el vínculo con el lead, la auditoría y la sesión, en una transacción. Si vendió ARIA (152), lo que crea es la
+  // empresa del comprador y su administrador. Sólo para la empresa, la cuenta y el lead que dice el token firmado
+  // (comparado en la ruta antes de tocar la base), y sólo si siguen activos.
   'lib/welcome/activar.ts',
   // ── El ARIA MCP (Paso 1): las cinco tablas de la 130 son de identidad ──
   // El endpoint del MCP valida el token contra las conexiones y anota cada llamada; las herramientas corren aparte,

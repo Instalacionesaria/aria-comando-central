@@ -72,12 +72,15 @@ export async function GET(peticion: Request): Promise<Response> {
      `esDeLaPrincipal`, que explica por qué la pregunta es sobre la organización PROPIA. */
   const deLaPrincipal = esDeLaPrincipal(contexto);
   const menu = menuVisible(contexto.permisos, contexto.alcance, deLaPrincipal);
-  /* ¿Tiene un Welcome? (tanda G del nivel 2) Sólo el comprador: un cliente final con el vínculo que dejó la activación.
+  /* ¿Tiene un Welcome? (tanda G del nivel 2) El del cliente final, el de la empresa que le compró a ARIA (152) o el de a
+     quien se entró para mirar: siempre por el vínculo que dejó la activación.
      Si no se pudo preguntar, `false`: el menú no ofrece la entrada, y esta ruta sigue respondiendo 200 —un parpadeo de
      la base no tiene que parecer «no hay sesión»—. */
   let conWelcome = false;
+  // Las secciones, una sola vez: sin la pestaña del Welcome no se ofrece (el portero la rechazaría), aunque su empresa lo tenga.
+  const secciones = seccionesConAlcance(contexto.permisos, contexto.alcance, deLaPrincipal);
   try {
-    conWelcome = contexto.cuentas.limitado ? await tieneWelcome(contexto) : false;
+    conWelcome = secciones.some((s) => s.clave === 'welcome') && (await tieneWelcome(contexto));
   } catch {
     conWelcome = false;
   }
@@ -94,7 +97,7 @@ export async function GET(peticion: Request): Promise<Response> {
     // Las dos mitades cortadas por el MISMO alcance. Si se filtrara solo una, la otra quedaría
     // entera: `secciones` la lee `AjustesView` para decidir sus pestañas y `menu` lo lee `Nav`, así
     // que cortar una sola deja media interfaz sin restringir.
-    secciones: seccionesConAlcance(contexto.permisos, contexto.alcance, deLaPrincipal),
+    secciones,
     // El menú YA AGRUPADO y en orden, no una lista para que el cliente ordene. Es el § 9
     // regla 3 aplicado a la interfaz: si el componente supiera el orden de los grupos,
     // tendríamos otra vez dos listas que se pueden desordenar una respecto de la otra — que

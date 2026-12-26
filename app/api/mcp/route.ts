@@ -106,8 +106,8 @@ export async function POST(peticion: Request): Promise<Response> {
         parada !== null
           ? { ok: false, error: parada.texto, codigo: parada.codigo }
           : await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' ? args : argumentos, inquilino);
-      /* La corrida del Brief lleva el enlace de onboarding del lead (tanda F): ARIA, welcome.ariaia.com; las demás
-         empresas, la página de la plataforma (`lib/onboarding/enlaceDelExpediente.ts`). Mejor esfuerzo: sin él, la
+      /* La corrida del Brief lleva el enlace de onboarding del lead (tanda F): el de su Welcome en la
+         plataforma, también para ARIA (`lib/onboarding/enlaceDelExpediente.ts`). Mejor esfuerzo: sin él, la
          corrida se abre igual y el Brief deja la línea sin enlace. */
       const corridaAbierta = r.ok && typeof r.valor === 'object' && r.valor !== null ? (r.valor as Record<string, unknown>).corrida_id : null;
       if (nombre === 'abrir_corrida' && args.agente === 'brief' && typeof corridaAbierta === 'string') {

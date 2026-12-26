@@ -16,6 +16,9 @@
  *     salta al primer paso con un error;
  *   · SOLO LECTURA: enviado, se muestra lo respondido sin poder editarlo. Su empresa lo puede reabrir desde el panel.
  *
+ *   · LA AGENDA: enviado, si quien vendió tiene acá su calendario de inicio (ARIA), se muestra primero, para agendar la
+ *     Kickoff ahí mismo. Es el mismo que tenía welcome.ariaia.com;
+ *
  *   · MIRANDO: ARIA o la empresa entraron a este cliente (`cliente`, su nombre). Se muestra lo que respondió hasta ahora, y
  *     lo que falta confirmar marcado, sin poder tocar nada; el servidor tampoco les acepta guardar ni enviar.
  *
@@ -42,7 +45,7 @@ function llamar(metodo, cuerpo) {
 
 /** El texto para la persona según lo que pasó. */
 function textoDelFallo(r) {
-  if (r.tipo === 'rechazado' && r.estado === 404) return 'Tu Welcome ya no está disponible. Escríbele a tu equipo.';
+  if (r.tipo === 'rechazado' && r.estado === 404) return 'Tu Welcome ya no está disponible. Escríbele a quien te vendió.';
   if (r.tipo === 'rechazado' && (r.estado === 429 || r.estado === 409)) return r.detalle ?? 'Espera un momento y vuelve a intentarlo.';
   if (r.tipo === 'rechazado') return 'Hubo un error de nuestro lado. Tus respuestas siguen aquí: vuelve a intentarlo en unos minutos.';
   return 'No pudimos conectarnos. Revisa tu conexión y vuelve a intentarlo: tus respuestas siguen aquí.';
@@ -60,7 +63,7 @@ function textoDeLaRespuesta(p, valor, moneda) {
   return p.tipo === 'numero' && moneda && /\{moneda\}/.test(p.etiqueta) ? `${valor} ${moneda}` : valor;
 }
 
-export default function FormularioDeOnboarding({ cliente = null }) {
+export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la empresa' }) {
   const [cargado, setCargado] = useState(null);
   const [respuestas, setRespuestas] = useState({});
   const [pendientes, setPendientes] = useState(() => new Set());
@@ -240,7 +243,7 @@ export default function FormularioDeOnboarding({ cliente = null }) {
             {cargado.error === 'no_existe' && cliente
               ? 'La cuenta que le vendió ya no está activa, o el lead se borró.'
               : cargado.error === 'no_existe'
-              ? 'Tu Welcome se abre con el enlace que te mandó tu equipo después de tu compra. Si ya lo usaste y no aparece, escríbeles.'
+              ? 'Tu Welcome se abre con el enlace que te mandaron después de tu compra. Si ya lo usaste y no aparece, escríbele a quien te vendió.'
               : cargado.error === 'nuestro'
                 ? 'Hubo un error de nuestro lado. Vuelve a cargar la página en unos minutos.'
                 : 'No pudimos conectarnos. Revisa tu conexión y vuelve a cargar la página.'}
@@ -262,7 +265,7 @@ export default function FormularioDeOnboarding({ cliente = null }) {
           </h1>
           <div className={`fd-aviso ${cargado.soloLectura ? 'bien' : 'falta'}`} role="status">
             {cargado.soloLectura
-              ? 'Ya lo envió. Esto es lo que respondió; si hay que corregir algo, vuelve a la empresa y reábrelo en Actividad › Onboardings.'
+              ? `Ya lo envió. Esto es lo que respondió; si hay que corregir algo, vuelve a ${reabreEn} y reábrelo en Actividad › Onboardings.`
               : cargado.enviado
                 ? 'Lo reabriste y todavía no lo volvió a enviar. Esto es lo que lleva: sólo tu cliente puede cambiarlo.'
                 : 'Todavía no lo envía. Esto es lo que lleva: sólo tu cliente puede responderlo.'}
@@ -284,9 +287,10 @@ export default function FormularioDeOnboarding({ cliente = null }) {
           <div className="fd-aviso bien" role="status">
             {recienEnviado
               ? 'Con esto preparamos el análisis de tu negocio y de tu mercado antes de la próxima llamada. Esto es lo que nos enviaste.'
-              : 'Ya enviaste tu Welcome. Esto es lo que nos enviaste; si necesitas cambiar algo, pídeselo a tu equipo y lo reabren.'}
+              : 'Ya enviaste tu Welcome. Esto es lo que nos enviaste; si necesitas cambiar algo, pídeselo a quien te vendió y lo reabre.'}
           </div>
         </header>
+        {cargado.agenda ? <AgendaDeLaKickoff direccion={cargado.agenda} /> : null}
         <RespuestasEnviadas pasos={pasos} respuestas={cargado.respuestas ?? {}} />
       </div>
     );
@@ -392,6 +396,26 @@ export default function FormularioDeOnboarding({ cliente = null }) {
         </div>
       </section>
     </div>
+  );
+}
+
+/** El calendario de la llamada de inicio. El enlace va siempre: un bloqueador puede dejar el recuadro en blanco. */
+function AgendaDeLaKickoff({ direccion }) {
+  return (
+    <section className="ob-tarjeta" aria-labelledby="obAgenda">
+      <h2 className="ob-subtitulo" id="obAgenda">
+        Agenda tu Kickoff
+      </h2>
+      <p className="aj-ayuda">
+        Elige el día y la hora de tu primera llamada con el equipo. Si ya la agendaste, no tienes que hacer nada más. Si el
+        calendario no aparece,{' '}
+        <a href={direccion} target="_blank" rel="noopener noreferrer">
+          ábrelo en otra pestaña
+        </a>
+        .
+      </p>
+      <iframe className="ob-agenda" src={direccion} title="Calendario para agendar tu Kickoff" loading="lazy" />
+    </section>
   );
 }
 

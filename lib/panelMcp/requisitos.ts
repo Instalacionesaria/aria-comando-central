@@ -32,7 +32,7 @@ export async function requisitosDeLaCuenta(
   const { acceso, conexiones, fathom, fathomSuyo } = await conIdentidad(async (db) => ({
     acceso: await resolverAccesoAGhl(db, orgId, { id: cuenta.id, esPorOmision: cuenta.esPorOmision }),
     conexiones: await conexionesDe(db, orgId, [cuenta.id]),
-    // El Fathom de la empresa (la 143). `null` para ARIA: su Fathom y su onboarding son los de siempre.
+    // El Fathom de la empresa (la 143). `null` para ARIA: el suyo está en Vercel.
     fathom: await fathomDelPanel(db, orgId, false),
     // El de un cliente (la 150), sólo en su panel: en el de la empresa, sus grabaciones van por el de la empresa.
     fathomSuyo: deUnCliente ? ((await fathomDeLosClientes(db, orgId, [cuenta], () => false))[0] ?? null) : null,
@@ -93,8 +93,7 @@ export async function requisitosDeLaCuenta(
         : 'Ninguna: conecta el ARIA MCP en tus agentes (paso 4 de Conexiones).',
   });
 
-  /* ── LO DEL NIVEL 2 (tanda F4, 2026-12-17): sólo para las empresas. ARIA tiene su Fathom en Vercel y su onboarding en
-     welcome, y su lista no cambia. ── */
+  /* ── LO DEL NIVEL 2 (tanda F4, 2026-12-17): sólo para las empresas. ARIA tiene su Fathom en Vercel. ── */
   if (fathom) {
     if (cuenta.esPorOmision) {
       // Con la organización entera a la vista (lo abre la función): el foco de la sesión en un cliente la recortaría a
@@ -130,9 +129,11 @@ export async function requisitosDeLaCuenta(
               : `${negocio.fathomGuardadas30} llamada(s) de venta guardadas en 30 días.`,
       });
     }
-    // Un cliente no tiene Welcome para SUS compradores: es la cuenta final (2026-12-23).
-    if (cuenta.esPorOmision) {
-      requisitos.push({
+  }
+  // El Welcome de los compradores: el de cada empresa y, desde el 2026-12-26, el de ARIA. Un cliente no tiene uno para SUS
+  // compradores: es la cuenta final (2026-12-23).
+  if (cuenta.esPorOmision) {
+    requisitos.push({
       clave: 'onboarding',
       nombre: 'Onboarding de los compradores',
       ok: negocio.onboardingsEnviados > 0 && negocio.onboardingsSinGhl === 0,
@@ -142,8 +143,10 @@ export async function requisitosDeLaCuenta(
           : negocio.onboardingsSinGhl > 0
             ? `${negocio.onboardingsEnviados} enviado(s); ${negocio.onboardingsSinGhl} no quedaron escritos en GoHighLevel: mira «Onboardings» y reinténtalos.`
             : `${negocio.onboardingsEnviados} enviado(s), todos escritos en GoHighLevel.`,
-      });
-    } else {
+    });
+  }
+  if (fathom) {
+    if (!cuenta.esPorOmision) {
       // En la empresa la etiqueta la pone el Welcome al enviarse; un cliente no tiene Welcome para sus compradores.
       requisitos.push({
         clave: 'research',

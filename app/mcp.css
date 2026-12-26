@@ -388,6 +388,7 @@
 .ob-confirmar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; border-top: 1px solid var(--line); }
 .ob-confirmar .aj-ayuda { margin: 0; flex: 1 1 260px; }
 /* La solo lectura (tanda G): lo enviado, para leer. */
+.ob-agenda { width: 100%; height: 760px; border: 0; border-radius: var(--radius-sm); }
 .ob-leido { display: flex; flex-direction: column; gap: 12px; margin: 0; }
 .ob-leido-fila { display: flex; flex-direction: column; gap: 2px; }
 .ob-leido dt { font-size: 13px; font-weight: 600; color: var(--txt); }

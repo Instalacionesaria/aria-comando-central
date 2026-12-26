@@ -6,8 +6,8 @@
  *
  * Las pestañas, en este orden:
  *   · «ARIA MCP», si la sesión tiene la sección `mcp`;
- *   · «Welcome», debajo, sólo si la sesión tiene un Welcome (`tieneWelcome`: el vínculo del comprador, decidido en el
- *     servidor), o si ARIA o la empresa entraron a un cliente que lo tiene (para mirarlo). Nadie más la ve.
+ *   · «Welcome», debajo, sólo si la sesión tiene un Welcome, suyo o de a quien entró para mirarlo (`tieneWelcome`: el
+ *     vínculo del comprador, decidido en el servidor). Nadie más la ve.
  *
  * La pestaña de la página abierta es un botón marcado (`aria-current`); las otras, enlaces: cambiar de página es una
  * navegación completa, y el proxy y la guarda vuelven a mirar la sesión. */
@@ -15,7 +15,6 @@
 import MenuDeUsuario from '../MenuDeUsuario.jsx';
 import SelectorDeEmpresa from '../SelectorDeEmpresa.jsx';
 import ClienteEnLaBarra from './ClienteEnLaBarra.jsx';
-import { clienteQueSeMira } from '../../lib/foco.ts';
 import { entrarAlCliente } from '../../lib/panelMcp/entrar.ts';
 
 /** Las pestañas que ve la sesión, en orden. En `/mcp`, la suya siempre (como antes de la tanda G). */
@@ -24,7 +23,7 @@ export function pestanasDeLaBarra(sesion, actual) {
   if (actual === 'mcp' || (sesion?.secciones ?? []).some((s) => s.clave === 'mcp')) {
     lista.push({ clave: 'mcp', nombre: 'ARIA MCP', camino: '/mcp', icono: 'M5 12h4M15 12h4M9 8v8M15 8v8M9 12h6' });
   }
-  if (sesion?.tieneWelcome === true || (sesion?.cuentas && clienteQueSeMira(sesion.cuentas)?.esDeComprador === true)) {
+  if (sesion?.tieneWelcome === true) {
     lista.push({ clave: 'welcome', nombre: 'Welcome', camino: '/welcome', icono: 'M5 5h14v14H5zM9 10h6M9 14h4' });
   }
   return lista;

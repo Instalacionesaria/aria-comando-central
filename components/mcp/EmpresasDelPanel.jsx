@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { ZONAS } from '../../lib/negocio/zonas.ts';
 import { entrarAlCliente } from '../../lib/panelMcp/entrar.ts';
+import { ESTADO_DEL_WELCOME } from './estadoDelWelcome.js';
 import Ventana from '../Ventana.jsx';
 import Revision from './Revision.jsx';
 
@@ -186,6 +187,8 @@ export function ListaDeEmpresas({ sesion, vuelta }) {
                 {/* Sólo lo que distingue a una de otra (2026-12-23): si no está conectada, nada. El identificador y la zona
                     horaria están en «Editar», y lo que le falta, en «Revisar». */}
                 {e.tieneCredencialDeCrm ? <span className="mcp-empresa-conectada">GoHighLevel conectado</span> : null}
+                {/* Sólo las que le compraron a ARIA por el Welcome (2026-12-26): si lo empezó, lo terminó o falta. */}
+                {ESTADO_DEL_WELCOME[e.welcome] ? <span className="mcp-persona-datos">{ESTADO_DEL_WELCOME[e.welcome]}</span> : null}
                 {/* Sus clientes (el nivel 3, 2026-12-23): se entra a ellos desde acá, sin pasar por la empresa. */}
                 {e.activa && e.clientes?.length ? (
                   <span className="mcp-clientes-de">
