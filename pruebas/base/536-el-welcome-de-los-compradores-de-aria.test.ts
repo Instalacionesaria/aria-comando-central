@@ -311,7 +311,7 @@ test('lo que envía queda en la cuenta de ARIA con su ficha 2; ARIA lo lista, y 
 
   const deAria = await sesionDe(await persona(aria.org, 'superadministrador', null));
   const l = await leerRespuesta<{ onboardings: Record<string, unknown>[] }>(await onboardingsRuta(pedirComo('/api/panel-mcp/onboardings', deAria)));
-  assert.ok(JSON.stringify(l.cuerpo).includes(lead), 'ARIA no ve el Welcome de su comprador en Onboardings');
+  assert.ok(JSON.stringify(l.cuerpo).includes(lead), 'ARIA no ve el Welcome de su comprador en Actividad');
   // La empresa no lo ve entre los de SUS compradores: es el suyo.
   const suyos = await leerRespuesta<{ onboardings: unknown[] }>(await onboardingsRuta(pedirComo('/api/panel-mcp/onboardings', suya.sesion)));
   assert.deepEqual(suyos.cuerpo.onboardings, []);

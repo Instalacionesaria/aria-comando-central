@@ -1,7 +1,7 @@
 // «Reabrir» el Welcome de un comprador (panel de ARIA MCP, tanda G del nivel 2, 2026-12-18).
 //
 // Enviado, el Welcome queda en solo lectura. Si el comprador necesita corregir algo, su empresa lo reabre desde
-// Actividad › Onboardings: vuelve a editable hasta el próximo envío. NO vuelve a poner `research-iniciar` (el reenvío
+// Actividad › Ficha de cliente 2: vuelve a editable hasta el próximo envío. NO vuelve a poner `research-iniciar` (el reenvío
 // tampoco: la etiqueta va una sola vez) y no toca la ficha 2, que el Research y el Estratega siguen leyendo. Lo hacen
 // ARIA y la administración de la empresa; el cliente final no.
 //

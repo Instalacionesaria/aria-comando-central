@@ -209,7 +209,7 @@ export async function onboardingsDelPanel(): Promise<OnboardingDelPanel[]> {
 }
 
 /**
- * La ficha de cliente 2 de un onboarding ENVIADO (su HTML), para «Ver ficha 2» del panel (tanda G). Del ámbito abierto:
+ * La ficha de cliente 2 de un onboarding ENVIADO (su HTML), para «Ver ficha» en Actividad › Ficha de cliente 2 (tanda G). Del ámbito abierto:
  * la ruta lo abre con el de la sesión, así que sólo de una cuenta que la sesión ve. `null` si no hay.
  */
 export async function fichaDelOnboarding(contactoId: string): Promise<string | null> {

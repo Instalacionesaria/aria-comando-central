@@ -20,7 +20,7 @@
 //     el borrador reabierto en `respuestas`;
 //   · el prerrelleno ofrece una condicional cuya condición no consta en la ficha 1 (el nicho sin «¿Ya sabes…?») —
 //     mutación: `limpiar()` sobre el conjunto;
-//   · «Ver ficha 2» trae la ficha del onboarding enviado, sólo de una cuenta que la sesión ve.
+//   · «Ver ficha» de la ficha 2 trae la ficha del onboarding enviado, sólo de una cuenta que la sesión ve.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import test, { after, before } from 'node:test';

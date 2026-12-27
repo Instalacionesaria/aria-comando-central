@@ -6,15 +6,17 @@
  *   · `Corridas`: las últimas corridas de los agentes, con su estado y por qué fallaron, y «Ver ficha», que abre el HTML
  *     que guardó la corrida en una ventana. El HTML va en un `iframe` aislado (`sandbox` sin `allow-same-origin`): es
  *     contenido que escribió un agente, y no puede tocar la sesión del panel.
- *   · `Onboardings` (tanda F4; tanda G): los Welcome que enviaron los compradores, con «Reintentar» (GHL), «Reabrir»
- *     (vuelve a editable, sin volver a disparar el Research) y «Ver ficha 2» (la ficha de cliente 2, en la misma
- *     ventana aislada). */
+ *   · La ficha de cliente 2 (2026-12-26, pedido del usuario): una estación más del recorrido, entre el Brief y el Research,
+ *     marcada como «Automática» porque no la escribe un agente sino la plataforma cuando el comprador envía su Welcome.
+ *     Debajo salen los Welcome enviados (tanda F4; tanda G), que hasta entonces iban en una sección «Onboardings» aparte:
+ *     «Ver ficha», «Reintentar» (GHL) y «Reabrir» (vuelve a editable, sin volver a disparar el Research). */
 
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { cuentasDelPanel } from '../../lib/foco.ts';
 import { AGENTES_DEL_CASCARON } from '../../lib/mcp/cascaron.ts';
 import { imprimirFicha } from '../../lib/panelMcp/imprimirFicha.ts';
+import { FICHA_2, estacionInicial, estacionesDelRecorrido } from '../../lib/panelMcp/recorrido.ts';
 import Ventana from '../Ventana.jsx';
 
 function motivo(r) {
@@ -35,7 +37,7 @@ const NOMBRE_DEL_AGENTE = new Map(AGENTES_DEL_CASCARON.map((a) => [a.clave, a.no
 const QUE_HACE = {
   sales_assistant: 'Prepara la llamada',
   sales_coach: 'Lee la llamada de venta',
-  brief: 'Escribe la ficha del cliente',
+  brief: 'Escribe la ficha de cliente 1',
   research: 'Investiga su mercado',
   estratega: 'Arma la estrategia',
 };
@@ -68,19 +70,11 @@ const ESTADOS = {
   cancelada: { clase: 'warn', texto: 'Cancelada' },
 };
 
-/* Los 5 agentes en su orden (aunque no tengan corridas) y, al final, cualquier otro que aparezca. La API ya las trae de
-   la más nueva a la más vieja, y ese orden se conserva dentro de cada grupo. */
-export function gruposDeCorridas(corridas) {
-  const grupos = new Map(AGENTES_DEL_CASCARON.map((a) => [a.clave, []]));
-  for (const c of corridas) {
-    if (!grupos.has(c.agente)) grupos.set(c.agente, []);
-    grupos.get(c.agente).push(c);
-  }
-  return [...grupos].map(([agente, deEse]) => ({ agente, corridas: deEse }));
-}
-
-export function Corridas({ sesion }) {
+/** `conFicha2`: si acá hay compradores que llenan el Welcome (ARIA y las empresas; en el panel de un cliente, no). */
+export function Corridas({ sesion, conFicha2 = false }) {
   const [corridas, setCorridas] = useState(null);
+  const [onboardings, setOnboardings] = useState(null);
+  const [causaDeLosOnboardings, setCausaDeLosOnboardings] = useState(null);
   const [causa, setCausa] = useState(null);
   const [viendo, setViendo] = useState(null);
   const [elegida, setElegida] = useState(null);
@@ -88,8 +82,8 @@ export function Corridas({ sesion }) {
   const nombreDeLaCuenta = new Map((sesion?.cuentas?.visibles ?? []).map((c) => [c.id, c.nombre]));
   // Las del panel: la de un comprador no cuenta, porque sus corridas están en su propio panel.
   const variasCuentas = sesion?.cuentas ? cuentasDelPanel(sesion.cuentas).length > 1 : false;
-  const grupos = gruposDeCorridas(corridas ?? []);
-  const abierto = elegida ?? corridas?.[0]?.agente ?? grupos[0].agente;
+  const grupos = estacionesDelRecorrido(corridas ?? [], conFicha2);
+  const abierto = elegida ?? estacionInicial(corridas ?? [], conFicha2 ? (onboardings ?? []) : []);
   const delElegido = grupos.find((g) => g.agente === abierto) ?? grupos[0];
 
   const leer = useCallback(async () => {
@@ -103,6 +97,18 @@ export function Corridas({ sesion }) {
   useEffect(() => {
     void leer();
   }, [leer]);
+
+  const leerOnboardings = useCallback(async () => {
+    const r = await pedir('/api/panel-mcp/onboardings');
+    if (r.tipo === 'datos') {
+      setOnboardings(r.datos.onboardings ?? []);
+      setCausaDeLosOnboardings(null);
+    } else setCausaDeLosOnboardings(motivo(r));
+  }, []);
+
+  useEffect(() => {
+    if (conFicha2) void leerOnboardings();
+  }, [conFicha2, leerOnboardings]);
 
   // Si no llega, el recorrido se ve igual, sin esa línea.
   useEffect(() => {
@@ -118,13 +124,16 @@ export function Corridas({ sesion }) {
 
   return (
     <div className="card mcp-tarjeta">
+      {/* Si una de las dos listas no llega, la otra se sigue usando. */}
       {causa ? (
         <div className="card-body">
           <div className="fd-aviso mal" role="alert">
             {causa}
           </div>
         </div>
-      ) : corridas === null ? (
+      ) : null}
+      {(corridas === null && !causa) || (conFicha2 && onboardings === null && !causaDeLosOnboardings) ? (
+        // Las dos listas juntas: si la segunda llegara después, la estación abierta saltaría sola.
         <div className="card-body">
           <p className="aj-ayuda">Cargando…</p>
         </div>
@@ -133,8 +142,19 @@ export function Corridas({ sesion }) {
            vista y, debajo, las del que se elige. Al abrir, el que corrió último. Un agente que no es de los 5 (uno
            retirado) va al final con su clave. */
         <>
-          <ol className="mcp-recorrido">
+          <ol className={conFicha2 ? 'mcp-recorrido con-ficha-2' : 'mcp-recorrido'}>
             {grupos.map((g) => {
+              if (g.agente === FICHA_2) {
+                return (
+                  <EstacionDeLaFicha2
+                    key={FICHA_2}
+                    lista={onboardings}
+                    causa={causaDeLosOnboardings}
+                    elegido={abierto === FICHA_2}
+                    alElegir={() => setElegida(FICHA_2)}
+                  />
+                );
+              }
               const ultima = g.corridas[0] ?? null;
               const fallidas = g.corridas.filter((c) => c.estado === 'fallida').length;
               const elegido = g.agente === abierto;
@@ -159,11 +179,11 @@ export function Corridas({ sesion }) {
                       </span>
                     ) : (
                       <span className="mcp-estacion-ultima">
-                        <span className="mcp-estacion-cuando">Todavía no corrió</span>
+                        <span className="mcp-estacion-cuando">{corridas === null ? 'No se pudo leer' : 'Todavía no corrió'}</span>
                       </span>
                     )}
                     <span className="mcp-estacion-pie">
-                      {g.corridas.length === 1 ? '1 corrida' : `${g.corridas.length} corridas`}
+                      {corridas === null ? null : g.corridas.length === 1 ? '1 corrida' : `${g.corridas.length} corridas`}
                       {fallidas > 0 ? <span className="mcp-error">{fallidas === 1 ? ' · 1 falló' : ` · ${fallidas} fallaron`}</span> : null}
                     </span>
                   </button>
@@ -172,9 +192,17 @@ export function Corridas({ sesion }) {
             })}
           </ol>
           <div className="mcp-corridas" id="mcpCorridasDelAgente">
-            <h3 className="mcp-corridas-titulo">{`Las corridas de ${NOMBRE_DEL_AGENTE.get(delElegido.agente) ?? delElegido.agente}`}</h3>
-            {delElegido.corridas.length === 0 ? (
-              <p className="aj-ayuda mcp-grupo-vacio">Todavía no corrió.</p>
+            <h3 className="mcp-corridas-titulo">
+              {delElegido.agente === FICHA_2 ? 'Las fichas de cliente 2' : `Las corridas de ${NOMBRE_DEL_AGENTE.get(delElegido.agente) ?? delElegido.agente}`}
+            </h3>
+            {/* Siempre montada: un «Reintentar» tarda hasta dos minutos, y mirar otra estación no pierde su aviso. */}
+            {conFicha2 ? (
+              <div hidden={delElegido.agente !== FICHA_2}>
+                <Onboardings sesion={sesion} lista={onboardings} causa={causaDeLosOnboardings} leer={leerOnboardings} />
+              </div>
+            ) : null}
+            {delElegido.agente === FICHA_2 ? null : delElegido.corridas.length === 0 ? (
+              <p className="aj-ayuda mcp-grupo-vacio">{corridas === null ? 'No se pudo leer.' : 'Todavía no corrió.'}</p>
             ) : (
               <ul className="rows mcp-filas mcp-personas">
                 {delElegido.corridas.map((c) => (
@@ -223,31 +251,55 @@ const RESULTADOS_EN_GHL = {
   sin_acceso: { clase: 'warn', texto: 'Sin acceso a GHL' },
 };
 
-/* Los onboardings que enviaron los compradores (tanda F4): el lead, cuándo, qué pasó en GHL y si el Research ya se
-   disparó. «Reintentar» vuelve a escribirlo en GHL con las respuestas guardadas, para los que no quedaron escritos.
-   Desde la tanda G, el Welcome enviado queda en solo lectura: «Reabrir» lo vuelve editable para el comprador (sin volver
-   a disparar el Research), y «Ver ficha 2» abre la ficha de cliente 2 que se armó al enviarlo. */
-export function Onboardings({ sesion }) {
-  const [lista, setLista] = useState(null);
-  const [causa, setCausa] = useState(null);
+/* La estación de la ficha de cliente 2: la misma tarjeta que la de un agente, con el borde punteado y «Automática» donde
+   iría su conexión. Una ficha existe siempre que hay un Welcome enviado (la base lo exige: 142), así que está «Lista». */
+function EstacionDeLaFicha2({ lista, causa, elegido, alElegir }) {
+  const ultima = lista?.[0] ?? null;
+  const sinGhl = (lista ?? []).filter((o) => o.resultado !== 'escrito').length;
+  return (
+    <li className={ultima ? 'con-ok' : undefined}>
+      <button
+        type="button"
+        className={elegido ? 'mcp-estacion especial on' : 'mcp-estacion especial'}
+        aria-expanded={elegido}
+        aria-controls="mcpCorridasDelAgente"
+        onClick={alElegir}
+      >
+        <span className="mcp-estacion-nombre">Ficha de cliente 2</span>
+        <span className="mcp-situacion especial">Automática</span>
+        <span className="mcp-estacion-que">La arma la plataforma con el Welcome</span>
+        {ultima ? (
+          <span className="mcp-estacion-ultima">
+            <span className="chip ok">Lista</span>
+            <span>{ultima.lead ?? 'sin nombre'}</span>
+            <span className="mcp-estacion-cuando">{hace(ultima.enviadoEl)}</span>
+          </span>
+        ) : (
+          <span className="mcp-estacion-ultima">
+            <span className="mcp-estacion-cuando">{causa ? 'No se pudo leer' : 'Todavía no hay'}</span>
+          </span>
+        )}
+        <span className="mcp-estacion-pie">
+          {lista === null ? null : lista.length === 1 ? '1 ficha' : `${lista.length} fichas`}
+          {sinGhl > 0 ? <span className="mcp-error">{` · ${sinGhl} sin escribir en GHL`}</span> : null}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/* Los Welcome que enviaron los compradores (tanda F4): el lead, cuándo, qué pasó en GHL y si el Research ya se disparó.
+   «Reintentar» vuelve a escribirlo en GHL con las respuestas guardadas, para los que no quedaron escritos. Desde la
+   tanda G, el Welcome enviado queda en solo lectura: «Reabrir» lo vuelve editable para el comprador (sin volver a
+   disparar el Research), y «Ver ficha» abre la ficha de cliente 2 que se armó al enviarlo. La lista la lee `Corridas`,
+   que también la necesita para la estación. */
+function Onboardings({ sesion, lista, causa, leer }) {
   const [reintentando, setReintentando] = useState(null);
   const [reabriendo, setReabriendo] = useState(null);
   const [viendo, setViendo] = useState(null);
   const [avisos, setAvisos] = useState({});
   const nombreDeLaCuenta = new Map((sesion?.cuentas?.visibles ?? []).map((c) => [c.id, c.nombre]));
   const variasCuentas = (sesion?.cuentas?.visibles ?? []).length > 1;
-
-  const leer = useCallback(async () => {
-    const r = await pedir('/api/panel-mcp/onboardings');
-    if (r.tipo === 'datos') {
-      setLista(r.datos.onboardings ?? []);
-      setCausa(null);
-    } else setCausa(motivo(r));
-  }, []);
-
-  useEffect(() => {
-    void leer();
-  }, [leer]);
 
   const reintentar = useCallback(
     async (contactoId) => {
@@ -292,21 +344,18 @@ export function Onboardings({ sesion }) {
   );
 
   return (
-    <div className="card mcp-tarjeta">
+    <>
+      <p className="aj-ayuda mcp-grupo-vacio">
+        Se arma sola cuando el comprador envía su Welcome, y de ahí arranca el Research. «Reabrir» le deja corregir sus respuestas, sin repetir el Research.
+      </p>
       {causa ? (
-        <div className="card-body">
-          <div className="fd-aviso mal" role="alert">
-            {causa}
-          </div>
+        <div className="fd-aviso mal mcp-aviso-de-la-lista" role="alert">
+          {causa}
         </div>
       ) : lista === null ? (
-        <div className="card-body">
-          <p className="aj-ayuda">Cargando…</p>
-        </div>
+        <p className="aj-ayuda mcp-grupo-vacio">Cargando…</p>
       ) : lista.length === 0 ? (
-        <div className="card-body">
-          <p className="aj-ayuda">Ningún comprador envió su onboarding todavía.</p>
-        </div>
+        <p className="aj-ayuda mcp-grupo-vacio">Ningún comprador envió su Welcome todavía.</p>
       ) : (
         <ul className="rows mcp-filas mcp-personas">
           {lista.map((o) => {
@@ -343,7 +392,7 @@ export function Onboardings({ sesion }) {
                     </button>
                   ) : null}
                   <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setViendo(o)}>
-                    Ver ficha 2
+                    Ver ficha
                   </button>
                 </span>
               </li>
@@ -359,7 +408,7 @@ export function Onboardings({ sesion }) {
           alCerrar={() => setViendo(null)}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -421,7 +470,7 @@ function VentanaDeLaFicha({ camino, titulo, subtitulo, nombreDelArchivo = titulo
                 {avisoDelPdf}
               </div>
             ) : null}
-            <iframe className="mcp-ficha-marco" title="La ficha que guardó el agente" sandbox="allow-scripts" srcDoc={html} />
+            <iframe className="mcp-ficha-marco" title="La ficha guardada" sandbox="allow-scripts" srcDoc={html} />
           </>
         )}
       </div>

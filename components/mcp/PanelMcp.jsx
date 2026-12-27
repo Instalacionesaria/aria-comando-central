@@ -37,7 +37,7 @@ import PasosDeConexion from './PasosDeConexion.jsx';
 import PreguntasDelWelcome from './PreguntasDelWelcome.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
 import Personas from './Personas.jsx';
-import { Corridas, Onboardings } from './Actividad.jsx';
+import { Corridas } from './Actividad.jsx';
 import { AltaDeEmpresa, ListaDeEmpresas } from './EmpresasDelPanel.jsx';
 import EditorDeInstrucciones from './EditorDeInstrucciones.jsx';
 import Paso from './Paso.jsx';
@@ -199,14 +199,9 @@ export default function PanelMcp() {
           {claves.includes('actividad') ? (
             <div className="mcp-seccion" id="mcpSeccion-actividad" role="tabpanel" aria-labelledby="mcpPestana-actividad" hidden={elegida.clave !== 'actividad'}>
               <Paso numero={1} titulo="El recorrido de tus agentes" ayuda="Trabajan en este orden, del lead a la estrategia. Elige uno para ver sus corridas y sus fichas. Si alguno dice «Falta conectar», ve al paso 4 de Conexiones; si dice «Con errores», avisa a ARIA.">
-                <Corridas sesion={sesion} />
+                {/* La ficha de cliente 2 es una estación más donde hay compradores: ARIA y las empresas, no un cliente. */}
+                <Corridas sesion={sesion} conFicha2={!deUnCliente} />
               </Paso>
-              {/* También en ARIA (2026-12-26): sus compradores llenan el mismo Welcome. */}
-              {!deUnCliente ? (
-                <Paso numero={2} titulo="Onboardings" ayuda="Los Welcome que enviaron los compradores de esta empresa, y si quedaron escritos en GoHighLevel. «Reintentar» vuelve a escribir los que fallaron; «Reabrir» deja que el comprador lo corrija (sin volver a disparar el Research); «Ver ficha 2» abre su ficha de cliente 2.">
-                  <Onboardings sesion={sesion} />
-                </Paso>
-              ) : null}
             </div>
           ) : null}
 

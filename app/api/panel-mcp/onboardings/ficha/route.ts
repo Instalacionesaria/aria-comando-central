@@ -1,4 +1,4 @@
-// «Ver ficha 2» de un onboarding enviado (panel de ARIA MCP, tanda G del nivel 2, 2026-12-18): el HTML de la ficha de
+// «Ver ficha» de la ficha de cliente 2, de un onboarding enviado (panel de ARIA MCP, tanda G del nivel 2, 2026-12-18): el HTML de la ficha de
 // cliente 2 que se armó al enviar, para verlo en una ventana como «Ver ficha» de las corridas. Sólo de una cuenta que la
 // sesión ve (el ámbito de la sesión), y no para el cliente final, como la lista de onboardings.
 
