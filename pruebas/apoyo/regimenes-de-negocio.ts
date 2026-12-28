@@ -36,6 +36,8 @@ export const AGENTES_GESTIONADOS = [
   'inputs_de_los_agentes',
   // 142: el onboarding del comprador de cada empresa (sus respuestas y la ficha de cliente 2 que lee el Research).
   'onboardings',
+  // 153: el formulario de cliente, que pone `compro` y arranca al Brief.
+  'formularios_de_cliente',
 ] as const;
 
 /**

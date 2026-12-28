@@ -36,16 +36,19 @@ export const CAMINO_MCP = '/mcp';
  */
 export const CAMINO_WELCOME = '/welcome';
 
+/** El formulario de cliente (2026-12-28): lo llena el equipo cuando un lead paga, y pone `compro`. Pide sesión. */
+export const CAMINO_FORM_CLIENTE = '/form-cliente';
+
 /**
  * La pantalla donde una persona aprueba la conexión de una subcuenta de GoHighLevel al ARIA MCP (Paso 1). Es del panel:
  * GoHighLevel la abre en medio del login, y si el interruptor la apagara la conexión no se podría aprobar nunca.
  */
 export const CAMINO_CONECTAR = '/conectar';
 
-/** Si un camino es del panel (`/mcp`, `/conectar` o `/welcome`, o algo debajo), nunca un nombre que sólo empieza igual
+/** Si un camino es del panel (`/mcp`, `/conectar`, `/welcome` o `/form-cliente`, o algo debajo), nunca un nombre que sólo empieza igual
  *  (`/mcpx`, `/welcomex`). */
 export function esDelPanel(camino: string): boolean {
-  return [CAMINO_MCP, CAMINO_CONECTAR, CAMINO_WELCOME].some((c) => camino === c || camino.startsWith(`${c}/`));
+  return [CAMINO_MCP, CAMINO_CONECTAR, CAMINO_WELCOME, CAMINO_FORM_CLIENTE].some((c) => camino === c || camino.startsWith(`${c}/`));
 }
 
 /**

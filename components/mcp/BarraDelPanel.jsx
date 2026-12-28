@@ -6,6 +6,8 @@
  *
  * Las pestañas, en este orden:
  *   · «ARIA MCP», si la sesión tiene la sección `mcp`;
+ *   · «Form cliente» (2026-12-28), debajo: ARIA y la administración de cada empresa. El cliente final no, ni quien entró a
+ *     mirarlo: el formulario es de la empresa que vendió;
  *   · «Welcome», debajo, sólo si la sesión tiene un Welcome, suyo o de a quien entró para mirarlo (`tieneWelcome`: el
  *     vínculo del comprador, decidido en el servidor). Nadie más la ve.
  *
@@ -16,12 +18,16 @@ import MenuDeUsuario from '../MenuDeUsuario.jsx';
 import SelectorDeEmpresa from '../SelectorDeEmpresa.jsx';
 import ClienteEnLaBarra from './ClienteEnLaBarra.jsx';
 import { entrarAlCliente } from '../../lib/panelMcp/entrar.ts';
+import { esElPanelDeUnCliente } from '../../lib/foco.ts';
 
 /** Las pestañas que ve la sesión, en orden. En `/mcp`, la suya siempre (como antes de la tanda G). */
 export function pestanasDeLaBarra(sesion, actual) {
   const lista = [];
   if (actual === 'mcp' || (sesion?.secciones ?? []).some((s) => s.clave === 'mcp')) {
     lista.push({ clave: 'mcp', nombre: 'ARIA MCP', camino: '/mcp', icono: 'M5 12h4M15 12h4M9 8v8M15 8v8M9 12h6' });
+  }
+  if (lista.length > 0 && sesion?.cuentas && !esElPanelDeUnCliente(sesion.cuentas)) {
+    lista.push({ clave: 'form-cliente', nombre: 'Form cliente', camino: '/form-cliente', icono: 'M4 6h16v12H4zM4 10h16M8 14h4' });
   }
   if (sesion?.tieneWelcome === true) {
     lista.push({ clave: 'welcome', nombre: 'Welcome', camino: '/welcome', icono: 'M5 5h14v14H5zM9 10h6M9 14h4' });

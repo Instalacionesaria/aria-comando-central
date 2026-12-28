@@ -13,6 +13,7 @@ import { anotarLlamada, validarTokenDelMcp } from '../../../lib/mcp/autorizacion
 import { ejecutarHerramienta, type Resultado } from '../../../lib/mcp/ejecutar.ts';
 import { asegurarElContacto } from '../../../lib/mcp/asegurarElContacto.ts';
 import { laQueToca, paradasDelResearch, type ParadaDelResearch } from '../../../lib/mcp/minimosDelResearch.ts';
+import { datosDelTest, pasarAlResearch } from '../../../lib/formCliente/delTest.ts';
 import { enlaceDelOnboardingDeLaCorrida } from '../../../lib/onboarding/enlaceDelExpediente.ts';
 import { conLaVersionDeLaCorrida, ejecutarDelServidor, esHerramientaDelServidor } from '../../../lib/mcp/instrucciones.ts';
 import { urlDeLosMetadatosDelRecurso } from '../../../lib/mcp/oauth.ts';
@@ -116,6 +117,23 @@ export async function POST(peticion: Request): Promise<Response> {
           if (enlace && r.ok) r = { ok: true, valor: { ...(r.valor as Record<string, unknown>), enlace_de_onboarding: enlace } };
         } catch (e) {
           console.error('[mcp] no se pudo armar el enlace de onboarding', e);
+        }
+      }
+      /* La demostración de ARIA (`lib/formCliente/delTest.ts`): los datos del formulario de prueba al abrir la corrida y,
+         cuando el Brief guarda su ficha, el paso al Research. Mejor esfuerzo, como lo de arriba. */
+      if (nombre === 'abrir_corrida' && typeof args.agente === 'string' && typeof corridaAbierta === 'string') {
+        try {
+          const test = await datosDelTest(inquilino, corridaAbierta, args.agente);
+          if (test && r.ok) r = { ok: true, valor: { ...(r.valor as Record<string, unknown>), datos_del_test: test } };
+        } catch (e) {
+          console.error('[mcp] no se pudieron leer los datos del test', e);
+        }
+      }
+      if (nombre === 'guardar_respuesta' && r.ok && (r.valor as { ok?: unknown } | null)?.ok === true && typeof args.corrida_id === 'string') {
+        try {
+          if ((await pasarAlResearch(inquilino, args.corrida_id)) === 'fallo') console.error('[mcp] el test no pudo disparar al Research');
+        } catch (e) {
+          console.error('[mcp] no se pudo pasar el test al Research', e);
         }
       }
     }

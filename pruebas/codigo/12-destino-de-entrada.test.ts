@@ -175,6 +175,8 @@ test('nadie navega a un destino sin validarlo', () => {
       'components/mcp/PanelMcp.jsx',
       // Y al revés (2026-12-23): ARIA o la empresa en `/welcome` sin haber entrado a un cliente van a `/mcp`, un literal.
       'components/welcome/Welcome.jsx',
+      // Y el formulario de cliente (2026-12-28): el cliente final, o quien entró a mirarlo, va a `/mcp`, un literal.
+      'components/formCliente/FormCliente.jsx',
       // Entrar a un cliente y volver: siempre a `/mcp`, con una de dos secciones escritas en el código.
       'lib/panelMcp/entrar.ts',
     ].sort(),

@@ -45,10 +45,10 @@ test('el interruptor está prendido y el panel es /mcp', () => {
 });
 
 test('el panel es /mcp y lo que cuelga de él, nunca un nombre que sólo empieza igual', () => {
-  for (const camino of ['/mcp', '/mcp/', '/mcp/algo', '/conectar/0b1c', '/conectar/no-valido', '/welcome', '/welcome/activar/abc']) {
+  for (const camino of ['/mcp', '/mcp/', '/mcp/algo', '/conectar/0b1c', '/conectar/no-valido', '/welcome', '/welcome/activar/abc', '/form-cliente']) {
     assert.equal(esDelPanel(camino), true, camino);
   }
-  for (const camino of ['/mcpx', '/mcp-viejo', '/conectarx', '/welcomex', '/', '/brand', '/meta/retorno', '/ajustes', '/entrar']) {
+  for (const camino of ['/mcpx', '/mcp-viejo', '/conectarx', '/welcomex', '/form-clientes', '/', '/brand', '/meta/retorno', '/ajustes', '/entrar']) {
     assert.equal(esDelPanel(camino), false, camino);
   }
 });
@@ -57,7 +57,7 @@ test('con el interruptor prendido, toda pantalla que no es el panel está apagad
   for (const camino of ['/', '/brand', '/meta/retorno', '/ajustes', '/mcpx']) {
     assert.equal(pantallaApagada(camino), true, `${camino} se seguiría viendo`);
   }
-  for (const camino of ['/mcp', '/mcp/algo', '/welcome']) assert.equal(pantallaApagada(camino), false, camino);
+  for (const camino of ['/mcp', '/mcp/algo', '/welcome', '/form-cliente']) assert.equal(pantallaApagada(camino), false, camino);
 });
 
 test('después de entrar se va al panel, salvo que el destino ya sea el panel', () => {

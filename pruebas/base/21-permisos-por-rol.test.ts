@@ -304,6 +304,8 @@ test('toda tabla de negocio es accesible para el inquilino, con las cuatro opera
     // 142: el onboarding del comprador. El inquilino inserta y actualiza sólo las columnas del onboarding (de columna, no
     // de tabla), y no lo borra: se va en cascada con el contacto.
     onboardings: ['SELECT'],
+    // 153: el formulario de cliente. Lo enviado no se cambia ni se borra; lo de GHL se anota por columna.
+    formularios_de_cliente: ['SELECT'],
   };
 
   for (const { relname } of tablas) {

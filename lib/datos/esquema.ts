@@ -2836,6 +2836,21 @@ export interface TablaOnboardings {
   actualizado_el: Generated<Date>;
 }
 
+/** El formulario que el equipo llena cuando un lead paga (153). Una fila por envío (`lib/formCliente/`). */
+export interface TablaFormulariosDeCliente {
+  id: Generated<string>;
+  org_id: ColumnaInquilino;
+  cuenta_id: ColumnaCuenta;
+  contacto_id: string;
+  modo: string;
+  respuestas: Record<string, string>;
+  enviado_por: string | null;
+  enviado_el: Generated<Date>;
+  en_ghl: Generated<Record<string, unknown>>;
+  compro_el: Date | null;
+  research_el: Date | null;
+}
+
 export interface TablaRespuestasDeLosAgentes {
   org_id: ColumnaInquilino;
   cuenta_id: ColumnaCuenta;
@@ -3028,6 +3043,7 @@ export interface BaseDeDatos {
   inputs_de_los_agentes: TablaInputsDeLosAgentes;
   // 142: el onboarding del comprador de cada empresa.
   onboardings: TablaOnboardings;
+  formularios_de_cliente: TablaFormulariosDeCliente;
 
   // El catálogo común (079): lo leen todos los roles y no lo escribe ninguno de la aplicación. Calificado, porque
   // `catalogo` no está en la ruta de búsqueda de ningún rol.

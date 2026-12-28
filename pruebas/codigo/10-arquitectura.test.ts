@@ -275,6 +275,15 @@ test('ADR-0202 · todo manejador de ruta abre el contexto de su organización', 
       assert.match(lib?.limpio ?? '', /\bconOrganizacion\s*\(/, 'lib/welcome/activar.ts dejó de abrir el contexto');
       continue;
     }
+    // El formulario de cliente (2026-12-28): la ruta pasa por el portero, deja afuera al cliente final y manda la empresa de
+    // la SESIÓN; `lib/formCliente/enviar.ts` busca su cuenta y SÍ abre el contexto (las dos cosas se afirman acá).
+    if (ruta === 'app/api/panel-mcp/form-cliente/route.ts') {
+      const lib = archivosFuente(['lib']).find((a) => a.ruta === 'lib/formCliente/enviar.ts');
+      assert.match(lib?.limpio ?? '', /ambito = ambitoDeUnCliente\(p\.orgId, cuenta\.id\)[^]*\bconOrganizacion\(ambito,/, 'lib/formCliente/enviar.ts dejó de abrir el contexto de la cuenta de la empresa');
+      const ruta_ = archivosFuente(['app']).find((a) => a.ruta === ruta);
+      assert.match(ruta_?.limpio ?? '', /orgId: contexto\.orgEfectiva,/, 'el formulario de cliente no usa la empresa de la sesión');
+      continue;
+    }
     // Los clientes de la empresa en el panel (2026-12-23): la ruta pasa por el portero y deja afuera al cliente final; la
     // lista la arma `lib/panelMcp/clientes.ts`, que SÍ abre el contexto de la organización de la sesión (se afirma acá).
     if (ruta === 'app/api/panel-mcp/clientes/route.ts') {

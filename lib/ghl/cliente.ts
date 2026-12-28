@@ -367,6 +367,69 @@ export async function contactoPorCorreo(
 }
 
 /**
+ * TODOS los contactos con ese correo exacto, el de alta más reciente primero (el formulario de cliente, 2026-12-28).
+ *
+ * `contactoPorCorreo` se queda con el más nuevo, y acá eso elegiría mal en silencio: GHL permite duplicados, y la llamada
+ * de venta puede estar en otro. Quien llena el formulario elige.
+ */
+export async function contactosPorCorreo(
+  acceso: { token: string; locationId: string },
+  correo: string,
+): Promise<ResultadoDeGhl<ContactoDeGhl[]>> {
+  const buscado = correo.trim().toLowerCase();
+  if (!buscado.includes('@')) return { tipo: 'datos', datos: [] };
+  const r = await pedirExterno<{ contacts?: unknown }>(`${BASE}/contacts/search`, {
+    metodo: 'POST',
+    cabeceras: cabeceras(acceso.token, VERSION_CONTACTOS),
+    cuerpo: {
+      locationId: acceso.locationId,
+      page: 1,
+      pageLimit: 20,
+      filters: [{ field: 'email', operator: 'eq', value: buscado }],
+      sort: [{ field: 'dateAdded', direction: 'desc' }],
+    },
+  });
+  if (r.tipo !== 'datos') return { tipo: 'fallo', fallo: traducirFallo(r) };
+  // Una respuesta sin la lista no es «nadie tiene ese correo»: crearía un duplicado.
+  if (!Array.isArray(r.datos?.contacts)) return { tipo: 'fallo', fallo: { tipo: 'rechazado', estado: 200, codigo: 'busqueda_sin_forma' } };
+  return {
+    tipo: 'datos',
+    datos: (r.datos.contacts as ContactoDeGhl[]).filter((c) => typeof c.email === 'string' && c.email.trim().toLowerCase() === buscado && c.id),
+  };
+}
+
+/**
+ * Crea un contacto (el formulario de cliente, 2026-12-28): la única alta de contactos del sistema. Sin etiquetas, que van
+ * aparte con `ponerEtiquetas`. `POST /contacts/` y no `upsert`: el upsert casa también por teléfono y le pisaría los datos
+ * a otra persona. Si la subcuenta no admite duplicados y el correo o el teléfono ya es de otro, GHL responde 400 y no
+ * guarda nada: sale como `repetido`. No es idempotente: quien llama busca antes por el correo.
+ */
+export async function crearContacto(
+  acceso: { token: string; locationId: string },
+  c: { nombre: string; correo: string; telefono: string },
+): Promise<{ tipo: 'datos'; datos: { id: string } } | { tipo: 'repetido' } | { tipo: 'fallo'; fallo: FalloDeGhl }> {
+  const [primero, ...resto] = c.nombre.trim().split(/\s+/);
+  const r = await pedirExterno<{ contact?: { id?: unknown } }>(`${BASE}/contacts/`, {
+    metodo: 'POST',
+    cabeceras: cabeceras(acceso.token, VERSION_CONTACTOS),
+    cuerpo: {
+      locationId: acceso.locationId,
+      firstName: primero,
+      ...(resto.length > 0 ? { lastName: resto.join(' ') } : {}),
+      email: c.correo,
+      phone: c.telefono,
+    },
+  });
+  if (r.tipo !== 'datos') {
+    if (r.tipo === 'rechazado' && r.estado === 400 && /duplicat/i.test(r.detalle ?? '')) return { tipo: 'repetido' };
+    return { tipo: 'fallo', fallo: traducirFallo(r) };
+  }
+  const id = r.datos?.contact?.id;
+  if (typeof id !== 'string' || id === '') return { tipo: 'fallo', fallo: { tipo: 'rechazado', estado: 201, codigo: 'contacto_sin_forma' } };
+  return { tipo: 'datos', datos: { id } };
+}
+
+/**
  * TODOS los contactos con una etiqueta, paginando.
  *
  * Devuelve `truncado: true` si se llegó al tope sin agotar la etiqueta. Quien llama tiene que

@@ -107,7 +107,7 @@ test('el valor por el puntaje viejo: 75 o más Prioriza, 50 a menos de 75 Valida
   for (const malo of ['2026-10-32', '26/10/2026', '2026-1-26', '']) assert.throws(() => corteDe(malo), String(malo));
 });
 
-test('nadie más escribe campos del CRM: dos PUT de contactos (el relleno y el onboarding), cada uno con un solo usuario', () => {
+test('nadie más escribe campos del CRM: dos PUT de contactos, el del relleno y el de varios campos (el onboarding y el formulario de cliente)', () => {
   const fuentes = archivosFuente(['app', 'components', 'lib', 'scripts']);
   // Un PUT hacia afuera (las rutas propias usan `pedir`, no `pedirExterno`).
   const PUT_EXTERNO = /pedirExterno(?:<[^>]*>)?\([^;]*?metodo:\s*'PUT'/g;
@@ -128,7 +128,7 @@ test('nadie más escribe campos del CRM: dos PUT de contactos (el relleno y el o
 
   const usan = (nombre: string) => fuentes.filter((a) => new RegExp(`\\b${nombre}\\b`).test(a.limpio)).map((a) => a.ruta).sort();
   assert.deepEqual(usan('escribirCampoDelContacto'), ['lib/ghl/cliente.ts', 'lib/negocio/rellenoDelCuadrante.ts']);
-  assert.deepEqual(usan('escribirCamposDelContacto'), ['lib/ghl/cliente.ts', 'lib/onboarding/enviar.ts']);
+  assert.deepEqual(usan('escribirCamposDelContacto'), ['lib/formCliente/enviar.ts', 'lib/ghl/cliente.ts', 'lib/onboarding/enviar.ts']);
   assert.deepEqual(
     fuentes.filter((a) => /rellenoDelCuadrante\.ts/.test(a.limpio)).map((a) => a.ruta),
     ['scripts/clasificar-calificados-viejos.mjs'],
