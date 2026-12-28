@@ -599,7 +599,7 @@ test('7b · leer_ficha_de_cliente_2 sin la tabla: el motivo, no un error', async
   });
 });
 
-test('8 · abrir_corrida: el «siguiente» de Research y Estratega, el Funnel Builder sin salida no abre, y el catálogo', async () => {
+test('8 · abrir_corrida: el «siguiente» de Research y Estratega, y el catálogo', async () => {
   // (La plantilla del Research, desde la 125, la mira la 509.)
   const salidas = await filas<{ clave: string; agente: string; orden: number; tipo: string; por_secciones: boolean }>(admin,
     `select clave, agente, orden, tipo, por_secciones from catalogo.salidas_de_los_agentes
@@ -627,9 +627,6 @@ test('8 · abrir_corrida: el «siguiente» de Research y Estratega, el Funnel Bu
     assert.match(es.siguiente, new RegExp(`agentes\\.leer_respuesta\\('${es.corrida_id}', 'research_market_research'\\)`));
     assert.match(es.siguiente, new RegExp(`agentes\\.guardar_secciones\\('${es.corrida_id}'`));
     assert.doesNotMatch(es.siguiente, /leer_estratega|guardar_respuesta/);
-    // El Funnel Builder: todavía sin salida, no abre.
-    const m = await fallaCon('22023', `select agentes.abrir_corrida('funnel_builder', $1, $2, $3)`, [LOC, a.ghl, `fb:${a.ghl}`]);
-    assert.match(m, /el agente funnel_builder todavía no tiene salida definida/);
   });
 });
 

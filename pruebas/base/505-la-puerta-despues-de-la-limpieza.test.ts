@@ -147,9 +147,10 @@ test('1 · abrir_corrida: reutiliza, rechaza la clave de otro lead, reemplaza la
     assert.match(es.siguiente, /agentes\.guardar_secciones\(/);
     assert.match(es.siguiente, /research_market_research/);
     assert.doesNotMatch(es.siguiente, /leer_estratega|registrar_estratega/, 'el «siguiente» del Estratega es el de antes de la 124');
-    // El Funnel Builder no tiene salida todavía: no abre (no tendría dónde guardar).
-    const fb = await fallaCon('22023', `select agentes.abrir_corrida('funnel_builder', $1, $2, 'sig-f')`, [LOC, a.ghl]);
-    assert.match(fb, /todavía no tiene salida definida/);
+    // Un agente sin salida no abre (no tendría dónde guardar). Hoy todos tienen la suya: se le quita a uno en el ensayo.
+    await comoAdmin(() => admin.query(`update catalogo.salidas_de_los_agentes set vigente = false where agente = 'copywriter'`));
+    const cw = await fallaCon('22023', `select agentes.abrir_corrida('copywriter', $1, $2, 'sig-c')`, [LOC, a.ghl]);
+    assert.match(cw, /todavía no tiene salida definida/);
   });
 });
 
@@ -281,7 +282,9 @@ test('4 · lo borrado no existe, y ninguna función de la puerta es de PUBLIC', 
   const publicas = await filas<{ f: string }>(admin,
     `select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'agentes' and (has_function_privilege('public', p.oid, 'execute')
-        or not has_function_privilege('agente_mcp', p.oid, 'execute'))`);
+        -- Las dos que miran las fichas de n8n (154) son del panel: ningún agente las usa.
+        or (not has_function_privilege('agente_mcp', p.oid, 'execute')
+            and p.proname not in ('_fichas_de_cliente_2_de_n8n', '_ficha_de_cliente_2_de_n8n')))`);
   assert.deepEqual(publicas, [], 'nada para PUBLIC y todo para el rol de los agentes');
 });
 

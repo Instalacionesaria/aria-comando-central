@@ -19,7 +19,7 @@ export async function GET(peticion: Request, ctx: RouteContext<'/api/panel-mcp/c
   if (!veLaActividad(contexto)) return rechazo('sin_permiso', 'Las fichas las ven ARIA y la administración de la empresa.');
   const { id } = await ctx.params;
   if (!UUID.test(id)) return rechazo('no_encontrado');
-  const html = await conOrganizacion(ambitoDe(contexto, PANTALLA), () => fichaDeLaCorrida(id));
-  if (html === null) return rechazo('no_encontrado');
-  return ok({ html });
+  const ficha = await conOrganizacion(ambitoDe(contexto, PANTALLA), () => fichaDeLaCorrida(id));
+  if (ficha === null) return rechazo('no_encontrado');
+  return ok(ficha);
 }

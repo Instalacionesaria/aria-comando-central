@@ -1,7 +1,7 @@
 // El cascarón de cada managed agent de GoHighLevel (panel de ARIA MCP, 2026-12-15).
 //
 // En GoHighLevel cada agente lleva sólo este texto como instrucciones: le dice que pida las de verdad al ARIA MCP con su
-// clave (`leer_instrucciones`, `leer_skill`). Es UNA plantilla para los cinco agentes y para todos los clientes; cambia
+// clave (`leer_instrucciones`, `leer_skill`). Es UNA plantilla para todos los agentes y para todos los clientes; cambia
 // sólo la clave.
 //
 // Vive en el código y no en la base a propósito:
@@ -43,7 +43,7 @@ export interface AgenteDelCascaron {
   apps: readonly string[];
 }
 
-/** Los cinco agentes, en el orden del flujo. Una prueba de la base exige que coincidan con los del catálogo que guardan
+/** Los agentes, en el orden del flujo. Una prueba de la base exige que coincidan con los del catálogo que guardan
  *  algo (los que muestra el panel). */
 export const AGENTES_DEL_CASCARON: readonly AgenteDelCascaron[] = [
   {
@@ -74,6 +74,19 @@ export const AGENTES_DEL_CASCARON: readonly AgenteDelCascaron[] = [
     clave: 'estratega',
     nombreEnGhl: 'MCP · Estratega ARIA',
     disparador: 'Etiqueta agregada: estratega-iniciar',
+    apps: [],
+  },
+  // Los dos últimos (155): su etiqueta la pone la plataforma cuando termina el anterior (`pedidos.ts`).
+  {
+    clave: 'funnel_builder',
+    nombreEnGhl: 'MCP · Funnel Builder',
+    disparador: 'Etiqueta agregada: funnel-iniciar',
+    apps: [],
+  },
+  {
+    clave: 'copywriter',
+    nombreEnGhl: 'MCP · Copywriter',
+    disparador: 'Etiqueta agregada: copywriter-iniciar',
     apps: [],
   },
 ];

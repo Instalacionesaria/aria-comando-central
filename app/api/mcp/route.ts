@@ -12,7 +12,8 @@ import { conIdentidad } from '../../../lib/datos/capa.ts';
 import { anotarLlamada, validarTokenDelMcp } from '../../../lib/mcp/autorizacion.ts';
 import { ejecutarHerramienta, type Resultado } from '../../../lib/mcp/ejecutar.ts';
 import { asegurarElContacto } from '../../../lib/mcp/asegurarElContacto.ts';
-import { laQueToca, paradasDelResearch, type ParadaDelResearch } from '../../../lib/mcp/minimosDelResearch.ts';
+import { laQueToca, paradasDelResearch } from '../../../lib/mcp/minimosDelResearch.ts';
+import { alAbrir, antesDeAbrir, CODIGO_DEL_PEDIDO, conLosPreEscapados, encadenar, loQueFaltaAlTerminar } from '../../../lib/mcp/pedidos.ts';
 import { datosDelTest, pasarAlResearch } from '../../../lib/formCliente/delTest.ts';
 import { enlaceDelOnboardingDeLaCorrida } from '../../../lib/onboarding/enlaceDelExpediente.ts';
 import { conLaVersionDeLaCorrida, ejecutarDelServidor, esHerramientaDelServidor } from '../../../lib/mcp/instrucciones.ts';
@@ -91,10 +92,23 @@ export async function POST(peticion: Request): Promise<Response> {
           console.error('[mcp] no se pudo asegurar el contacto antes de abrir la corrida', e);
         }
       }
+      /* El Funnel Builder y el Copywriter (155): la clave de su corrida sale del pedido que los arrancó, y el texto que se copia
+         llega escapado (`lib/mcp/pedidos.ts`). */
+      let pedidoId: string | null = null;
+      if (nombre === 'abrir_corrida') {
+        try {
+          ({ args, pedidoId } = await antesDeAbrir(inquilino, args));
+        } catch (e) {
+          console.error('[mcp] no se pudo leer el pedido del agente', e);
+        }
+      }
+      if (nombre === 'guardar_secciones') args = conLosPreEscapados(args) as Record<string, unknown>;
       /* Los dolores de un Research de una empresa: si le faltan las fuentes que pide su método, o si confirma uno sin haber
          releído sus citas, se le devuelve, una vez por corrida cada cosa (`lib/mcp/minimosDelResearch.ts`). Mejor esfuerzo:
          si no se puede mirar, se guarda como siempre. */
-      let parada: ParadaDelResearch | null = null;
+      let parada: { codigo: string; texto: string } | null = null;
+      // La del pedido no tira lo que llegó: se guarda como una tanda y la corrida sigue abierta.
+      let guardarIgual = false;
       if (nombre === 'guardar_secciones') {
         try {
           const paradas = await paradasDelResearch(inquilino, args);
@@ -102,11 +116,25 @@ export async function POST(peticion: Request): Promise<Response> {
         } catch (e) {
           console.error('[mcp] no se pudo revisar la evidencia del Research', e);
         }
+        try {
+          const falta = parada === null ? await loQueFaltaAlTerminar(inquilino, args) : null;
+          if (falta) {
+            const p = { codigo: CODIGO_DEL_PEDIDO, texto: falta.texto };
+            parada = falta.siempre ? p : await conIdentidad((db) => laQueToca(db, inquilino.conexionId, args.corrida_id as string, [p]));
+            guardarIgual = parada !== null && falta.guardar && Array.isArray(args.secciones) && args.secciones.length > 0;
+          }
+        } catch (e) {
+          console.error('[mcp] no se pudo revisar el pedido del agente', e);
+        }
       }
+      const tanda = guardarIgual ? await ejecutarHerramienta(nombre, { ...args, terminar: false }, inquilino) : null;
+      const seGuardo = tanda?.ok === true && (tanda.valor as { ok?: unknown } | null)?.ok === true;
       r =
-        parada !== null
-          ? { ok: false, error: parada.texto, codigo: parada.codigo }
-          : await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' ? args : argumentos, inquilino);
+        tanda !== null && !seGuardo
+          ? tanda
+          : parada !== null
+          ? { ok: false, error: seGuardo ? `${parada.texto} Lo que mandaste ahora ya quedó guardado.` : parada.texto, codigo: parada.codigo }
+          : await ejecutarHerramienta(nombre, nombre === 'abrir_corrida' || nombre === 'guardar_secciones' ? args : argumentos, inquilino);
       /* La corrida del Brief lleva el enlace de onboarding del lead (tanda F): el de su Welcome en la
          plataforma, también para ARIA (`lib/onboarding/enlaceDelExpediente.ts`). Mejor esfuerzo: sin él, la
          corrida se abre igual y el Brief deja la línea sin enlace. */
@@ -127,6 +155,22 @@ export async function POST(peticion: Request): Promise<Response> {
           if (test && r.ok) r = { ok: true, valor: { ...(r.valor as Record<string, unknown>), datos_del_test: test } };
         } catch (e) {
           console.error('[mcp] no se pudieron leer los datos del test', e);
+        }
+      }
+      if (nombre === 'abrir_corrida' && typeof args.agente === 'string' && typeof corridaAbierta === 'string') {
+        try {
+          const suyo = await alAbrir(inquilino, args.agente, corridaAbierta, pedidoId);
+          if (suyo && r.ok) r = { ok: true, valor: { ...(r.valor as Record<string, unknown>), ...suyo } };
+        } catch (e) {
+          console.error('[mcp] no se pudo tomar el pedido del agente', e);
+        }
+      }
+      // Terminó el Estratega o el Funnel Builder: arranca el que sigue. Mejor esfuerzo; desde Actividad se puede reintentar.
+      if (nombre === 'guardar_secciones' && r.ok && (r.valor as { terminado?: unknown } | null)?.terminado === true && typeof args.corrida_id === 'string') {
+        try {
+          if ((await encadenar(inquilino, args.corrida_id)) === 'fallo') console.error('[mcp] no se pudo arrancar al agente que sigue');
+        } catch (e) {
+          console.error('[mcp] no se pudo arrancar al agente que sigue', e);
         }
       }
       if (nombre === 'guardar_respuesta' && r.ok && (r.valor as { ok?: unknown } | null)?.ok === true && typeof args.corrida_id === 'string') {

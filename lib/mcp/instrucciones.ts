@@ -29,7 +29,7 @@ export const HERRAMIENTAS_DEL_SERVIDOR: readonly HerramientaDelServidor[] = [
     esquema: {
       type: 'object',
       properties: {
-        agente: { type: 'string', description: 'Tu clave: sales_assistant, sales_coach, brief, research o estratega.' },
+        agente: { type: 'string', description: 'Tu clave: sales_assistant, sales_coach, brief, research, estratega, funnel_builder o copywriter.' },
         parte: { type: 'integer', description: 'La parte que pides (1 por omisión).' },
         version_id: { type: 'string', description: 'Desde la parte 2: el version_id que te dio la parte 1.' },
       },

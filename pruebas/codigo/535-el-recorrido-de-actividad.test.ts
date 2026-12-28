@@ -16,7 +16,7 @@ const corrida = (agente: string, abiertaEl: string) => ({ agente, abiertaEl });
 test('va entre el Brief y el Research, y el cliente final no la tiene', () => {
   assert.deepEqual(
     estacionesDelRecorrido([], true).map((g) => g.agente),
-    ['sales_assistant', 'sales_coach', 'brief', FICHA_2, 'research', 'estratega'],
+    ['sales_assistant', 'sales_coach', 'brief', FICHA_2, 'research', 'estratega', 'funnel_builder', 'copywriter'],
   );
   assert.deepEqual(
     estacionesDelRecorrido([], false).map((g) => g.agente),

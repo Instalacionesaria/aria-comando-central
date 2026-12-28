@@ -240,6 +240,8 @@ export const QUE_LO_IMPIDE: Readonly<Record<string, string>> = {
   onboardings_org_id_fkey: 'tiene onboardings de sus compradores guardados',
   /* El formulario que su equipo llenó por cada lead que pagó (la 153). */
   formularios_de_cliente_org_id_fkey: 'tiene formularios de cliente enviados',
+  /* Lo que se les pidió al Funnel Builder y al Copywriter (la 155). */
+  pedidos_a_los_agentes_org_id_fkey: 'tiene pedidos hechos a sus agentes',
   transcripciones_org_id_fkey: 'tiene transcripciones de llamadas',
 };
 

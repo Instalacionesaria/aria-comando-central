@@ -86,7 +86,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
       'Abre la corrida de un agente sobre un lead de tu subcuenta. Va justo después de leer tus instrucciones (leer_instrucciones) y antes de las demás herramientas: devuelve el corrida_id que piden.',
     delInquilino: ['p_location_id'],
     argumentos: [
-      { nombre: 'agente', parametro: 'p_agente', tipo: 'texto', requerido: true, maximo: 60, descripcion: 'La clave del agente: sales_assistant, sales_coach, brief, research o estratega.' },
+      { nombre: 'agente', parametro: 'p_agente', tipo: 'texto', requerido: true, maximo: 60, descripcion: 'La clave del agente: sales_assistant, sales_coach, brief, research, estratega, funnel_builder o copywriter.' },
       { nombre: 'ghl_contact_id', parametro: 'p_ghl_contact_id', tipo: 'texto', requerido: true, maximo: CORTO, descripcion: 'El id del contacto en GoHighLevel.' },
       { nombre: 'clave_de_idempotencia', parametro: 'p_clave_de_idempotencia', tipo: 'texto', requerido: false, maximo: 300, descripcion: 'La clave que hace que repetir el mismo disparo no abra otra corrida. Opcional: sin ella la arma la base (una por lead y por día; el Sales Assistant, una por cita; en el chat, una nueva cada vez) y la devuelve.' },
       { nombre: 'entrada', parametro: 'p_entrada', tipo: 'objeto', requerido: false, maximo: LARGO, descripcion: 'Lo que llegó con el disparo, como objeto.' },
@@ -118,7 +118,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   {
     nombre: 'leer_secciones',
     funcion: 'leer_secciones',
-    descripcion: 'Lee por secciones un documento guardado en tandas (el Research o el Estratega), para el lead de la corrida.',
+    descripcion: 'Lee por secciones un documento guardado en tandas (el Research, el Estratega, el Funnel Builder o el Copywriter), para el lead de la corrida.',
     argumentos: [corrida, columna(true)],
   },
   {

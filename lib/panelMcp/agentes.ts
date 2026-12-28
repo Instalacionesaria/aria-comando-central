@@ -1,7 +1,7 @@
 // Los agentes que muestra el panel de ARIA MCP (F0, Paso 1).
 //
 // Son los managed agents de GoHighLevel que guardan algo en la base: los del catálogo (`catalogo.agentes`) vigentes y
-// con una salida en `catalogo.salidas_de_los_agentes`. El Funnel Builder no tiene salida todavía y no aparece.
+// con una salida en `catalogo.salidas_de_los_agentes`. El Triage, retirado, no aparece.
 //
 // El panel no muestra sus instrucciones ni sus corridas: sólo el nombre y su estado, que sale de las conexiones del
 // ARIA MCP de las cuentas que ve la persona:

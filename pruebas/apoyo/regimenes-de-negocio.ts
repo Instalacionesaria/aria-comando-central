@@ -38,6 +38,8 @@ export const AGENTES_GESTIONADOS = [
   'onboardings',
   // 153: el formulario de cliente, que pone `compro` y arranca al Brief.
   'formularios_de_cliente',
+  // 155: lo que se les pide al Funnel Builder y al Copywriter.
+  'pedidos_a_los_agentes',
 ] as const;
 
 /**

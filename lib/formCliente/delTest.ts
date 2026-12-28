@@ -18,14 +18,12 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { sql } from 'kysely';
-import { conIdentidad } from '../datos/capa.ts';
 import { conOrganizacion, datos } from '../datos/contexto.ts';
-import { resolverAccesoAGhl } from '../credenciales/resolver.ts';
-import { ponerEtiquetas, quitarEtiquetas } from '../ghl/cliente.ts';
-import { conTope } from './enviar.ts';
+import { dispararConEtiqueta, LAS_DE_GHL, PAUSAS_MS, type EtiquetasDeGhl } from '../ghl/dispararConEtiqueta.ts';
 import { ambitoDelInquilino, type InquilinoDelMcp } from '../mcp/inquilino.ts';
 import { ESTRATEGA_DE_PERSONAS, RESEARCH_DE_PERSONAS } from '../mcp/modoPersonas.ts';
 import { ETIQUETA_DEL_RESEARCH } from '../onboarding/enviar.ts';
+import { conPedidos } from '../panelMcp/embudo.ts';
 import { CAMPOS, type Respuestas } from './formulario.ts';
 
 /** Lo que se le dice a cada agente junto con los datos. */
@@ -45,6 +43,14 @@ const QUE_HACER: Readonly<Record<string, readonly string[]>> = {
     'DEMOSTRACIÓN: este cliente todavía no llena su onboarding. Es normal: no falles la corrida por eso.',
     '- Lo que falte sácalo de «respuestas», de la ficha de cliente 1 y del research, y marca como supuesto lo demás.',
     ...ESTRATEGA_DE_PERSONAS,
+  ],
+  funnel_builder: [
+    'DEMOSTRACIÓN: este cliente todavía no llena su onboarding. Es normal: no falles la corrida por eso.',
+    '- Lo que falte sácalo de «respuestas», de la estrategia y del research, y marca como supuesto lo demás.',
+  ],
+  copywriter: [
+    'DEMOSTRACIÓN: este cliente todavía no llena su onboarding. Es normal: no falles la corrida por eso.',
+    '- Lo que falte sácalo de «respuestas», de la estrategia y del embudo, y marca como supuesto lo demás.',
   ],
 };
 
@@ -80,13 +86,10 @@ export async function datosDelTest(inquilino: InquilinoDelMcp, corridaId: string
   const respuestas = Object.fromEntries(
     CAMPOS.test.filter((c) => c.tipo !== 'correo' && c.tipo !== 'telefono' && f.respuestas[c.clave] !== undefined).map((c) => [c.etiqueta, f.respuestas[c.clave]!]),
   );
-  // El Brief no lo necesita: su clave lleva la hora.
-  const pasos = f.de_antes && agente !== 'brief' ? [...QUE_HACER[agente]!, OTRA_VEZ] : QUE_HACER[agente]!;
+  // El Brief no lo necesita: su clave lleva la hora. Los dos últimos tampoco: la suya sale de su pedido (`mcp/pedidos.ts`).
+  const pasos = f.de_antes && agente !== 'brief' && conPedidos(agente) === null ? [...QUE_HACER[agente]!, OTRA_VEZ] : QUE_HACER[agente]!;
   return { respuestas, que_hacer: pasos.join('\n') };
 }
-
-/** Cuánto se espera antes de cada nuevo intento: un corte o un 429 pasajero no corta la demostración. */
-const PAUSAS_MS: readonly number[] = [1_000, 4_000];
 
 export type PasoAlResearch = 'no_toca' | 'disparado' | 'fallo';
 
@@ -98,7 +101,7 @@ export type PasoAlResearch = 'no_toca' | 'disparado' | 'fallo';
 export async function pasarAlResearch(
   inquilino: InquilinoDelMcp,
   corridaId: string,
-  ghl: { poner: typeof ponerEtiquetas; quitar: typeof quitarEtiquetas } = { poner: ponerEtiquetas, quitar: quitarEtiquetas },
+  ghl: EtiquetasDeGhl = LAS_DE_GHL,
   pausas: readonly number[] = PAUSAS_MS,
 ): Promise<PasoAlResearch> {
   const ambito = ambitoDelInquilino(inquilino);
@@ -115,22 +118,7 @@ export async function pasarAlResearch(
   });
   if (!tomado) return 'no_toca';
 
-  const acceso = await conIdentidad(async (db) => {
-    const cuenta = await db.selectFrom('cuentas').select('es_por_omision').where('org_id', '=', inquilino.orgId).where('id', '=', tomado.cuenta_id).executeTakeFirst();
-    return cuenta ? resolverAccesoAGhl(db, inquilino.orgId, { id: tomado.cuenta_id, esPorOmision: cuenta.es_por_omision }) : null;
-  });
-  let puesta = false;
-  if (acceso?.tipo === 'listo') {
-    const llave = { token: acceso.token };
-    for (const pausa of [0, ...pausas]) {
-      if (pausa > 0) await new Promise((listo) => setTimeout(listo, pausa));
-      // Si quedó de una demostración anterior, ponerla no dispara nada: primero se quita, y sin eso no se sigue.
-      const q = await conTope(ghl.quitar(llave, tomado.ghl_contact_id, [ETIQUETA_DEL_RESEARCH]));
-      if (q.tipo === 'fallo') continue;
-      puesta = (await conTope(ghl.poner(llave, tomado.ghl_contact_id, [ETIQUETA_DEL_RESEARCH]))).tipo === 'datos';
-      if (puesta) break;
-    }
-  }
+  const puesta = await dispararConEtiqueta({ orgId: inquilino.orgId, cuentaId: tomado.cuenta_id, ghlContactId: tomado.ghl_contact_id }, ETIQUETA_DEL_RESEARCH, ghl, pausas);
   if (!puesta) {
     await conOrganizacion(ambito, () =>
       datos().updateTable('formularios_de_cliente').set({ research_el: null } as never).where('id', '=', tomado.id).execute(),

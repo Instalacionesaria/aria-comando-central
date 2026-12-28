@@ -538,7 +538,8 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // token sólo para crear o leer al contacto, escribir los campos del pago y sumar la etiqueta). Y el test de ARIA, con la
   // cuenta de la conexión del MCP, sólo para sumar `research-iniciar`.
   'lib/formCliente/enviar.ts',
-  'lib/formCliente/delTest.ts',
+  // Arrancar a un agente con su etiqueta (2026-12-28): lee el acceso a GHL de la cuenta del lead, y nada más.
+  'lib/ghl/dispararConEtiqueta.ts',
   // El Welcome de la sesión (tanda G, G2): lee de identidad el vínculo del comprador (`compradores`, 145) para las cuentas
   // que la sesión ya ve, y el de su empresa si le compró a ARIA (`empresas_compradoras`, 152). Sólo lee: el propio y, para
   // mirarlo, el del cliente al que entraron ARIA o la empresa, o el de la empresa a la que entró ARIA.
@@ -608,9 +609,6 @@ export const CRUZAN_LOS_DOS_DOMINIOS: readonly string[] = [
      (`en_ghl.compro = 'fallo'`), la pantalla lo dice y se puede reenviar en el acto. Si lo que falla es la base después de
      crear al contacto en GHL, el envío siguiente lo encuentra por su correo. */
   'lib/formCliente/enviar.ts',
-  /* El test de ARIA (2026-12-28). **Qué queda a medias: nada.** De identidad sólo LEE el acceso a GHL. La marca de que el
-     Research ya se disparó se toma primero y se suelta si GHL no acepta la etiqueta. */
-  'lib/formCliente/delTest.ts',
   /* La activación del Welcome del comprador (tanda G, 2026-12-18). **Qué queda a medias si la segunda mitad falla: nada.**
      De negocio sólo LEE (el nombre y el correo del lead, en el ámbito de la cuenta del token), y lo hace PRIMERO. Todas
      las escrituras son de identidad y van en UNA transacción (la cuenta, el usuario, el vínculo, la auditoría y la

@@ -306,6 +306,8 @@ test('toda tabla de negocio es accesible para el inquilino, con las cuatro opera
     onboardings: ['SELECT'],
     // 153: el formulario de cliente. Lo enviado no se cambia ni se borra; lo de GHL se anota por columna.
     formularios_de_cliente: ['SELECT'],
+    // 155: los pedidos a los agentes. Se insertan por columna; lo pedido no se cambia ni se borra.
+    pedidos_a_los_agentes: ['SELECT'],
   };
 
   for (const { relname } of tablas) {

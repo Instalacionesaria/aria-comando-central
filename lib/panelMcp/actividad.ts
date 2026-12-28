@@ -11,6 +11,7 @@
 import { sql } from 'kysely';
 import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { ORIGEN_DE_LA_EMPRESA } from '../fathom/guardar.ts';
+import { MINUTOS_DE_UNA_CORRIDA } from './embudo.ts';
 
 /** Una corrida como la ve el panel: sin la entrada ni la salida, que pueden ser grandes. */
 export interface CorridaDelPanel {
@@ -25,6 +26,9 @@ export interface CorridaDelPanel {
   error: string | null;
   version: string | null;
   conFicha: boolean;
+  contactoId: string | null;
+  /** Si lo que guardó es lo vigente de su agente para ese lead: sobre eso se piden cambios. */
+  vigente: boolean;
 }
 
 /** Por agente: con un tope para todos, el que más corre tapaba a los demás (el Estratega salía con 1 corrida de 8). */
@@ -47,11 +51,14 @@ export async function corridasDelPanel(sinLasCuentas: readonly string[] = []): P
       error: string | null;
       version: string | null;
       con_ficha: boolean;
+      contacto_id: string | null;
+      vigente: boolean;
     }>`
       select c.id, c.cuenta_id, c.agente, c.estado, k.nombre as lead, c.abierta_el, c.terminada_el,
              case when c.estado = 'lista' then null else left(c.ultimo_error, 300) end as error,
              c.version_del_agente as version,
-             coalesce(c.salida ? 'html', false) as con_ficha
+             coalesce(c.salida ? 'html', false) as con_ficha, c.contacto_id,
+             coalesce((r.procedencia -> (c.salida ->> 'columna') ->> 'corrida_id') = c.id::text, false) as vigente
         from catalogo.agentes a
         cross join lateral (
           select * from negocio.corridas_de_agente x
@@ -59,6 +66,7 @@ export async function corridasDelPanel(sinLasCuentas: readonly string[] = []): P
            order by x.abierta_el desc, x.id
            limit ${TOPE_DE_CORRIDAS}) c
         left join negocio.contactos k on k.org_id = c.org_id and k.id = c.contacto_id
+        left join negocio.respuestas_de_los_agentes r on r.org_id = c.org_id and r.cuenta_id = c.cuenta_id and r.contacto_id = c.contacto_id
        where a.vigente
        order by c.abierta_el desc, c.id`.execute(datos());
     return rows.map((f) => ({
@@ -72,6 +80,8 @@ export async function corridasDelPanel(sinLasCuentas: readonly string[] = []): P
       error: f.error,
       version: f.version,
       conFicha: f.con_ficha,
+      contactoId: f.contacto_id,
+      vigente: f.vigente,
     }));
   }
 }
@@ -87,16 +97,57 @@ export async function totalesDeLasCorridas(sinLasCuentas: readonly string[] = []
   return rows;
 }
 
-/** El HTML que guardó una corrida, o `null` si no es del ámbito abierto o no guardó ficha. */
-export async function fichaDeLaCorrida(corridaId: string): Promise<string | null> {
-  {
-    const fila = await datos()
-      .selectFrom('corridas_de_agente')
-      .select(sql<string | null>`salida->>'html'`.as('html'))
-      .where('id', '=', corridaId)
-      .executeTakeFirst();
-    return fila?.html ?? null;
-  }
+/** El HTML que guardó una corrida y los ids de sus secciones, o `null` si no es del ámbito abierto o no guardó ficha. */
+export async function fichaDeLaCorrida(corridaId: string): Promise<{ html: string; secciones: string[] } | null> {
+  const { rows } = await sql<{ html: string | null; secciones: string[] | null }>`
+    select c.salida ->> 'html' as html,
+           (select array_agg(s.v ->> 'id' order by s.n)
+              from jsonb_array_elements(case when jsonb_typeof(c.salida -> 'secciones') = 'array' then c.salida -> 'secciones' else '[]'::jsonb end)
+                   with ordinality as s(v, n)) as secciones
+      from negocio.corridas_de_agente c where c.id = ${corridaId}::uuid`.execute(datos());
+  const f = rows[0];
+  return f?.html ? { html: f.html, secciones: f.secciones ?? [] } : null;
+}
+
+/** Un pedido al Funnel Builder o al Copywriter que no terminó (155): el agente no arrancó, o su corrida falló. */
+export interface PedidoSinTerminar {
+  id: string;
+  cuentaId: string;
+  contactoId: string;
+  lead: string | null;
+  agente: string;
+  tipo: string;
+  pedidoEl: Date;
+  /** `sin_etiqueta`: GoHighLevel no la aceptó. `esperando`: está puesta y el agente no arrancó. `fallo`: arrancó y no terminó. */
+  estado: 'sin_etiqueta' | 'esperando' | 'fallo';
+}
+
+/** El último pedido de cada lead y agente, sólo si no terminó. Los más nuevos primero. */
+export async function pedidosSinTerminar(sinLasCuentas: readonly string[] = []): Promise<PedidoSinTerminar[]> {
+  const { rows } = await sql<{
+    id: string; cuenta_id: string; contacto_id: string; lead: string | null; agente: string; tipo: string; pedido_el: Date; etiqueta_el: Date | null; corrida: string | null;
+  }>`
+    select * from (
+      select distinct on (p.contacto_id, p.agente) p.id, p.cuenta_id, p.contacto_id, k.nombre as lead, p.agente, p.tipo, p.pedido_el, p.etiqueta_el, c.estado as corrida, c.abierta_el,
+             -- La reemplazó otra (por ejemplo, del chat): si ésa terminó o sigue en curso, no hay nada pendiente.
+             exists (select 1 from negocio.corridas_de_agente x where x.org_id = p.org_id and x.cuenta_id = p.cuenta_id and x.contacto_id = p.contacto_id
+                        and x.agente = p.agente and x.abierta_el > c.abierta_el
+                        and (x.estado = 'lista' or (x.estado = 'abierta' and x.abierta_el > now() - make_interval(mins => ${MINUTOS_DE_UNA_CORRIDA})))) as siguio
+        from negocio.pedidos_a_los_agentes p
+        join negocio.contactos k on k.org_id = p.org_id and k.id = p.contacto_id
+        left join negocio.corridas_de_agente c on c.org_id = p.org_id and c.id = p.corrida_id
+       where p.reemplazado_el is null and not (p.cuenta_id = any(cast(${[...sinLasCuentas]} as uuid[])))
+       order by p.contacto_id, p.agente, p.pedido_el desc, p.id) u
+     where u.corrida is null or u.corrida in ('fallida', 'cancelada')
+        or (u.corrida = 'reemplazada' and not u.siguio)
+        -- Se cortó sin avisar: nadie cierra una corrida vieja.
+        or (u.corrida = 'abierta' and u.abierta_el < now() - make_interval(mins => ${MINUTOS_DE_UNA_CORRIDA}))
+     order by u.pedido_el desc, u.id
+     limit ${TOPE_DE_CORRIDAS}`.execute(datos());
+  return rows.map((f) => ({
+    id: f.id, cuentaId: f.cuenta_id, contactoId: f.contacto_id, lead: f.lead, agente: f.agente, tipo: f.tipo, pedidoEl: f.pedido_el,
+    estado: f.corrida !== null ? 'fallo' : f.etiqueta_el === null ? 'sin_etiqueta' : 'esperando',
+  }));
 }
 
 /** Lo que la lista «¿está todo listo?» lee de negocio para una cuenta. */

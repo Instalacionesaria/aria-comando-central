@@ -264,7 +264,7 @@ test('6 · la envoltura es sólo de columnas HTML y pasa las reglas del HTML', a
   const conEnvoltura = await unaFila<{ claves: string[] }>(admin,
     `select array_agg(clave::text order by orden) as claves from catalogo.salidas_de_los_agentes where envoltura is not null`);
   assert.deepEqual(conEnvoltura!.claves, ['sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2', 'brief_ficha_de_cliente_1',
-    'research_market_research', 'estratega_oferta']);
+    'research_market_research', 'estratega_oferta', 'funnel_builder_embudo', 'copywriter_guion_y_anuncios']);
   // Las dos de la 124 llevan, mientras no lleguen sus plantillas, una envoltura provisoria con su propio título.
   const titulos = await unaFila<{ research: string; estratega: string }>(admin,
     `select (select envoltura from catalogo.salidas_de_los_agentes where clave = 'research_market_research') as research,

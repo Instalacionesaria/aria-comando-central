@@ -46,7 +46,9 @@ const LOC = 'loc-504';
 // La 132 sacó las dos del agendamiento (127) y la 134 la del Triage: la cita y el cuadrante están en
 // negocio.inputs_de_los_agentes.
 const COLUMNAS = ['sales_assistant_ficha_de_lead_1', 'sales_coach_ficha_de_lead_2',
-  'brief_ficha_de_cliente_1', 'research_market_research', 'estratega_oferta'];
+  'brief_ficha_de_cliente_1', 'research_market_research', 'estratega_oferta',
+  // 155
+  'funnel_builder_embudo', 'copywriter_guion_y_anuncios'];
 
 before(async () => {
   admin = await conectar('admin');

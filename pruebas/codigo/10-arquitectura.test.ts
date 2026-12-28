@@ -275,6 +275,13 @@ test('ADR-0202 · todo manejador de ruta abre el contexto de su organización', 
       assert.match(lib?.limpio ?? '', /\bconOrganizacion\s*\(/, 'lib/welcome/activar.ts dejó de abrir el contexto');
       continue;
     }
+    // Los pedidos a los agentes (2026-12-28): la ruta pasa por el portero y manda el ámbito de la SESIÓN; `lib/mcp/pedidos.ts`
+    // abre el contexto con ése, porque entre leer y anotar está GoHighLevel (las dos cosas se afirman acá).
+    if (ruta === 'app/api/panel-mcp/pedidos/route.ts') {
+      assert.match(archivosFuente(['lib']).find((a) => a.ruta === 'lib/mcp/pedidos.ts')?.limpio ?? '', /function pedir\(ambito: Ambito,[^]*?\bconOrganizacion\(ambito,/, 'pedir dejó de abrir el contexto');
+      assert.match(archivosFuente(['app']).find((a) => a.ruta === ruta)?.limpio ?? '', /pedir\(ambitoDe\(contexto, PANTALLA\),/, 'los pedidos no usan el ámbito de la sesión');
+      continue;
+    }
     // El formulario de cliente (2026-12-28): la ruta pasa por el portero, deja afuera al cliente final y manda la empresa de
     // la SESIÓN; `lib/formCliente/enviar.ts` busca su cuenta y SÍ abre el contexto (las dos cosas se afirman acá).
     if (ruta === 'app/api/panel-mcp/form-cliente/route.ts') {

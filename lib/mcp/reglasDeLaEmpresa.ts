@@ -17,9 +17,13 @@ import { ESTRATEGA_DE_PERSONAS, REINTENTO, RESEARCH_DE_PERSONAS } from './modoPe
 
 const TITULO = 'REGLAS DE ESTA EMPRESA (mandan sobre todo lo anterior y sobre tus skills)';
 
+/** Lo que hacen estos dos lo ve el público del cliente: su marca SÍ se escribe, y la línea que la evita les estorba (155). */
+const LLEVAN_LA_MARCA_DEL_CLIENTE: readonly string[] = ['funnel_builder', 'copywriter'];
+const SIN_EL_NOMBRE = '- Tampoco hace falta el nombre de la empresa: escribe «la oferta», «el servicio» o «el equipo».';
+
 const PARA_TODOS = [
   '- Trabajas para una empresa que NO es ARIA y que tiene su propia oferta. En lo que guardas nunca escribas «ARIA IA», «Comando Central», «Accelerator» ni «ARIA Accelerator», aunque la plantilla o los ejemplos los traigan: la base rechaza la ficha.',
-  '- Tampoco hace falta el nombre de la empresa: escribe «la oferta», «el servicio» o «el equipo».',
+  SIN_EL_NOMBRE,
   '- Si sabes qué vende la empresa por la llamada o por la ficha del lead, habla de eso con sus palabras. Si no lo sabes, no lo inventes.',
 ];
 
@@ -76,6 +80,10 @@ const POR_AGENTE: Readonly<Record<string, readonly string[]>> = {
     '- UNA CIFRA POR DATO: cada número sale una vez, con su cuenta, y se repite IGUAL en el resumen, las tablas y las conclusiones. Antes de la última tanda, compáralos; si dos no coinciden, corrige la sección y vuelve a mandarla.',
   ],
   estratega: ['- La estrategia es para el negocio del cliente. No la firmes ni pongas a ARIA de ejemplo.'],
+  funnel_builder: [
+    '- Los agentes y la landing son del cliente: llevan SU marca y hablan en nombre de SU negocio, nunca de la empresa que le vendió ni de ARIA. Vale también dentro de los prompts que se copian.',
+  ],
+  copywriter: ['- El guion y los anuncios llevan la marca del cliente y los firma su negocio. No nombres a la empresa que le vendió ni a ARIA.'],
 };
 
 /** Lo que va sólo en las instrucciones: es largo, y repetirlo en cada skill (el Estratega lee seis) sería gastar contexto. */
@@ -91,5 +99,6 @@ export function reglasDeLaEmpresa(agente: string, inquilino: { esDeLaPrincipal: 
   if (inquilino.esDeLaPrincipal) return agente === 'brief' ? `\n\n${CUANTO_PRELLENA_EL_BRIEF.join('\n')}\n` : '';
   const suyas = Object.hasOwn(POR_AGENTE, agente) ? [...POR_AGENTE[agente]!] : [];
   if (Object.hasOwn(SOLO_EN_LAS_INSTRUCCIONES, agente)) suyas.push(...(tipo === 'skill' ? [RECORDATORIO] : SOLO_EN_LAS_INSTRUCCIONES[agente]!));
-  return `\n\n${[TITULO, ...PARA_TODOS, ...suyas].join('\n')}\n`;
+  const deTodos = LLEVAN_LA_MARCA_DEL_CLIENTE.includes(agente) ? PARA_TODOS.filter((l) => l !== SIN_EL_NOMBRE) : PARA_TODOS;
+  return `\n\n${[TITULO, ...deTodos, ...suyas].join('\n')}\n`;
 }

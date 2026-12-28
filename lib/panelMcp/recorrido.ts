@@ -1,6 +1,6 @@
 // El recorrido de «Actividad» (panel de ARIA MCP): las estaciones, en el orden en que trabajan, y cuál se abre al entrar.
 //
-// Los 5 agentes salen de `AGENTES_DEL_CASCARON`. La ficha de cliente 2 es una estación especial (2026-12-26, pedido del
+// Los agentes salen de `AGENTES_DEL_CASCARON`. La ficha de cliente 2 es una estación especial (2026-12-26, pedido del
 // usuario): no la escribe un agente sino la plataforma, cuando el comprador envía su Welcome. Va justo antes del
 // Research, que es quien la lee.
 
@@ -18,7 +18,7 @@ export interface Estacion<C> {
   corridas: C[];
 }
 
-/* Los 5 agentes en su orden (aunque no tengan corridas) y, al final, cualquier otro que aparezca. La API ya las trae de
+/* Los agentes en su orden (aunque no tengan corridas) y, al final, cualquier otro que aparezca. La API ya las trae de
    la más nueva a la más vieja, y ese orden se conserva dentro de cada grupo. */
 export function gruposDeCorridas<C extends ConAgente>(corridas: readonly C[]): Estacion<C>[] {
   const grupos = new Map<string, C[]>(AGENTES_DEL_CASCARON.map((a) => [a.clave, []]));

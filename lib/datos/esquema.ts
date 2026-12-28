@@ -2851,6 +2851,23 @@ export interface TablaFormulariosDeCliente {
   research_el: Date | null;
 }
 
+/** Cada arranque del Funnel Builder y del Copywriter (155): el de la cadena, o lo que pidió una persona (`lib/mcp/pedidos.ts`). */
+export interface TablaPedidosALosAgentes {
+  id: Generated<string>;
+  org_id: ColumnaInquilino;
+  cuenta_id: ColumnaCuenta;
+  contacto_id: string;
+  agente: string;
+  tipo: string;
+  secciones: Generated<string[]>;
+  nota: string | null;
+  pedido_por: string | null;
+  pedido_el: Generated<Date>;
+  etiqueta_el: Date | null;
+  corrida_id: string | null;
+  reemplazado_el: Date | null;
+}
+
 export interface TablaRespuestasDeLosAgentes {
   org_id: ColumnaInquilino;
   cuenta_id: ColumnaCuenta;
@@ -2862,6 +2879,9 @@ export interface TablaRespuestasDeLosAgentes {
   research_market_research: string | null;
   /** La oferta del Estratega (123), armada por secciones con `agentes.guardar_secciones`. */
   estratega_oferta: string | null;
+  // 155: lo que se instala en GoHighLevel, y el guion con los anuncios.
+  funnel_builder_embudo: string | null;
+  copywriter_guion_y_anuncios: string | null;
   /** Por columna: `{corrida_id, agente, guardado_el, version, bytes}` y, en el Triage, la razón. */
   procedencia: Generated<Record<string, unknown>>;
   creado_el: Generated<Date>;
@@ -3044,6 +3064,7 @@ export interface BaseDeDatos {
   // 142: el onboarding del comprador de cada empresa.
   onboardings: TablaOnboardings;
   formularios_de_cliente: TablaFormulariosDeCliente;
+  pedidos_a_los_agentes: TablaPedidosALosAgentes;
 
   // El catálogo común (079): lo leen todos los roles y no lo escribe ninguno de la aplicación. Calificado, porque
   // `catalogo` no está en la ruta de búsqueda de ningún rol.

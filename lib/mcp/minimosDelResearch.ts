@@ -108,14 +108,14 @@ export async function paradasDelResearch(inquilino: InquilinoDelMcp, args: Recor
 }
 
 /** La primera parada que todavía no se le pidió en esta corrida, o `null` si ya se pidieron todas. */
-export async function laQueToca(db: Trx, conexionId: string, corridaId: string, paradas: readonly ParadaDelResearch[]): Promise<ParadaDelResearch | null> {
+export async function laQueToca<P extends { codigo: string }>(db: Trx, conexionId: string, corridaId: string, paradas: readonly P[]): Promise<P | null> {
   if (paradas.length === 0) return null;
   const pedidas = await db
     .selectFrom('llamadas_del_mcp')
     .select('codigo')
     .where('conexion_id', '=', conexionId)
     .where('corrida_id', '=', corridaId)
-    .where('codigo', 'in', [CODIGO_DE_LOS_MINIMOS, CODIGO_DE_LAS_CITAS])
+    .where('codigo', 'in', paradas.map((p) => p.codigo))
     .execute();
   return paradas.find((p) => !pedidas.some((x) => x.codigo === p.codigo)) ?? null;
 }

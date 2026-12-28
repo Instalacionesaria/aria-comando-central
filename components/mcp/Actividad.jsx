@@ -16,7 +16,9 @@ import { pedir } from '../../lib/http/cliente.ts';
 import { cuentasDelPanel } from '../../lib/foco.ts';
 import { AGENTES_DEL_CASCARON } from '../../lib/mcp/cascaron.ts';
 import { imprimirFicha } from '../../lib/panelMcp/imprimirFicha.ts';
+import { conPedidos } from '../../lib/panelMcp/embudo.ts';
 import { FICHA_2, estacionInicial, estacionesDelRecorrido } from '../../lib/panelMcp/recorrido.ts';
+import Pedidos, { PedidosSinTerminar } from './Pedidos.jsx';
 import Ventana from '../Ventana.jsx';
 
 function motivo(r) {
@@ -40,6 +42,8 @@ const QUE_HACE = {
   brief: 'Escribe la ficha de cliente 1',
   research: 'Investiga su mercado',
   estratega: 'Arma la estrategia',
+  funnel_builder: 'Deja listo el embudo',
+  copywriter: 'Escribe el guion y los anuncios',
 };
 
 /** Si el agente está conectado y responde (`GET /api/panel-mcp/agentes`). El rojo es SÓLO para uno desconectado, en el texto y
@@ -54,6 +58,9 @@ const SITUACION = {
 /** Cuántos onboardings trae la API como mucho (`TOPE_DE_ONBOARDINGS`, `lib/panelMcp/actividad.ts`): desde ahí, «50+». */
 const TOPE_DE_LA_LISTA = 50;
 
+/** Cada cuánto se relee la lista mientras hay un pedido en curso. */
+const CADA_CUANTO_SE_RELEE_MS = 45_000;
+
 const MILES = new Intl.NumberFormat('es-PE');
 
 const ESTADOS = {
@@ -67,6 +74,7 @@ const ESTADOS = {
 export function Corridas({ sesion, conFicha2 = false, visible = true }) {
   const [corridas, setCorridas] = useState(null);
   const [totales, setTotales] = useState(() => new Map());
+  const [pedidos, setPedidos] = useState([]);
   const [onboardings, setOnboardings] = useState(null);
   const [deN8n, setDeN8n] = useState([]);
   const [causaDeLosOnboardings, setCausaDeLosOnboardings] = useState(null);
@@ -86,13 +94,23 @@ export function Corridas({ sesion, conFicha2 = false, visible = true }) {
     if (r.tipo === 'datos') {
       setCorridas(r.datos.corridas ?? []);
       setTotales(new Map((r.datos.totales ?? []).map((t) => [t.agente, t])));
+      setPedidos(r.datos.pedidos ?? []);
       setCausa(null);
     } else setCausa(motivo(r));
   }, []);
 
+  // Al entrar y cada vez que se vuelve a la pestaña.
   useEffect(() => {
-    void leer();
-  }, [leer]);
+    if (visible) void leer();
+  }, [leer, visible]);
+
+  // Mientras trabaja un agente al que se le puede pedir algo, la lista se relee sola: lo que entrega sale sin recargar.
+  const trabajando = pedidos.length > 0 || (corridas ?? []).some((c) => c.estado === 'abierta' && conPedidos(c.agente));
+  useEffect(() => {
+    if (!visible || !trabajando) return undefined;
+    const reloj = setInterval(() => void leer(), CADA_CUANTO_SE_RELEE_MS);
+    return () => clearInterval(reloj);
+  }, [leer, trabajando, visible]);
 
   const leerOnboardings = useCallback(async () => {
     const r = await pedir('/api/panel-mcp/onboardings');
@@ -140,7 +158,7 @@ export function Corridas({ sesion, conFicha2 = false, visible = true }) {
         /* Los agentes en el orden en que trabajan (2026-12-23; antes, un desplegable por cada uno): cómo está, qué hace y
            cuántas corridas tuvo; debajo, las del que se elige. Al abrir, el que corrió último. */
         <>
-          <ol className={conFicha2 ? 'mcp-recorrido con-ficha-2' : 'mcp-recorrido'}>
+          <ol className="mcp-recorrido">
             {grupos.map((g) => {
               if (g.agente === FICHA_2) {
                 return (
@@ -187,6 +205,8 @@ export function Corridas({ sesion, conFicha2 = false, visible = true }) {
                 <Onboardings sesion={sesion} deN8n={deN8n} lista={onboardings} causa={causaDeLosOnboardings} leer={leerOnboardings} />
               </div>
             ) : null}
+            {/* Lo que se le pidió y no terminó (155): el agente no arrancó, o falló. */}
+            <PedidosSinTerminar pedidos={pedidos} agente={delElegido.agente} fecha={fecha} cuentaDe={(id) => (variasCuentas ? (nombreDeLaCuenta.get(id) ?? 'otra cuenta') : null)} alPedir={leer} />
             {delElegido.agente === FICHA_2 ? null : delElegido.corridas.length === 0 ? (
               <p className="aj-ayuda mcp-grupo-vacio">{corridas === null ? 'No se pudo leer.' : 'Todavía no corrió.'}</p>
             ) : (
@@ -225,6 +245,9 @@ export function Corridas({ sesion, conFicha2 = false, visible = true }) {
       {viendo ? (
         <VentanaDeLaFicha
           camino={`/api/panel-mcp/corridas/${viendo.id}/ficha`}
+          // La de la lista, que se relee: si mientras tanto salió una versión nueva, ésta deja de ser la vigente.
+          corrida={(corridas ?? []).find((c) => c.id === viendo.id) ?? viendo}
+          alPedir={leer}
           titulo={`${NOMBRE_DEL_AGENTE.get(viendo.agente) ?? viendo.agente} · ${viendo.lead ?? 'sin lead'}`}
           subtitulo={fecha(viendo.abiertaEl)}
           // La del Brief se le manda al cliente: el archivo no lleva el nombre del agente.
@@ -409,9 +432,10 @@ function Onboardings({ sesion, lista, deN8n, causa, leer }) {
 const ESPERA_DEL_REINTENTO_MS = 125_000;
 
 /* Una ficha guardada (la de una corrida, o la ficha 2 de un onboarding), en una ventana. `camino` lo arma quien la abre,
-   con un id que vino del servidor. */
-function VentanaDeLaFicha({ camino, titulo, subtitulo, nombreDelArchivo = titulo, alCerrar }) {
+   con un id que vino del servidor. `corrida`: la suya, para copiar sus textos y pedir cambios (`Pedidos.jsx`). */
+function VentanaDeLaFicha({ camino, titulo, subtitulo, nombreDelArchivo = titulo, corrida = null, alPedir, alCerrar }) {
   const [html, setHtml] = useState(null);
+  const [secciones, setSecciones] = useState([]);
   const [causa, setCausa] = useState(null);
   const [imprimiendo, setImprimiendo] = useState(false);
   const [avisoDelPdf, setAvisoDelPdf] = useState(null);
@@ -433,8 +457,10 @@ function VentanaDeLaFicha({ camino, titulo, subtitulo, nombreDelArchivo = titulo
     void (async () => {
       const r = await pedir(camino);
       if (!vigente) return;
-      if (r.tipo === 'datos') setHtml(r.datos.html);
-      else setCausa(motivo(r));
+      if (r.tipo === 'datos') {
+        setHtml(r.datos.html);
+        setSecciones(r.datos.secciones ?? []);
+      } else setCausa(motivo(r));
     })();
     return () => {
       vigente = false;
@@ -463,6 +489,7 @@ function VentanaDeLaFicha({ camino, titulo, subtitulo, nombreDelArchivo = titulo
                 {avisoDelPdf}
               </div>
             ) : null}
+            {corrida ? <Pedidos corrida={corrida} html={html} secciones={secciones} alPedir={alPedir} /> : null}
             <iframe className="mcp-ficha-marco" title="La ficha guardada" sandbox="allow-scripts" srcDoc={html} />
           </>
         )}
