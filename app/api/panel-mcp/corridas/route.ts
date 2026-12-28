@@ -8,7 +8,7 @@ import { veLaActividad } from '../../../../lib/panelMcp/alcance.ts';
 import { ok, rechazo } from '../../../../lib/autorizacion/respuesta.ts';
 import { conOrganizacion } from '../../../../lib/datos/contexto.ts';
 import { ambitoDe } from '../../../../lib/autorizacion/ambito.ts';
-import { corridasDelPanel } from '../../../../lib/panelMcp/actividad.ts';
+import { corridasDelPanel, totalesDeLasCorridas } from '../../../../lib/panelMcp/actividad.ts';
 
 /** A qué pantalla pertenece esta operación. Es un `export`, no un comentario. */
 export const PANTALLA = 'mcp';
@@ -20,6 +20,10 @@ export async function GET(peticion: Request): Promise<Response> {
   // El ámbito de la sesión en el panel: la empresa con sus cuentas ; el cliente final, con las suyas.
   // Las de los compradores de la empresa están en el panel de cada uno; con uno abierto, el ámbito ya es sólo el suyo.
   const deCompradores = esElPanelDeUnCliente(contexto.cuentas) ? [] : contexto.cuentas.visibles.filter((c) => c.esDeComprador).map((c) => c.id);
-  const corridas = await conOrganizacion(ambitoDe(contexto, PANTALLA), () => corridasDelPanel(deCompradores));
-  return ok({ corridas });
+  const r = await conOrganizacion(ambitoDe(contexto, PANTALLA), async () => ({
+    corridas: await corridasDelPanel(deCompradores),
+    // Las de siempre, no sólo las que se listan.
+    totales: await totalesDeLasCorridas(deCompradores),
+  }));
+  return ok(r);
 }

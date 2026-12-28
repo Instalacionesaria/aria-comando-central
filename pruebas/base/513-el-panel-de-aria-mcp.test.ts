@@ -29,6 +29,7 @@
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Client } from 'pg';
@@ -194,16 +195,26 @@ test('el estado de un agente sale de su última llamada: activo si salió bien, 
     `insert into identidad.clientes_de_oauth (client_id, nombre, redirect_uris, origen) values ($1, 'Prueba 513', array['https://app.gohighlevel.com/x'], 'manual')`,
     [CLIENTE_OAUTH],
   );
+  const deLaEmpresaElUsuario = (await unaFila<{ id: string }>(admin, `select id from identidad.usuarios where org_id = $1 and nombre = 'Empresa 513'`, [org]))!.id;
   const conexion = async (revocada: boolean, cuenta = cuentaB): Promise<string> => {
     const c = await unaFila<{ id: string }>(
       admin,
       `insert into identidad.conexiones_del_mcp (org_id, cuenta_id, usuario_id, client_id, revocada_el)
        values ($1, $2, $3, $4, case when $5 then now() end) returning id`,
-      [org, cuenta, cliente, CLIENTE_OAUTH, revocada],
+      // La de la cuenta A la aprobó alguien con acceso a ella: el cliente final sólo tiene la B, y saldría cortada.
+      [org, cuenta, cuenta === cuentaA ? deLaEmpresaElUsuario : cliente, CLIENTE_OAUTH, revocada],
     );
     assert.ok(c);
+    // Viva de verdad: con su token. Sin él, la conexión está vencida y el agente, desconectado.
+    if (!revocada) {
+      await admin.query(
+        `insert into identidad.tokens_del_mcp (hash, conexion_id, tipo, familia, vence_el) values ($1, $2, 'refresco', gen_random_uuid(), now() + interval '20 days')`,
+        [randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''), c.id],
+      );
+    }
     return c.id;
   };
+  await admin.query(`update identidad.cuentas set crm = 'ghl', crm_cuenta_id = 'loc-513-a' where id = $1 and crm_cuenta_id is null`, [cuentaA]);
   const viva = await conexion(false);
   const revocada = await conexion(true);
   const llamada = (con: string, agente: string, ok: boolean, haceMinutos: number) =>
@@ -250,6 +261,20 @@ test('el estado de un agente sale de su última llamada: activo si salió bien, 
   const coach = (r: typeof deLaEmpresa) => r.cuerpo.agentes.find((a) => a.clave === 'sales_coach')?.estado;
   assert.equal(coach(deLaEmpresa), 'con_errores', 'la subcuenta que llamó último tapó a la que falla');
   assert.equal(coach(delCliente), 'activo', 'el cliente final, que sólo ve la cuenta B, vio el error de la A');
+
+  // Cortada o vencida es desconectado, aunque su última llamada anotada haya salido bien — mutación: mirar sólo `revocada_el`.
+  const delCoach = async () =>
+    coach(await leerRespuesta<{ agentes: { clave: string; estado: string }[] }>(await agentes(pedirComo('/api/panel-mcp/agentes', tokenCliente))));
+  await admin.query(`update identidad.tokens_del_mcp set vence_el = now() - interval '1 minute' where conexion_id = $1`, [viva]);
+  assert.equal(await delCoach(), 'falta_conectar', 'una conexión vencida sale activa');
+  await admin.query(`update identidad.tokens_del_mcp set vence_el = now() + interval '1 day' where conexion_id = $1`, [viva]);
+  assert.equal(await delCoach(), 'activo');
+  await admin.query(`update identidad.cuentas set estado = 'pausada' where id = $1`, [cuentaB]);
+  try {
+    assert.equal(await delCoach(), 'falta_conectar', 'una conexión cortada sale activa');
+  } finally {
+    await admin.query(`update identidad.cuentas set estado = 'activa' where id = $1`, [cuentaB]);
+  }
 });
 
 test('los cascarones del panel son los agentes del catálogo con salida, en el mismo orden', async () => {

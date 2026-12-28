@@ -42,26 +42,19 @@ const QUE_HACE = {
   estratega: 'Arma la estrategia',
 };
 
-/** Si el agente está conectado y responde (`GET /api/panel-mcp/agentes`). No es lo mismo que su última corrida. */
+/** Si el agente está conectado y responde (`GET /api/panel-mcp/agentes`). El rojo es SÓLO para uno desconectado, en el texto y
+ *  en el punto de la línea (pedido del usuario, 2026-12-28): una corrida que falló no apaga al agente, y se ve en su lista. */
 const SITUACION = {
   activo: { clase: 'ok', texto: 'Activo' },
-  con_errores: { clase: 'crit', texto: 'Con errores' },
+  con_errores: { clase: 'warn', texto: 'Con errores' },
   sin_actividad: { clase: 'dev', texto: 'Conectado' },
-  falta_conectar: { clase: 'warn', texto: 'Falta conectar' },
+  falta_conectar: { clase: 'crit', texto: 'Desconectado' },
 };
 
-const RELATIVO = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
+/** Cuántos onboardings trae la API como mucho (`TOPE_DE_ONBOARDINGS`, `lib/panelMcp/actividad.ts`): desde ahí, «50+». */
+const TOPE_DE_LA_LISTA = 50;
 
-/** «hace 2 horas», «ayer». La fecha exacta está en la lista de abajo. */
-export function hace(valor, ahora = Date.now()) {
-  const t = new Date(valor).getTime();
-  if (Number.isNaN(t)) return '—';
-  const min = Math.round((t - ahora) / 60_000);
-  if (Math.abs(min) < 1) return 'ahora';
-  if (Math.abs(min) < 60) return RELATIVO.format(min, 'minute');
-  if (Math.abs(min) < 1440) return RELATIVO.format(Math.round(min / 60), 'hour');
-  return RELATIVO.format(Math.round(min / 1440), 'day');
-}
+const MILES = new Intl.NumberFormat('es-PE');
 
 const ESTADOS = {
   lista: { clase: 'ok', texto: 'Lista' },
@@ -70,10 +63,12 @@ const ESTADOS = {
   cancelada: { clase: 'warn', texto: 'Cancelada' },
 };
 
-/** `conFicha2`: si acá hay compradores que llenan el Welcome (ARIA y las empresas; en el panel de un cliente, no). */
-export function Corridas({ sesion, conFicha2 = false }) {
+/** `visible`: si su pestaña es la abierta (queda montada aunque no se vea). `conFicha2`: si acá hay compradores que llenan el Welcome (ARIA y las empresas; en el panel de un cliente, no). */
+export function Corridas({ sesion, conFicha2 = false, visible = true }) {
   const [corridas, setCorridas] = useState(null);
+  const [totales, setTotales] = useState(() => new Map());
   const [onboardings, setOnboardings] = useState(null);
+  const [deN8n, setDeN8n] = useState([]);
   const [causaDeLosOnboardings, setCausaDeLosOnboardings] = useState(null);
   const [causa, setCausa] = useState(null);
   const [viendo, setViendo] = useState(null);
@@ -90,6 +85,7 @@ export function Corridas({ sesion, conFicha2 = false }) {
     const r = await pedir('/api/panel-mcp/corridas');
     if (r.tipo === 'datos') {
       setCorridas(r.datos.corridas ?? []);
+      setTotales(new Map((r.datos.totales ?? []).map((t) => [t.agente, t])));
       setCausa(null);
     } else setCausa(motivo(r));
   }, []);
@@ -102,6 +98,7 @@ export function Corridas({ sesion, conFicha2 = false }) {
     const r = await pedir('/api/panel-mcp/onboardings');
     if (r.tipo === 'datos') {
       setOnboardings(r.datos.onboardings ?? []);
+      setDeN8n(r.datos.deN8n ?? []);
       setCausaDeLosOnboardings(null);
     } else setCausaDeLosOnboardings(motivo(r));
   }, []);
@@ -110,8 +107,10 @@ export function Corridas({ sesion, conFicha2 = false }) {
     if (conFicha2) void leerOnboardings();
   }, [conFicha2, leerOnboardings]);
 
-  // Si no llega, el recorrido se ve igual, sin esa línea.
+  // Si no llega, el recorrido se ve igual, sin esa línea. Se relee al volver a la pestaña: el rojo sale de acá, y la
+  // conexión se corta o se arma desde Conexiones.
   useEffect(() => {
+    if (!visible) return undefined;
     let vigente = true;
     void (async () => {
       const r = await pedir('/api/panel-mcp/agentes');
@@ -120,7 +119,7 @@ export function Corridas({ sesion, conFicha2 = false }) {
     return () => {
       vigente = false;
     };
-  }, []);
+  }, [visible]);
 
   return (
     <div className="card mcp-tarjeta">
@@ -138,9 +137,8 @@ export function Corridas({ sesion, conFicha2 = false }) {
           <p className="aj-ayuda">Cargando…</p>
         </div>
       ) : (
-        /* Los agentes en el orden en que trabajan (2026-12-23; antes, un desplegable por cada uno): su última corrida a la
-           vista y, debajo, las del que se elige. Al abrir, el que corrió último. Un agente que no es de los 5 (uno
-           retirado) va al final con su clave. */
+        /* Los agentes en el orden en que trabajan (2026-12-23; antes, un desplegable por cada uno): cómo está, qué hace y
+           cuántas corridas tuvo; debajo, las del que se elige. Al abrir, el que corrió último. */
         <>
           <ol className={conFicha2 ? 'mcp-recorrido con-ficha-2' : 'mcp-recorrido'}>
             {grupos.map((g) => {
@@ -148,19 +146,18 @@ export function Corridas({ sesion, conFicha2 = false }) {
                 return (
                   <EstacionDeLaFicha2
                     key={FICHA_2}
-                    lista={onboardings}
-                    causa={causaDeLosOnboardings}
+                    cuantas={onboardings === null ? null : onboardings.length + deN8n.length}
+                    hayMas={(onboardings ?? []).length >= TOPE_DE_LA_LISTA}
                     elegido={abierto === FICHA_2}
                     alElegir={() => setElegida(FICHA_2)}
                   />
                 );
               }
-              const ultima = g.corridas[0] ?? null;
-              const fallidas = g.corridas.filter((c) => c.estado === 'fallida').length;
+              const cuenta = totales.get(g.agente) ?? { total: g.corridas.length, fallidas: 0 };
               const elegido = g.agente === abierto;
               const situacion = SITUACION[situaciones.get(g.agente)] ?? null;
               return (
-                <li key={g.agente} className={ultima ? `con-${ESTADOS[ultima.estado]?.clase ?? 'warn'}` : undefined}>
+                <li key={g.agente} className={situacion ? `con-${situacion.clase}` : undefined}>
                   <button
                     type="button"
                     className={elegido ? 'mcp-estacion on' : 'mcp-estacion'}
@@ -171,20 +168,9 @@ export function Corridas({ sesion, conFicha2 = false }) {
                     <span className="mcp-estacion-nombre">{NOMBRE_DEL_AGENTE.get(g.agente) ?? g.agente}</span>
                     {situacion ? <span className={`mcp-situacion ${situacion.clase}`}>{situacion.texto}</span> : null}
                     <span className="mcp-estacion-que">{QUE_HACE[g.agente] ?? 'Agente retirado'}</span>
-                    {ultima ? (
-                      <span className="mcp-estacion-ultima">
-                        <span className={`chip ${ESTADOS[ultima.estado]?.clase ?? 'warn'}`}>{ESTADOS[ultima.estado]?.texto ?? ultima.estado}</span>
-                        <span>{ultima.lead ?? 'sin lead'}</span>
-                        <span className="mcp-estacion-cuando">{hace(ultima.abiertaEl)}</span>
-                      </span>
-                    ) : (
-                      <span className="mcp-estacion-ultima">
-                        <span className="mcp-estacion-cuando">{corridas === null ? 'No se pudo leer' : 'Todavía no corrió'}</span>
-                      </span>
-                    )}
                     <span className="mcp-estacion-pie">
-                      {corridas === null ? null : g.corridas.length === 1 ? '1 corrida' : `${g.corridas.length} corridas`}
-                      {fallidas > 0 ? <span className="mcp-error">{fallidas === 1 ? ' · 1 falló' : ` · ${fallidas} fallaron`}</span> : null}
+                      {corridas === null ? 'No se pudo leer' : cuenta.total === 1 ? '1 corrida' : `${MILES.format(cuenta.total)} corridas`}
+                      {cuenta.fallidas > 0 ? (cuenta.fallidas === 1 ? ' · 1 falló' : ` · ${MILES.format(cuenta.fallidas)} fallaron`) : null}
                     </span>
                   </button>
                 </li>
@@ -198,13 +184,18 @@ export function Corridas({ sesion, conFicha2 = false }) {
             {/* Siempre montada: un «Reintentar» tarda hasta dos minutos, y mirar otra estación no pierde su aviso. */}
             {conFicha2 ? (
               <div hidden={delElegido.agente !== FICHA_2}>
-                <Onboardings sesion={sesion} lista={onboardings} causa={causaDeLosOnboardings} leer={leerOnboardings} />
+                <Onboardings sesion={sesion} deN8n={deN8n} lista={onboardings} causa={causaDeLosOnboardings} leer={leerOnboardings} />
               </div>
             ) : null}
             {delElegido.agente === FICHA_2 ? null : delElegido.corridas.length === 0 ? (
               <p className="aj-ayuda mcp-grupo-vacio">{corridas === null ? 'No se pudo leer.' : 'Todavía no corrió.'}</p>
             ) : (
               <ul className="rows mcp-filas mcp-personas">
+                {(totales.get(delElegido.agente)?.total ?? 0) > delElegido.corridas.length ? (
+                  <li className="row-i mcp-fila">
+                    <span className="aj-ayuda">{`Las últimas ${delElegido.corridas.length}.`}</span>
+                  </li>
+                ) : null}
                 {delElegido.corridas.map((c) => (
                   <li className="row-i mcp-fila" key={c.id}>
                     <span className="mcp-persona">
@@ -252,12 +243,10 @@ const RESULTADOS_EN_GHL = {
 };
 
 /* La estación de la ficha de cliente 2: la misma tarjeta que la de un agente, con el borde punteado y «Automática» donde
-   iría su conexión. Una ficha existe siempre que hay un Welcome enviado (la base lo exige: 142), así que está «Lista». */
-function EstacionDeLaFicha2({ lista, causa, elegido, alElegir }) {
-  const ultima = lista?.[0] ?? null;
-  const sinGhl = (lista ?? []).filter((o) => o.resultado !== 'escrito').length;
+   iría su conexión. `cuantas`: las de la plataforma y las que hizo n8n; `null` si no se pudieron leer. */
+function EstacionDeLaFicha2({ cuantas, hayMas, elegido, alElegir }) {
   return (
-    <li className={ultima ? 'con-ok' : undefined}>
+    <li className="con-ok">
       <button
         type="button"
         className={elegido ? 'mcp-estacion especial on' : 'mcp-estacion especial'}
@@ -268,21 +257,7 @@ function EstacionDeLaFicha2({ lista, causa, elegido, alElegir }) {
         <span className="mcp-estacion-nombre">Ficha de cliente 2</span>
         <span className="mcp-situacion especial">Automática</span>
         <span className="mcp-estacion-que">La arma la plataforma con el Welcome</span>
-        {ultima ? (
-          <span className="mcp-estacion-ultima">
-            <span className="chip ok">Lista</span>
-            <span>{ultima.lead ?? 'sin nombre'}</span>
-            <span className="mcp-estacion-cuando">{hace(ultima.enviadoEl)}</span>
-          </span>
-        ) : (
-          <span className="mcp-estacion-ultima">
-            <span className="mcp-estacion-cuando">{causa ? 'No se pudo leer' : 'Todavía no hay'}</span>
-          </span>
-        )}
-        <span className="mcp-estacion-pie">
-          {lista === null ? null : lista.length === 1 ? '1 ficha' : `${lista.length} fichas`}
-          {sinGhl > 0 ? <span className="mcp-error">{` · ${sinGhl} sin escribir en GHL`}</span> : null}
-        </span>
+        <span className="mcp-estacion-pie">{cuantas === null ? 'No se pudo leer' : cuantas === 1 ? '1 ficha' : `${cuantas}${hayMas ? '+' : ''} fichas`}</span>
       </button>
     </li>
   );
@@ -292,8 +267,9 @@ function EstacionDeLaFicha2({ lista, causa, elegido, alElegir }) {
    «Reintentar» vuelve a escribirlo en GHL con las respuestas guardadas, para los que no quedaron escritos. Desde la
    tanda G, el Welcome enviado queda en solo lectura: «Reabrir» lo vuelve editable para el comprador (sin volver a
    disparar el Research), y «Ver ficha» abre la ficha de cliente 2 que se armó al enviarlo. La lista la lee `Corridas`,
-   que también la necesita para la estación. */
-function Onboardings({ sesion, lista, causa, leer }) {
+   que también la necesita para la estación. `deN8n`: las que hizo n8n antes de que la armara la plataforma (sólo ARIA);
+   ésas nada más se ven. */
+function Onboardings({ sesion, lista, deN8n, causa, leer }) {
   const [reintentando, setReintentando] = useState(null);
   const [reabriendo, setReabriendo] = useState(null);
   const [viendo, setViendo] = useState(null);
@@ -354,7 +330,7 @@ function Onboardings({ sesion, lista, causa, leer }) {
         </div>
       ) : lista === null ? (
         <p className="aj-ayuda mcp-grupo-vacio">Cargando…</p>
-      ) : lista.length === 0 ? (
+      ) : lista.length === 0 && deN8n.length === 0 ? (
         <p className="aj-ayuda mcp-grupo-vacio">Ningún comprador envió su Welcome todavía.</p>
       ) : (
         <ul className="rows mcp-filas mcp-personas">
@@ -398,11 +374,28 @@ function Onboardings({ sesion, lista, causa, leer }) {
               </li>
             );
           })}
+          {deN8n.map((f) => (
+            <li className="row-i mcp-fila" key={f.id}>
+              <span className="mcp-persona">
+                <span className="rn">{f.lead ?? 'sin nombre'}</span>
+                <span className="mcp-persona-datos">
+                  {fecha(f.hechaEl)}
+                  {f.negocio ? ` · ${f.negocio}` : ''}
+                </span>
+              </span>
+              <span className="mcp-persona-acciones">
+                <span className="chip">Hecha con n8n</span>
+                <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setViendo({ ...f, enviadoEl: f.hechaEl, deN8n: true })}>
+                  Ver ficha
+                </button>
+              </span>
+            </li>
+          ))}
         </ul>
       )}
       {viendo ? (
         <VentanaDeLaFicha
-          camino={`/api/panel-mcp/onboardings/ficha?contactoId=${encodeURIComponent(viendo.contactoId)}`}
+          camino={viendo.deN8n ? `/api/panel-mcp/onboardings/ficha?n8n=${encodeURIComponent(viendo.id)}` : `/api/panel-mcp/onboardings/ficha?contactoId=${encodeURIComponent(viendo.contactoId)}`}
           titulo={`Ficha de cliente 2 · ${viendo.lead ?? 'sin nombre'}`}
           subtitulo={fecha(viendo.enviadoEl)}
           alCerrar={() => setViendo(null)}

@@ -5,6 +5,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { RAIZ, sinComentarios } from '../apoyo/fuente.ts';
 import { AGENTES_DEL_CASCARON } from '../../lib/mcp/cascaron.ts';
 import { FICHA_2, estacionInicial, estacionesDelRecorrido } from '../../lib/panelMcp/recorrido.ts';
 
@@ -35,4 +38,13 @@ test('se abre la estación que trabajó último', () => {
   assert.equal(estacionInicial(brief, [{ enviadoEl: '2026-12-20T09:00:00Z' }]), 'brief');
   assert.equal(estacionInicial(brief, []), 'brief');
   assert.equal(estacionInicial([], []), AGENTES_DEL_CASCARON[0]!.clave);
+});
+
+test('el rojo es sólo para un agente desconectado, y la tarjeta no muestra la última corrida', () => {
+  const fuente = sinComentarios(readFileSync(join(RAIZ, 'components/mcp/Actividad.jsx'), 'utf8'));
+  const situacion = /const SITUACION = \{([^]*?)\n\};/.exec(fuente)![1]!;
+  assert.deepEqual([...situacion.matchAll(/(\w+): \{ clase: '(\w+)'/g)].filter((m) => m[2] === 'crit').map((m) => m[1]), ['falta_conectar']);
+  const recorrido = fuente.slice(fuente.indexOf('<ol className='), fuente.indexOf('</ol>'));
+  assert.match(recorrido, /className=\{situacion \? `con-\$\{situacion\.clase\}`/, 'el punto no sale del estado del agente');
+  assert.doesNotMatch(recorrido, /mcp-error|ultima|\.lead/);
 });

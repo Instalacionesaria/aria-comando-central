@@ -27,10 +27,11 @@ export interface CorridaDelPanel {
   conFicha: boolean;
 }
 
+/** Por agente: con un tope para todos, el que más corre tapaba a los demás (el Estratega salía con 1 corrida de 8). */
 export const TOPE_DE_CORRIDAS = 50;
 
 /**
- * Las últimas corridas del ámbito abierto, la más reciente primero. `sinLasCuentas`: las de los compradores de la empresa,
+ * Las últimas corridas de cada agente vigente, del ámbito abierto, la más reciente primero. `sinLasCuentas`: las de los compradores de la empresa,
  * que tienen su propio panel (2026-12-23); mezcladas, le gastaban el tope a las de la empresa.
  */
 export async function corridasDelPanel(sinLasCuentas: readonly string[] = []): Promise<CorridaDelPanel[]> {
@@ -51,11 +52,15 @@ export async function corridasDelPanel(sinLasCuentas: readonly string[] = []): P
              case when c.estado = 'lista' then null else left(c.ultimo_error, 300) end as error,
              c.version_del_agente as version,
              coalesce(c.salida ? 'html', false) as con_ficha
-        from negocio.corridas_de_agente c
+        from catalogo.agentes a
+        cross join lateral (
+          select * from negocio.corridas_de_agente x
+           where x.agente = a.clave and not (x.cuenta_id = any(cast(${[...sinLasCuentas]} as uuid[])))
+           order by x.abierta_el desc, x.id
+           limit ${TOPE_DE_CORRIDAS}) c
         left join negocio.contactos k on k.org_id = c.org_id and k.id = c.contacto_id
-       where not (c.cuenta_id = any(cast(${[...sinLasCuentas]} as uuid[])))
-       order by c.abierta_el desc, c.id
-       limit ${TOPE_DE_CORRIDAS}`.execute(datos());
+       where a.vigente
+       order by c.abierta_el desc, c.id`.execute(datos());
     return rows.map((f) => ({
       id: f.id,
       cuentaId: f.cuenta_id,
@@ -69,6 +74,17 @@ export async function corridasDelPanel(sinLasCuentas: readonly string[] = []): P
       conFicha: f.con_ficha,
     }));
   }
+}
+
+/** Cuántas corridas tuvo cada agente vigente en total, y cuántas fallaron. */
+export async function totalesDeLasCorridas(sinLasCuentas: readonly string[] = []): Promise<{ agente: string; total: number; fallidas: number }[]> {
+  const { rows } = await sql<{ agente: string; total: number; fallidas: number }>`
+    select c.agente, count(*)::int as total, (count(*) filter (where c.estado = 'fallida'))::int as fallidas
+      from negocio.corridas_de_agente c
+      join catalogo.agentes a on a.clave = c.agente and a.vigente
+     where not (c.cuenta_id = any(cast(${[...sinLasCuentas]} as uuid[])))
+     group by c.agente`.execute(datos());
+  return rows;
 }
 
 /** El HTML que guardó una corrida, o `null` si no es del ámbito abierto o no guardó ficha. */
@@ -220,6 +236,26 @@ export async function fichaDelOnboarding(contactoId: string): Promise<string | n
     .where('enviado_el', 'is not', null)
     .executeTakeFirst();
   return fila?.ficha_html ?? null;
+}
+
+/** Una ficha de cliente 2 que hizo n8n antes de que la armara la plataforma (154). Sólo se puede ver. */
+export interface FichaDeN8n {
+  id: string;
+  lead: string | null;
+  negocio: string | null;
+  hechaEl: Date | null;
+}
+
+/** Las que hizo n8n. Sólo ARIA tiene: para otra organización la función devuelve vacío. */
+export async function fichasDeN8n(orgId: string): Promise<FichaDeN8n[]> {
+  const { rows } = await sql<{ id: string; nombre: string | null; negocio: string | null; hecha_el: Date | null }>`
+    select * from agentes._fichas_de_cliente_2_de_n8n(${orgId}::uuid)`.execute(datos());
+  return rows.map((f) => ({ id: f.id, lead: f.nombre, negocio: f.negocio, hechaEl: f.hecha_el }));
+}
+
+export async function fichaDeN8n(orgId: string, id: string): Promise<string | null> {
+  const { rows } = await sql<{ html: string | null }>`select agentes._ficha_de_cliente_2_de_n8n(${orgId}::uuid, ${id}::uuid) as html`.execute(datos());
+  return rows[0]?.html ?? null;
 }
 
 /**
