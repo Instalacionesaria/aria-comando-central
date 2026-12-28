@@ -18,7 +18,6 @@ import assert from 'node:assert/strict';
 import {
   CLAVE_DE_LA_SKILL,
   ETIQUETAS_DE_LA_SKILL,
-  NUNCA_SE_PRERRELLENAN,
   SE_PUEDEN_DEDUCIR,
   claveDeLaEtiqueta,
   leerLaFicha1,
@@ -171,7 +170,7 @@ test('lo prerrellenado es lo que aceptaría el envío: limpiar() no le quita ni 
 
 test('no se prerrellenan el permiso del caso de éxito, el correo, el teléfono ni las celdas que faltan', () => {
   const r = prerellenoDeLaFicha1(VIEJA);
-  for (const clave of [...NUNCA_SE_PRERRELLENAN, 'email', 'telefono', 'brief_servicios', 'brief_zona_atencion']) {
+  for (const clave of ['brief_autoriza_caso', 'email', 'telefono', 'brief_servicios', 'brief_zona_atencion']) {
     assert.equal(r[clave], undefined, `${clave} no debía prerrellenarse`);
   }
   // Aun con el formato nuevo y con data-valor.
@@ -414,11 +413,11 @@ test('html vacío, basura o sin filas reconocibles: {}', () => {
   assert.deepEqual(prerellenoDeLaFicha1(42 as unknown as string), {});
 });
 
-test('el mapa cubre las 52 preguntas: cada etiqueta de la skill y del formulario da su clave', () => {
+test('el mapa cubre las 51 preguntas: cada etiqueta de la skill y del formulario da su clave', () => {
   const claves = todasLasPreguntas().map((p) => p.clave);
-  assert.equal(claves.length, 52);
+  assert.equal(claves.length, 51);
   assert.deepEqual(Object.keys(ETIQUETAS_DE_LA_SKILL).sort(), [...claves].sort(), 'el mapa de etiquetas no cubre las mismas claves');
-  assert.deepEqual(Object.values(CLAVE_DE_LA_SKILL).sort(), [...claves].sort(), 'las claves cortas de la skill no cubren las 52');
+  assert.deepEqual(Object.values(CLAVE_DE_LA_SKILL).sort(), [...claves].sort(), 'las claves cortas de la skill no cubren las 51');
   for (const [clave, etiquetas] of Object.entries(ETIQUETAS_DE_LA_SKILL)) {
     for (const e of etiquetas) assert.equal(claveDeLaEtiqueta(e), clave, e);
   }

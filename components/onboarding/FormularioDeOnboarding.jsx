@@ -1,7 +1,7 @@
 'use client';
 
 /* El Welcome del comprador de una empresa (tanda F del nivel 2, 2026-12-17; desde la tanda G, 2026-12-18, dentro de la
- * plataforma con sesión, en `/welcome`). Las mismas 52 preguntas de welcome.ariaia.com en sus 5 pasos
+ * plataforma con sesión, en `/welcome`). Las 51 preguntas en sus 5 pasos
  * (`lib/onboarding/formulario.ts`), menos las que su empresa ocultó y con las palabras que haya elegido: los pasos ya
  * armados llegan del servidor (149). De quién es lo decide el servidor con el vínculo de la sesión: la página no manda
  * ningún id, sólo las respuestas.
@@ -35,6 +35,12 @@ function visible(p, r) {
   if (!p.visibleSi) return true;
   const actual = typeof r[p.visibleSi.clave] === 'string' ? r[p.visibleSi.clave] : '';
   return p.visibleSi.es ? actual === p.visibleSi.valor : actual !== p.visibleSi.valor;
+}
+
+/** El número de cada pregunta EN PANTALLA: corrido por los cinco pasos y sin contar las que su condición oculta (así no salta
+ *  del 41 al 45 por las que sólo salen según el nicho). Es sólo el rótulo: nada se guarda por número. */
+function numerosEnPantalla(pasos, respuestas) {
+  return new Map(pasos.flatMap((p) => p.preguntas.filter((q) => visible(q, respuestas))).map((q, i) => [q.clave, i + 1]));
 }
 
 /** Una llamada a la API del Welcome, por el cliente HTTP del proyecto. Todas esperan lo del envío: abrir y guardar
@@ -220,6 +226,7 @@ export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la 
 
   const actual = pasos[paso];
   const preguntas = useMemo(() => actual.preguntas.filter((p) => visible(p, respuestas)), [actual, respuestas]);
+  const numeros = useMemo(() => numerosEnPantalla(pasos, respuestas), [pasos, respuestas]);
   const marcadasAqui = marcadasDelPaso(pasos, paso, pendientes, respuestas);
   const deducidasAqui = marcadasAqui.filter((c) => deducidas.has(c)).length;
 
@@ -355,6 +362,7 @@ export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la 
           <Pregunta
             key={p.clave}
             p={p}
+            numero={numeros.get(p.clave)}
             valor={respuestas[p.clave]}
             error={errores[p.clave]}
             poner={poner}
@@ -422,6 +430,7 @@ function AgendaDeLaKickoff({ direccion }) {
 /** Lo enviado, para leer: cada paso con sus preguntas visibles y su respuesta (o «Sin respuesta»). */
 function RespuestasEnviadas({ pasos, respuestas, pendientes = new Set() }) {
   const moneda = typeof respuestas.brief_moneda === 'string' && /^[A-Z]{3}$/.test(respuestas.brief_moneda) ? respuestas.brief_moneda : null;
+  const numeros = numerosEnPantalla(pasos, respuestas);
   return pasos.map((paso, i) => (
     <section className="ob-tarjeta" key={paso.titulo} aria-labelledby={`obLeido-${i}`}>
       <h2 className="ob-subtitulo" id={`obLeido-${i}`}>
@@ -435,7 +444,7 @@ function RespuestasEnviadas({ pasos, respuestas, pendientes = new Set() }) {
             return (
               <div className="ob-leido-fila" key={p.clave}>
                 <dt>
-                  <span className="ob-numero">{p.numero}.</span> {p.etiqueta.replace('{moneda}', moneda ?? 'tu moneda')}
+                  <span className="ob-numero">{numeros.get(p.clave)}.</span> {p.etiqueta.replace('{moneda}', moneda ?? 'tu moneda')}
                 </dt>
                 <dd className={texto === null ? 'sin-respuesta' : undefined}>
                   {texto ?? 'Sin respuesta'}
@@ -449,7 +458,7 @@ function RespuestasEnviadas({ pasos, respuestas, pendientes = new Set() }) {
   ));
 }
 
-function Pregunta({ p, valor, error, poner, respuestas, porConfirmar, deducida }) {
+function Pregunta({ p, numero, valor, error, poner, respuestas, porConfirmar, deducida }) {
   const id = `ob-${p.clave}`;
   const idError = `${id}-error`;
   const idAyuda = `${id}-ayuda`;
@@ -462,7 +471,7 @@ function Pregunta({ p, valor, error, poner, respuestas, porConfirmar, deducida }
   ) : null;
   const titulo = (
     <>
-      <span className="ob-numero">{p.numero}.</span> {etiqueta}
+      <span className="ob-numero">{numero}.</span> {etiqueta}
       {p.obligatoria ? (
         <span className="ob-obligatoria" aria-hidden="true">
           {' '}

@@ -10,8 +10,8 @@
 //
 // Lo que NO se prerrellena (queda vacío y lo responde el comprador):
 //   · las celdas `td.falta` («Por responder», «Solo tú puedes responderla», «Confírmalo en el formulario»);
-//   · la autorización del caso de éxito: es un permiso, y sólo lo da el comprador. La capacidad y los clientes anteriores
-//     sí, desde el 2026-12-22, si los dijo en la llamada;
+//   · una fila que no es de una pregunta del formulario (las fichas de antes del 2026-12-28 traen el permiso del caso de
+//     éxito, que ya no se pregunta);
 //   · una respuesta DEDUCIDA (`data-origen="deducido"`) fuera de `SE_PUEDEN_DEDUCIR`: una cifra de dinero no se deduce;
 //   · el correo y el teléfono: la skill no los escribe; salen del contacto, no de la ficha;
 //   · un número ambiguo (un rango, «más de 30», un porcentaje, dos cifras): mejor vacío que un número inventado;
@@ -23,9 +23,6 @@
 
 import { todasLasPreguntas, type Pregunta } from './formulario.ts';
 import { limpiar, normalizarNumero } from './respuestas.ts';
-
-/** Lo que sólo responde el comprador, aunque la ficha lo traiga: el permiso para usar su caso. */
-export const NUNCA_SE_PRERRELLENAN: readonly string[] = ['brief_autoriza_caso'];
 
 /**
  * Las preguntas que el Brief puede contestar DEDUCIENDO de algo que el comprador dijo (decisión del usuario del
@@ -95,7 +92,6 @@ export const CLAVE_DE_LA_SKILL: Readonly<Record<string, string>> = {
   capacidad: 'brief_capacidad',
   primeros_30: 'brief_resultado_30_dias',
   obstaculo: 'brief_obstaculo',
-  caso_exito: 'brief_autoriza_caso',
   nicho: 'nicho_modo',
   nicho_cual: 'nicho_detalle',
   nicho_ideas: 'nicho_candidatos',
@@ -155,7 +151,6 @@ export const ETIQUETAS_DE_LA_SKILL: Readonly<Record<string, readonly string[]>> 
   brief_capacidad: ['¿Cuántos clientes nuevos al mes puedes atender hoy sin que se te caiga la operación?'],
   brief_resultado_30_dias: ['¿Qué tiene que pasar en los primeros 30 días para que sientas que vas por buen camino?'],
   brief_obstaculo: ['¿Cuál es el mayor obstáculo que hoy te impide crecer?'],
-  brief_autoriza_caso: ['¿Nos autorizas a usar tus resultados como caso de éxito?'],
   nicho_modo: ['¿Ya sabes a qué nicho quieres venderle?'],
   nicho_detalle: ['¿Cuál es tu nicho?'],
   nicho_candidatos: ['Escribe tus ideas tal como las tienes, sin filtrar.'],
@@ -487,7 +482,7 @@ export function leerLaFicha1(html: string): { respuestas: Record<string, string 
     if (clave === null) continue;
     const destino = delDato !== null ? porDato : porEtiqueta;
     if (destino.has(clave)) continue;
-    if (fila.falta || NUNCA_SE_PRERRELLENAN.includes(clave) || DEL_CONTACTO.includes(clave)) continue;
+    if (fila.falta || DEL_CONTACTO.includes(clave)) continue;
     // Un texto de «sin respuesta» (aunque la celda venga sin la clase) no se ofrece; una celda vacía, sólo con su dato.
     if (fila.texto !== '' ? esSinRespuesta(fila.texto) : !fila.valor?.trim()) continue;
     const p = pregunta(clave);

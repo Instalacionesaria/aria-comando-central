@@ -153,7 +153,7 @@ test('el comprador ve los pasos ajustados, sin ofrecerle ni devolverle una ocult
   const o = await abrirElOnboarding(destino());
   assert.ok(o);
   const preguntas = o.pasos.flatMap((p) => p.preguntas);
-  assert.equal(preguntas.length, 50);
+  assert.equal(preguntas.length, 49);
   assert.equal(preguntas.find((p) => p.clave === 'brief_tamano_equipo')?.etiqueta, '¿Cuántos trabajadores tienes?');
   assert.equal(o.prerelleno.brief_moneda, 'USD', 'la prueba necesita que el prerrelleno llegue');
   assert.equal(o.prerelleno.brief_valor_cliente, undefined, 'se ofreció una oculta');

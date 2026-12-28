@@ -37,8 +37,11 @@ const malo = (crudos: unknown): string => {
 };
 const claves = (a: AjustesDelWelcome, r = {}) => pasosDeLaEmpresa(a, r).flatMap((p) => p.preguntas.map((q) => q.clave));
 
-test('sin ajustes son las 52 de siempre, tal cual', () => {
-  assert.equal(todasLasPreguntas().length, 52);
+test('sin ajustes son las 51, tal cual, numeradas corrido del 1 al 51', () => {
+  assert.equal(todasLasPreguntas().length, 51);
+  assert.deepEqual(todasLasPreguntas().map((p) => p.numero), Array.from({ length: 51 }, (_, i) => String(i + 1)));
+  // Quitada en los tres niveles (2026-12-28).
+  assert.ok(!todasLasPreguntas().some((p) => p.clave === 'brief_autoriza_caso'));
   assert.deepEqual(pasosDeLaEmpresa({}), PASOS_DEL_ONBOARDING);
   for (const c of SIEMPRE_VISIBLES) assert.ok(todasLasPreguntas().some((p) => p.clave === c), `${c} no es una pregunta`);
 });
@@ -46,12 +49,11 @@ test('sin ajustes son las 52 de siempre, tal cual', () => {
 test('una oculta no sale ni deja un hueco en los números; lo ya enviado se sigue mostrando', () => {
   const a = buenos({ brief_valor_cliente: { oculta: true }, brief_leads_mes: { oculta: true } });
   assert.deepEqual(ocultasDe(a).sort(), ['brief_leads_mes', 'brief_valor_cliente']);
-  assert.equal(claves(a).length, 50);
+  assert.equal(claves(a).length, 49);
   assert.ok(!claves(a).includes('brief_valor_cliente'));
   const pasos = pasosDeLaEmpresa(a);
   assert.equal(pasos.length, PASOS_DEL_ONBOARDING.length, 'los pasos confirmados se guardan por índice');
-  assert.deepEqual(pasos.slice(0, 4).flatMap((p) => p.preguntas.map((q) => q.numero)), Array.from({ length: 39 }, (_, i) => String(i + 1)));
-  assert.equal(pasos[4]!.preguntas[0]!.numero, '1');
+  assert.deepEqual(pasos.flatMap((p) => p.preguntas.map((q) => q.numero)), Array.from({ length: 49 }, (_, i) => String(i + 1)));
   assert.ok(claves(a, { brief_valor_cliente: '900' }).includes('brief_valor_cliente'));
 });
 
@@ -94,7 +96,7 @@ test('una oculta no se exige ni viaja, aunque sea obligatoria y alguien la mande
 const estado = (r: Record<string, string | string[]>, ocultas: string[], nombre: string) => evaluarFicha2(r, ocultas).puntos.find((p) => p.nombre === nombre)?.estado;
 
 test('la ficha 2 no cuenta como faltante lo que la empresa no pregunta', () => {
-  assert.equal(evaluarFicha2({}).puntos.length, 18);
+  assert.equal(evaluarFicha2({}).puntos.length, 17);
   for (const p of PUNTOS_DE_LA_FICHA) {
     const base = [...(p.base ?? p.claves)];
     for (const c of base) assert.ok(p.claves.includes(c), `${p.nombre}: ${c}`);
@@ -123,14 +125,13 @@ test('la fase sugerida no se frena por lo que no se pregunta, y la ficha no lo d
   const r = {
     nombre: 'Ana', brief_moneda: 'USD', nicho_modo: 'Sí, tengo uno', nicho_detalle: 'Clínicas dentales de implantes en Lima norte',
     oferta_tipo: 'Otro servicio', brief_que_vendes: 'Implantes para clínicas', brief_modelo_cobro: 'Por proyecto', brief_ticket_entrada: '500',
-    brief_autoriza_caso: 'Sí, con mi nombre y mi marca',
   };
   assert.equal(evaluarFicha2(r).faseSugerida, 'Grow');
   assert.equal(evaluarFicha2(r, grow).faseSugerida, 'Sales');
   const html = fichaDeCliente2PorReglas({ respuestas: r, empresaVendedora: 'Vende', fecha: new Date(0), ocultas: [...grow, 'brief_antiguedad', 'brief_horas_semana'] });
   assert.doesNotMatch(html, /id="fase-grow"|href="#fase-grow"/);
   assert.match(html, /Fase 4<\/p><h2>Sales/, 'el número de la fase se corrió');
-  assert.match(html, /<b>\d+\/14<\/b><span>puntos definidos/);
+  assert.match(html, /<b>\d+\/13<\/b><span>puntos definidos/);
   assert.doesNotMatch(html, /Operando: |¿Cómo consigues clientes hoy\?/);
   assert.match(html, /Ticket: /);
   const sin = fichaDeCliente2PorReglas({ respuestas: r, empresaVendedora: 'Vende', fecha: new Date(0) });
@@ -149,7 +150,7 @@ test('el Brief sabe qué filas sacar y con qué palabras; sin ajustes no recibe 
   assert.equal(reglasDelBriefPara({}), '');
   const t = reglasDelBriefPara(buenos({ brief_valor_cliente: { oculta: true }, brief_tamano_equipo: { etiqueta: '¿Cuántos trabajadores tienes?' }, brief_crm: { oculta: true, etiqueta: '¿Dónde anotas?' } }));
   assert.match(t, /NO hace estas preguntas.*brief_valor_cliente \(«[^»]+»\)/);
-  assert.match(t, /Quedan 50 preguntas/);
+  assert.match(t, /Quedan 49 preguntas/);
   assert.match(t, /brief_tamano_equipo \(«Personas en tu equipo[^»]*»\) → «¿Cuántos trabajadores tienes\?»/);
   assert.doesNotMatch(t, /¿Dónde anotas/, 'una oculta no necesita su texto');
   assert.doesNotMatch(t, /[<>]/);

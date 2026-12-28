@@ -113,31 +113,22 @@ export function ocultasDe(ajustes: AjustesDelWelcome): string[] {
 
 /**
  * Los pasos como los ve el comprador: sin las ocultas y con el texto de la empresa. Siempre son los mismos pasos en el
- * mismo orden (los confirmados se guardan por índice). Con alguna oculta, los números se corren para que no queden
- * huecos; el último paso arranca en 1, como en el original.
+ * mismo orden (los confirmados se guardan por índice). La numeración es corrida de punta a punta: con alguna oculta, los
+ * números se corren para que no queden huecos.
  *
  * `respondidas`: lo que ya se envió. Una pregunta que se ocultó DESPUÉS y tiene respuesta se sigue mostrando (la solo
  * lectura tiene que mostrar todo lo que el comprador mandó).
  */
 export function pasosDeLaEmpresa(ajustes: AjustesDelWelcome, respondidas: Readonly<Record<string, unknown>> = {}): Paso[] {
-  let quitadas = 0;
-  const pasos = PASOS_DEL_ONBOARDING.map((paso) => ({
+  let n = 0;
+  return PASOS_DEL_ONBOARDING.map((paso) => ({
     ...paso,
     preguntas: paso.preguntas
-      .filter((p) => {
-        const fuera = ajustes[p.clave]?.oculta === true && respondidas[p.clave] === undefined;
-        if (fuera) quitadas += 1;
-        return !fuera;
-      })
+      .filter((p) => !(ajustes[p.clave]?.oculta === true && respondidas[p.clave] === undefined))
       .map((p) => {
         const etiqueta = ajustes[p.clave]?.etiqueta;
-        return etiqueta ? { ...p, etiqueta: conSuMoneda(p, etiqueta) } : p;
+        n += 1;
+        return { ...p, numero: String(n), ...(etiqueta ? { etiqueta: conSuMoneda(p, etiqueta) } : {}) };
       }),
   }));
-  if (quitadas === 0) return pasos;
-  let n = 0;
-  return pasos.map((paso, i) => {
-    if (i === pasos.length - 1) n = 0;
-    return { ...paso, preguntas: paso.preguntas.map((p) => ({ ...p, numero: String((n += 1)) })) };
-  });
 }

@@ -1,4 +1,4 @@
-// El Welcome del comprador (tanda G del nivel 2, 2026-12-18): `app.ariaia.com/welcome`, con sesión. Las 52 preguntas que
+// El Welcome del comprador (tanda G del nivel 2, 2026-12-18): `app.ariaia.com/welcome`, con sesión. Las 51 preguntas que
 // el comprador de una empresa responde después de pagar, prerrellenadas con lo de su llamada.
 //
 // `Guardia` lo envuelve como envuelve al panel en `/mcp`: no se monta nada hasta que el servidor confirmó que la sesión

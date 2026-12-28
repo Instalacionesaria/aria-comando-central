@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // QUÉ DEFIENDE ESTE ARCHIVO (tanda G del nivel 2, pieza G4, 2026-12-18)
 //
-// `lib/onboarding/fichaDeCliente2.ts` arma la ficha de cliente 2 con el patrón de la de n8n: 18 puntos fijos en 5 fases,
+// `lib/onboarding/fichaDeCliente2.ts` arma la ficha de cliente 2 con el patrón de la de n8n: 17 puntos fijos en 5 fases,
 // cada uno Definido, Parcial o Sin definir por reglas, y la fase sugerida. Las reglas salen de comparar las fichas reales
 // de n8n con sus respuestas crudas (la tabla está en docs/3-agentes/nivel-2/PLAN-TANDA-G.md, «Reglas de la ficha 2»).
 // Aquí, con datos INVENTADOS:
@@ -67,7 +67,6 @@ const COMPLETO: Respuestas = {
   brief_meta_clientes: '9',
   brief_capacidad: '11',
   brief_obstaculo: 'No tenemos tiempo para hacer seguimiento a todos los interesados.',
-  brief_autoriza_caso: 'Sí, con mi nombre y mi marca',
   nicho_modo: 'Sí, tengo uno',
   nicho_detalle: 'Estudios contables con más de cinco empleados en el sur del país',
   nicho_descartes: 'Restaurantes',
@@ -83,19 +82,19 @@ const punto = (r: Respuestas, nombre: string) => {
   return p;
 };
 
-test('los 18 puntos fijos: 5 Foundations, 3 Systems, 3 Grow, 3 Sales, 4 Scale, y sólo usan preguntas del formulario', () => {
+test('los 17 puntos fijos: 4 Foundations, 3 Systems, 3 Grow, 3 Sales, 4 Scale, y sólo usan preguntas del formulario', () => {
   const cuantos = (f: FaseDeLaFicha) => PUNTOS_DE_LA_FICHA.filter((p) => p.fase === f).length;
-  assert.equal(PUNTOS_DE_LA_FICHA.length, 18);
-  assert.deepEqual([cuantos('Foundations'), cuantos('Systems'), cuantos('Grow'), cuantos('Sales'), cuantos('Scale')], [5, 3, 3, 3, 4]);
+  assert.equal(PUNTOS_DE_LA_FICHA.length, 17);
+  assert.deepEqual([cuantos('Foundations'), cuantos('Systems'), cuantos('Grow'), cuantos('Sales'), cuantos('Scale')], [4, 3, 3, 3, 4]);
   const claves = new Set(todasLasPreguntas().map((p) => p.clave));
   for (const p of PUNTOS_DE_LA_FICHA) for (const c of p.claves) assert.ok(claves.has(c), `«${p.nombre}» usa «${c}», que no es una pregunta`);
-  assert.equal(new Set(PUNTOS_DE_LA_FICHA.map((p) => p.nombre)).size, 18, 'hay dos puntos con el mismo nombre');
+  assert.equal(new Set(PUNTOS_DE_LA_FICHA.map((p) => p.nombre)).size, 17, 'hay dos puntos con el mismo nombre');
 });
 
-test('el comprador completo tiene los 18 definidos y arranca en Scale', () => {
+test('el comprador completo tiene los 17 definidos y arranca en Scale', () => {
   const ev = evaluarFicha2(COMPLETO);
   assert.deepEqual(ev.puntos.filter((p) => p.estado !== 'definido').map((p) => p.nombre), []);
-  assert.equal(ev.definidos, 18);
+  assert.equal(ev.definidos, 17);
   assert.equal(ev.faseSugerida, 'Scale');
 });
 
@@ -122,10 +121,6 @@ const CASOS: [string, Cambios, EstadoDelPunto][] = [
   ['Precio y modelo de cobro', { brief_ticket_entrada: undefined }, 'parcial'],
   ['Precio y modelo de cobro', { brief_modelo_cobro: undefined }, 'parcial'],
   ['Precio y modelo de cobro', { brief_modelo_cobro: undefined, brief_ticket_entrada: undefined }, 'pendiente'],
-  ['Casos de éxito', {}, 'definido'],
-  ['Casos de éxito', { brief_autoriza_caso: 'Sí, pero sin nombre ni marca' }, 'parcial'],
-  ['Casos de éxito', { brief_autoriza_caso: 'Prefiero decidirlo más adelante' }, 'pendiente'],
-  ['Casos de éxito', { brief_autoriza_caso: undefined }, 'pendiente'],
   ['CRM', {}, 'definido'],
   ['CRM', { brief_crm: 'Otro CRM' }, 'parcial'],
   ['CRM', { brief_crm: 'Excel o Google Sheets' }, 'parcial'],
@@ -210,9 +205,8 @@ test('cada estado de cada punto sale de su regla', () => {
 
 test('la fase sugerida: la primera de Foundations, Grow, Sales y Scale sin el 80 % definido; Systems no decide', () => {
   assert.equal(evaluarFicha2({}).faseSugerida, 'Foundations');
-  // Foundations con 4 de 5 está cubierta; con 3 de 5, no.
-  assert.equal(evaluarFicha2(con({ brief_autoriza_caso: 'Sí, pero sin nombre ni marca' })).faseSugerida, 'Scale');
-  assert.equal(evaluarFicha2(con({ brief_autoriza_caso: undefined, brief_ticket_entrada: undefined })).faseSugerida, 'Foundations');
+  // Foundations necesita sus 4 de 4 (el 80 % de 4 son 4).
+  assert.equal(evaluarFicha2(con({ brief_ticket_entrada: undefined })).faseSugerida, 'Foundations');
   // Grow necesita sus 3 de 3.
   assert.equal(evaluarFicha2(con({ brief_canales: ['Publicidad pagada'] })).faseSugerida, 'Grow');
   // Sales.
@@ -275,14 +269,14 @@ test('la ficha completa: cabecera, cifras, pestañas, su negocio, avance, contac
   assert.match(html, /Arranca en Scale/);
   assert.match(html, /<b>\$12,000<\/b><span>al mes hoy<\/span>/);
   assert.match(html, /<b>\$25,000<\/b><span>meta a 6 meses<\/span>/);
-  assert.match(html, /<b>18\/18<\/b><span>puntos definidos<\/span>/);
+  assert.match(html, /<b>17\/17<\/b><span>puntos definidos<\/span>/);
   for (const f of ['Foundations', 'Systems', 'Grow', 'Sales', 'Scale']) {
     assert.match(html, new RegExp(`href="#fase-${f.toLowerCase()}">${f}<small>`), `falta la pestaña ${f}`);
     assert.match(html, new RegExp(`<section class="caja fase[^"]*" id="fase-${f.toLowerCase()}">`), `falta la caja ${f}`);
   }
   for (const rotulo of ['Le vende a', 'Modelo', 'Promete', 'Ticket', 'Mercado', 'Operando']) assert.match(html, new RegExp(`<li>${rotulo}: `));
-  assert.equal((html.match(/<li class="fila"/g) ?? []).length, 18);
-  assert.equal((html.match(/data-estado="definido"/g) ?? []).length, 18);
+  assert.equal((html.match(/<li class="fila"/g) ?? []).length, 17);
+  assert.equal((html.match(/data-estado="definido"/g) ?? []).length, 17);
   assert.match(html, /<a href="mailto:lucia@estudiofaro\.test">/);
   assert.match(html, /<a href="tel:\+51900000111">/);
   assert.match(html, /<a href="https:\/\/estudiofaro\.test">/);
@@ -326,9 +320,9 @@ test('sin respuestas no se rompe: todo sin definir, cifras en raya y arranca en 
     const html = fichaDeCliente2PorReglas({ respuestas: vacio, empresaVendedora: 'Consultora Norte', fecha: FECHA });
     assert.match(html, /<b>—<\/b><span>al mes hoy<\/span>/);
     assert.match(html, /<b>—<\/b><span>meta a 6 meses<\/span>/);
-    assert.match(html, /<b>0\/18<\/b>/);
+    assert.match(html, /<b>0\/17<\/b>/);
     assert.match(html, /Arranca en Foundations/);
-    assert.equal((html.match(/data-estado="pendiente"/g) ?? []).length, 18);
+    assert.equal((html.match(/data-estado="pendiente"/g) ?? []).length, 17);
     assert.match(html, /<h1>Sin nombre<\/h1>/);
     assert.match(html, /Sin dato en el formulario/);
     assert.deepEqual(reglasDelHtml(html), []);

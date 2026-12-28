@@ -1,6 +1,6 @@
 // Las preguntas del Welcome de la empresa (panel de ARIA MCP, nivel 2, 2026-12-22; migración 149).
 //
-// GET: lo que la empresa ajustó de las 52 preguntas. Lo ven ARIA y la empresa; el cliente final no: es la configuración
+// GET: lo que la empresa ajustó de las 51 preguntas. Lo ven ARIA y la empresa; el cliente final no: es la configuración
 //      de su formulario, no el suyo.
 // PUT: reemplaza los ajustes. Con `cuentas.editar`, como la página de captación. Siempre los de la empresa que la sesión
 //      está mirando: el cuerpo no trae ningún id.
@@ -17,7 +17,7 @@ import { guardarPreguntas, preguntasDeLaOrganizacion } from '../../../../lib/pan
 /** A qué pantalla pertenece esta operación. Es un `export`, no un comentario. */
 export const PANTALLA = 'mcp';
 
-/** En bytes: las 52 con su texto más largo entran de sobra. */
+/** En bytes: las 51 con su texto más largo entran de sobra. */
 const TOPE_DEL_CUERPO = 60_000;
 
 const SOLO_LA_EMPRESA = 'Esto lo hacen ARIA y la administración de la empresa.';

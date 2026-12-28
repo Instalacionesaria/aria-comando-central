@@ -507,7 +507,7 @@ export const SECCIONES: readonly Seccion[] = [
     capacidadRequerida: 'mcp.usar',
   },
   {
-    // El Welcome del comprador (tanda G del nivel 2, 2026-12-18): `/welcome`, las 52 preguntas que el comprador de una
+    // El Welcome del comprador (tanda G del nivel 2, 2026-12-18): `/welcome`, las 51 preguntas que el comprador de una
     // empresa responde después de pagar, con sesión. Como el panel, SIN `menu` (tiene su página y su barra) y con
     // `mcp.usar`, la capacidad del cliente final. Una sección propia y no colgada de `mcp` a propósito: falla cerrada.
     // Se la da la activación (`lib/welcome/activar.ts`) y es lo ÚNICO que ve el comprador por ahora. Que la sección esté

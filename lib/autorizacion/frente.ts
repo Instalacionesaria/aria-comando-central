@@ -30,7 +30,7 @@ export const SECCION_MCP = 'mcp';
 export const CAMINO_MCP = '/mcp';
 
 /**
- * El Welcome del comprador (tanda G del nivel 2): las 52 preguntas que responde después de pagar, con su sesión. Es del
+ * El Welcome del comprador (tanda G del nivel 2): las 51 preguntas que responde después de pagar, con su sesión. Es del
  * panel: la activación lleva ahí, y el comprador (el cliente final de nivel 3) no ve otra cosa por ahora. Su activación,
  * `/welcome/activar/[token]`, es pública (`caminosPublicos.ts`) y el proxy la deja pasar antes de mirar esto.
  */

@@ -62,7 +62,7 @@ export function seccionesDelPanel(sesion) {
     });
   }
   if (deUnCliente) return lista;
-  // Las preguntas del Welcome (149): cada empresa, las suyas. Las de ARIA no se ajustan: son las 52, tal cual.
+  // Las preguntas del Welcome (149): cada empresa, las suyas. Las de ARIA no se ajustan: son las 51, tal cual.
   if (sesion && sesion.organizacion?.esPrincipal !== true) {
     lista.push({
       clave: 'preguntas',

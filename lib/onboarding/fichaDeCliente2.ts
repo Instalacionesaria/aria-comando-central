@@ -2,9 +2,9 @@
 //
 // Sigue el patrón de la ficha que arma el n8n de Walter para ARIA (perfil de cliente, uso interno):
 //   · la cabecera: iniciales, nombre, «Fundador de [empresa]», la fase sugerida, 3 cifras (facturación hoy, meta a 6
-//     meses, puntos definidos x/18) y las pestañas de las 5 fases;
+//     meses, puntos definidos x/17) y las pestañas de las 5 fases;
 //   · Su negocio (6 líneas), Su avance (una barra por fase y la leyenda) y Contacto;
-//   · las 5 cajas de fase con los 18 puntos fijos, cada uno con su valor, su detalle y su estado (Definido, Parcial o
+//   · las 5 cajas de fase con los 17 puntos fijos, cada uno con su valor, su detalle y su estado (Definido, Parcial o
 //     Sin definir).
 // Lo que en la de n8n redacta la IA (la síntesis, los puntos de atención y las preguntas para la kickoff) va en un
 // bloque OCULTO y VACÍO, preparado para cuando llegue el prompt de Walter. Al final, plegado, van las respuestas tal
@@ -14,9 +14,11 @@
 // están escritas, con lo que se midió, en docs/3-agentes/nivel-2/PLAN-TANDA-G.md («Reglas de la ficha 2 (G4)»).
 //
 // LAS PREGUNTAS OCULTAS (149): lo que la empresa no pregunta no es un dato que falte. Un punto cuyas preguntas `base` están
-// todas ocultas y sin respuesta no entra en la cuenta («x/17»); si falta sólo una de las dos que usa, alcanza con la otra.
+// todas ocultas y sin respuesta no entra en la cuenta («x/16»); si falta sólo una de las dos que usa, alcanza con la otra.
 // Los rótulos son siempre los originales, aunque la empresa haya cambiado cómo se dicen: es la ficha del equipo y los
 // agentes.
+//
+// El punto «Casos de éxito» (el 18.º) salió el 2026-12-28 con su única pregunta, `brief_autoriza_caso`.
 //
 // La marca es la de la empresa que vende, no ARIA. El estilo sale de los tokens de la envoltura de la ficha del lead
 // (120/144), en un <style> propio. El documento cumple las reglas del HTML de las fichas (`agentes._reglas_del_html`,
@@ -239,7 +241,7 @@ function escapar(t: string): string {
     .replace(/=/g, '&#61;');
 }
 
-// ── Los 18 puntos ──────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Los 17 puntos ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 interface Resultado {
   estado: EstadoDelPunto;
@@ -335,18 +337,6 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
       if (modelo) return { estado: 'parcial', valor: `${modelo}, monto sin dato claro`, detalle: relleno(l, 'brief_ticket_entrada') };
       if (conTicket) return { estado: 'parcial', valor: `Ticket de ${monto}`, detalle: 'Sin modelo de cobro' };
       return { estado: 'pendiente', valor: null, detalle: relleno(l, 'brief_ticket_entrada') };
-    },
-  },
-  {
-    fase: 'Foundations',
-    nombre: 'Casos de éxito',
-    claves: ['brief_autoriza_caso'],
-    regla: (l) => {
-      const a = l.opcion('brief_autoriza_caso');
-      if (a === 'Sí, con mi nombre y mi marca') return { estado: 'definido', valor: 'Autoriza usar sus resultados con su nombre y su marca' };
-      if (a === 'Sí, pero sin nombre ni marca') return { estado: 'parcial', valor: 'Autoriza usar sus resultados sin nombre ni marca' };
-      if (a) return { estado: 'pendiente', valor: 'Prefiere decidirlo más adelante' };
-      return { estado: 'pendiente', valor: null };
     },
   },
   // ── Systems ──
@@ -557,10 +547,10 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
   },
 ];
 
-/** Cuántos definidos necesita una fase para darla por cubierta: el 80 % de sus puntos (4 de 5, 3 de 3, 4 de 4). */
+/** Cuántos definidos necesita una fase para darla por cubierta: el 80 % de sus puntos (3 de 3, 4 de 4). */
 export const cubierta = (puntos: number) => Math.ceil(puntos * 0.8);
 
-/** Los 18 puntos con su estado y la fase sugerida, por reglas fijas. Sin los que la empresa no pregunta. */
+/** Los 17 puntos con su estado y la fase sugerida, por reglas fijas. Sin los que la empresa no pregunta. */
 export function evaluarFicha2(respuestas: Respuestas, ocultas: readonly string[] = []): EvaluacionDeLaFicha2 {
   const l = new Lector(respuestas ?? {}, ocultas);
   const puntos: PuntoDeLaFicha[] = PUNTOS_DE_LA_FICHA.filter((p) => !(p.base ?? p.claves).every((c) => l.noSePregunta(c))).map((p) => {
@@ -778,7 +768,7 @@ function respuestasLiterales(r: Respuestas, moneda: string, l: Lector): string {
 }
 
 /**
- * La ficha de cliente 2, armada por reglas a partir de las 52 respuestas del onboarding: un HTML completo, con la marca
+ * La ficha de cliente 2, armada por reglas a partir de las 51 respuestas del onboarding: un HTML completo, con la marca
  * de la empresa que vende. Pura: la misma entrada da el mismo documento.
  */
 export function fichaDeCliente2PorReglas(entrada: EntradaDeLaFicha2): string {
