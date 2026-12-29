@@ -86,7 +86,7 @@ export const AGENTES_DEL_CASCARON: readonly AgenteDelCascaron[] = [
   {
     clave: 'copywriter',
     nombreEnGhl: 'MCP · Copywriter',
-    disparador: 'Etiqueta agregada: copywriter-iniciar',
+    disparador: 'Etiqueta agregada: copy-iniciar',
     apps: [],
   },
 ];

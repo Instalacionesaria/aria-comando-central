@@ -31,7 +31,7 @@ export const AGENTES_CON_PEDIDOS: Readonly<Record<string, AgenteConPedidos>> = {
   },
   copywriter: {
     columna: 'copywriter_guion_y_anuncios',
-    etiqueta: 'copywriter-iniciar',
+    etiqueta: 'copy-iniciar',
     anterior: 'funnel_builder',
     // Las rondas de anuncios se suman según las que tenga el documento (`piezasDe`).
     piezas: [{ clave: 'guion_vsl', nombre: 'Guion del VSL' }],

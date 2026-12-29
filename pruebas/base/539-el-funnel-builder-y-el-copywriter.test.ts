@@ -6,7 +6,7 @@
 // Corren seguidos después del Estratega, sin aprobación, y desde Comando Central se les piden cambios y anuncios nuevos.
 // Entra por la ruta del MCP y por la de los pedidos, con una GoHighLevel de mentira.
 //
-//   · al guardar el Estratega la plataforma pone `funnel-iniciar`, y al guardar el Funnel Builder, `copywriter-iniciar`;
+//   · al guardar el Estratega la plataforma pone `funnel-iniciar`, y al guardar el Funnel Builder, `copy-iniciar`;
 //     quitándola antes, porque puesta de antes no dispara nada — mutación: no quitarla;
 //   · una vez por cliente: rehacer la estrategia no vuelve a correr el embudo — mutación: no mirar si ya entregó;
 //   · el Estratega 2 (research.ariaia.com) guarda en la misma columna y no arranca nada: ese lead no compró;
@@ -192,7 +192,7 @@ test('el Estratega arranca al Funnel Builder, y él al Copywriter: cada uno una 
   assert.match(corta.texto, /falta la sección obligatoria «landing»/);
   assert.deepEqual(hechas, []);
   await bien('guardar_secciones', { corrida_id: c.corrida_id, secciones: PIEZAS() });
-  assert.deepEqual(hechas, ['-copywriter-iniciar', '+copywriter-iniciar']);
+  assert.deepEqual(hechas, ['-copy-iniciar', '+copy-iniciar']);
   const tarde = await abrir('funnel_builder', l.ghl);
   assert.deepEqual([tarde.corrida_id, tarde.reutilizada, tarde.estado], [c.corrida_id, true, 'lista'], 'una etiqueta tardía volvió a correrlo');
 
@@ -255,7 +255,7 @@ test('pedir cambios: el agente manda una pieza y las demás quedan', async () =>
   for (const queda of ['Resumen v1', 'Formulario v1', 'Voz v1', 'Landing v1']) assert.ok(doc.includes(queda), `se perdió ${queda}`);
   assert.doesNotMatch(doc, /Chat v1/);
   // Un cambio en el embudo no arranca otra vez al Copywriter si ya entregó; si no, sí: acá todavía no corrió.
-  assert.deepEqual(hechas, ['-copywriter-iniciar', '+copywriter-iniciar']);
+  assert.deepEqual(hechas, ['-copy-iniciar', '+copy-iniciar']);
 });
 
 test('rehacer una landing de dos partes: si ahora cabe en una, no queda pegada la segunda', async () => {
