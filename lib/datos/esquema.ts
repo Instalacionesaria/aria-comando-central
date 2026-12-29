@@ -2128,6 +2128,8 @@ export interface TablaCuentas {
   es_por_omision: Generated<boolean>;
   /** La página pública donde llegan sus leads: formulario y calendario (147). Sólo `https://`. */
   pagina_de_captacion: string | null;
+  /** Dónde agenda su llamada de inicio quien termina el Welcome de la empresa (156). Sólo `https://`. */
+  calendario_del_welcome: string | null;
 }
 
 /** Las credenciales que son del cliente, copiadas de `organizaciones_credenciales` (080). Sólo las lee identidad. */
@@ -2832,6 +2834,8 @@ export interface TablaOnboardings {
   enviado_el: Date | null;
   en_ghl: Generated<Record<string, unknown>>;
   en_ghl_el: Date | null;
+  /** Cuándo se supo que agendó su llamada de inicio (156). */
+  agendado_el: Date | null;
   creado_el: Generated<Date>;
   actualizado_el: Generated<Date>;
 }

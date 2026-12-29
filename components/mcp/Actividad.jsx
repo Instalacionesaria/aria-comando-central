@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { cuentasDelPanel } from '../../lib/foco.ts';
+import { usarReloj } from '../../lib/reloj.ts';
 import { AGENTES_DEL_CASCARON } from '../../lib/mcp/cascaron.ts';
 import { imprimirFicha } from '../../lib/panelMcp/imprimirFicha.ts';
 import { conPedidos } from '../../lib/panelMcp/embudo.ts';
@@ -106,11 +107,7 @@ export function Corridas({ sesion, conFicha2 = false, visible = true }) {
 
   // Mientras trabaja un agente al que se le puede pedir algo, la lista se relee sola: lo que entrega sale sin recargar.
   const trabajando = pedidos.length > 0 || (corridas ?? []).some((c) => c.estado === 'abierta' && conPedidos(c.agente));
-  useEffect(() => {
-    if (!visible || !trabajando) return undefined;
-    const reloj = setInterval(() => void leer(), CADA_CUANTO_SE_RELEE_MS);
-    return () => clearInterval(reloj);
-  }, [leer, trabajando, visible]);
+  usarReloj(visible && trabajando ? 'actividad-de-los-agentes' : null, leer, CADA_CUANTO_SE_RELEE_MS);
 
   const leerOnboardings = useCallback(async () => {
     const r = await pedir('/api/panel-mcp/onboardings');
@@ -342,6 +339,17 @@ function Onboardings({ sesion, lista, deN8n, causa, leer }) {
     [leer],
   );
 
+  const permitirOtraCita = useCallback(
+    async (contactoId) => {
+      setReabriendo(contactoId);
+      const r = await pedir('/api/panel-mcp/onboardings/reabrir', { metodo: 'POST', cuerpo: { contactoId, agenda: true } });
+      setReabriendo(null);
+      setAvisos((a) => ({ ...a, [contactoId]: r.tipo !== 'datos' ? { tipo: 'mal', texto: motivo(r) } : { tipo: r.datos.permitido ? 'bien' : 'falta', texto: r.datos.texto } }));
+      void leer();
+    },
+    [leer],
+  );
+
   return (
     <>
       <p className="aj-ayuda mcp-grupo-vacio">
@@ -368,6 +376,7 @@ function Onboardings({ sesion, lista, deN8n, causa, leer }) {
                     {fecha(o.enviadoEl)}
                     {variasCuentas ? ` · ${nombreDeLaCuenta.get(o.cuentaId) ?? 'otra cuenta'}` : ''}
                     {o.researchDisparado ? ' · Research disparado' : ' · Research sin disparar'}
+                    {o.agendado ? ' · Llamada agendada' : ''}
                   </span>
                   {o.motivo ? <span className="mcp-persona-datos mcp-error">{o.motivo}</span> : null}
                   {aviso ? (
@@ -388,6 +397,11 @@ function Onboardings({ sesion, lista, deN8n, causa, leer }) {
                   {!o.reabierto ? (
                     <button type="button" className="fd-btn sec" disabled={reabriendo === o.contactoId} onClick={() => void reabrir(o.contactoId)}>
                       {reabriendo === o.contactoId ? 'Reabriendo…' : 'Reabrir'}
+                    </button>
+                  ) : null}
+                  {o.agendado ? (
+                    <button type="button" className="fd-btn sec" disabled={reabriendo === o.contactoId} onClick={() => void permitirOtraCita(o.contactoId)}>
+                      Permitir otra cita
                     </button>
                   ) : null}
                   <button type="button" className="fd-btn sec" aria-haspopup="dialog" onClick={() => setViendo(o)}>

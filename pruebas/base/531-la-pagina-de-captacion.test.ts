@@ -245,8 +245,28 @@ test('el cliente final guarda sólo la suya, y nadie toca la cuenta de otra empr
   assert.equal(await enlaceDe(cuentaComprador), null, 'cambió la cuenta de un comprador');
 });
 
+test('el calendario del Welcome: se guarda aparte de la página, y sólo en la cuenta de la empresa', async () => {
+  const cambiar = async (cuentaId: string, cuerpo: Record<string, unknown>, token = tokenEmpresa) =>
+    PATCH(pedirComo('/api/panel-mcp/captacion', token, { metodo: 'PATCH', cuerpo: { cuentaId, ...cuerpo } }));
+  const calendarioDe = async (id: string) => (await unaFila<{ c: string | null }>(admin, `select calendario_del_welcome as c from identidad.cuentas where id = $1`, [id]))!.c;
+  const pagina = await enlaceDe(cuentaA);
+  assert.equal((await cambiar(cuentaA, { calendario: 'agenda.ejemplo.com/inicio' })).status, 200);
+  assert.equal(await calendarioDe(cuentaA), 'https://agenda.ejemplo.com/inicio');
+  assert.equal(await enlaceDe(cuentaA), pagina, 'guardar el calendario tocó la página');
+  assert.equal((await cambiar(cuentaA, { calendario: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await cambiar(cuentaA, { calendario: 'https://a.test', enlace: 'https://b.test' })).status, 400, 'los dos a la vez');
+  // La cuenta de un cliente es la final: no le da un Welcome a nadie.
+  assert.equal((await cambiar(cuentaB, { calendario: 'https://agenda.ejemplo.com/b' })).status, 404);
+  assert.equal(await calendarioDe(cuentaB), null);
+  assert.equal((await cambiar(cuentaA, { calendario: 'https://otra.ejemplo.com' }, tokenCliente)).status, 404);
+  const l = await leerRespuesta<{ paginas: { cuentaId: string; conCalendario: boolean; calendario: string | null }[] }>(await GET(pedirComo('/api/panel-mcp/captacion', tokenEmpresa)));
+  assert.deepEqual(l.cuerpo.paginas.map((p) => [p.conCalendario, p.calendario]).filter(([con]) => con), [[true, 'https://agenda.ejemplo.com/inicio']]);
+  assert.equal((await cambiar(cuentaA, { calendario: '' })).status, 200);
+  assert.equal(await calendarioDe(cuentaA), null);
+});
+
 test('guardarCaptacion no toca una cuenta de otra organización aunque le pasen su id', async () => {
-  const tocada = await conIdentidad((db) => guardarCaptacion(db, org, cuentaOtra, 'https://otra.ejemplo.com'));
+  const tocada = await conIdentidad((db) => guardarCaptacion(db, org, cuentaOtra, 'enlace', 'https://otra.ejemplo.com'));
   assert.equal(tocada, false);
   assert.equal(await enlaceDe(cuentaOtra), null, 'el update no filtra por la organización');
 });

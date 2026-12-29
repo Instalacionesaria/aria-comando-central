@@ -261,6 +261,12 @@ test('ADR-0202 · todo manejador de ruta abre el contexto de su organización', 
     // enviar están en `lib/onboarding/enviar.ts`, que SÍ abre el contexto de la cuenta VENDEDORA del vínculo (se afirma
     // acá). No es `ambitoDe(contexto)` a propósito: la sesión es la de la cuenta de nivel 3 del comprador, y el lead vive
     // en la cuenta que le vendió. Por eso tampoco abre el contexto en la ruta misma (la 265 lo exigiría con `ambitoDe(`).
+    // La agenda del Welcome (156): igual, con el vínculo de la sesión; `lib/onboarding/agenda.ts` abre el de la vendedora.
+    if (ruta === 'app/api/welcome/agenda/route.ts') {
+      assert.match(archivosFuente(['lib']).find((a) => a.ruta === 'lib/onboarding/agenda.ts')?.limpio ?? '', /ambito = ambitoDeUnCliente\(d\.orgId, d\.cuentaId\)[^]*\bconOrganizacion\(ambito,/, 'la agenda dejó de abrir el contexto de la vendedora');
+      assert.match(archivosFuente(['app']).find((a) => a.ruta === ruta)?.limpio ?? '', /const d = await vinculoDeLaSesion\(contexto\)/, 'la agenda no usa el vínculo de la sesión');
+      continue;
+    }
     if (ruta === 'app/api/welcome/route.ts') {
       const lib = archivosFuente(['lib']).find((a) => a.ruta === 'lib/onboarding/enviar.ts');
       assert.match(lib?.limpio ?? '', /\bconOrganizacion\(ambitoDeUnCliente\(/, 'lib/onboarding/enviar.ts dejó de abrir el contexto de la cuenta vendedora');

@@ -12,7 +12,9 @@
 //     vínculo y la auditoría, y NADA dentro de ARIA — mutación: crear la cuenta en la organización que vendió;
 //   · un lead se activa una vez, también con dos activaciones a la vez; si la auditoría falla no queda ni la empresa;
 //   · la empresa ve su Welcome y el panel, y nada de ARIA; lo que envía queda en la cuenta de ARIA, con la ficha 2, y el
-//     Research lo lee con su herramienta de siempre; al terminar recibe la agenda de la Kickoff;
+//     Research lo lee con su herramienta de siempre; al terminar recibe el calendario de quien le vendió;
+//   · desde que agenda, el calendario no vuelve: lo dice el calendario, el comprador, o su cita en GoHighLevel — mutación:
+//     contar una cancelada, la de otro calendario o la de una compra anterior;
 //   · dentro de un cliente, la empresa no toca su propio Welcome — mutación: no mirar el cliente enfocado;
 //   · ARIA, al entrar a la empresa, lo mira sin poder guardar ni enviar, y otra empresa no lo ve — mutación: no comparar
 //     `orgPropia` con `orgEfectiva`;
@@ -34,7 +36,11 @@ import { GET as empresasRuta } from '../../app/api/admin/organizaciones/route.ts
 import { COOKIE_SESION } from '../../lib/autorizacion/cookie.ts';
 import { tokenDelOnboarding } from '../../lib/onboarding/token.ts';
 import { enlaceDelOnboardingDeLaCorrida } from '../../lib/onboarding/enlaceDelExpediente.ts';
-import { AGENDA_DEL_KICKOFF_DE_ARIA, enviarElOnboarding } from '../../lib/onboarding/enviar.ts';
+import { enviarElOnboarding } from '../../lib/onboarding/enviar.ts';
+import { agendo, calendarioDelEnlace } from '../../lib/onboarding/agenda.ts';
+import { leerCita } from '../../lib/ghl/calendarios.ts';
+import { cifrar } from '../../lib/credenciales/cifrado.ts';
+import { POST as agendaRuta } from '../../app/api/welcome/agenda/route.ts';
 import { todasLasPreguntas } from '../../lib/onboarding/formulario.ts';
 import { GET as estadoRuta, POST as activarRuta } from '../../app/api/welcome/activar/[token]/route.ts';
 import { GET as abrir, PATCH as vincular, POST as enviar, PUT as guardar } from '../../app/api/welcome/route.ts';
@@ -43,6 +49,8 @@ import { GET as onboardingsRuta } from '../../app/api/panel-mcp/onboardings/rout
 
 const MARCA = randomUUID().slice(0, 6);
 const CLAVE = 'una-clave-de-la-536';
+const CALENDARIO = 'https://agenda.ejemplo.test/widget/bookings/inicio-536';
+let calendarioDeAntes: string | null = null;
 const NEGOCIO = `Agencia Ñandú 536 ${MARCA}`;
 const FICHA = `<div class="hoja"><table><tr data-clave="empresa" data-valor="${NEGOCIO}"><td>Negocio</td><td>${NEGOCIO}</td></tr></table></div>`;
 
@@ -141,12 +149,15 @@ before(async () => {
     `select o.id as org, c.id as cuenta, c.zona_horaria as zona from identidad.organizaciones o join identidad.cuentas c on c.org_id = o.id and c.es_por_omision where o.es_principal`,
   ))!;
   Object.assign(aria, p);
+  calendarioDeAntes = (await unaFila<{ c: string | null }>(admin, `select calendario_del_welcome as c from identidad.cuentas where id = $1`, [aria.cuenta]))!.c;
+  await admin.query(`update identidad.cuentas set calendario_del_welcome = $2 where id = $1`, [aria.cuenta, CALENDARIO]);
   lead = await unLead(aria.org, aria.cuenta, correo, FICHA);
   token = tokenDe(lead);
 });
 
 after(async () => {
   try {
+    await admin.query(`update identidad.cuentas set calendario_del_welcome = $2 where id = $1`, [aria.cuenta, calendarioDeAntes]);
     for (const l of leads) {
       const o = await empresaDe(l);
       if (o) orgs.add(o);
@@ -259,7 +270,7 @@ test('entra a su empresa: tiene el panel y su Welcome, y nada de ARIA', async ()
   const w = await leerRespuesta<{ nombreDelLead: string; prerelleno: Record<string, unknown>; agenda: string; mirando?: boolean }>(await abrir(pedirComo('/api/welcome', suya.sesion)));
   assert.equal(w.estado, 200);
   assert.equal(w.cuerpo.prerelleno.empresa, NEGOCIO);
-  assert.equal(w.cuerpo.agenda, AGENDA_DEL_KICKOFF_DE_ARIA);
+  assert.equal(w.cuerpo.agenda, CALENDARIO);
   assert.equal(w.cuerpo.mirando, undefined);
 });
 
@@ -306,7 +317,7 @@ test('lo que envía queda en la cuenta de ARIA con su ficha 2; ARIA lo lista, y 
   assert.deepEqual(f, { org_id: aria.org, cuenta_id: aria.cuenta, ficha: true });
 
   const w = await leerRespuesta<{ soloLectura: boolean; agenda: string }>(await abrir(pedirComo('/api/welcome', suya.sesion)));
-  assert.deepEqual([w.cuerpo.soloLectura, w.cuerpo.agenda], [true, AGENDA_DEL_KICKOFF_DE_ARIA]);
+  assert.deepEqual([w.cuerpo.soloLectura, w.cuerpo.agenda], [true, CALENDARIO]);
   assert.equal((await enviar(pedirComo('/api/welcome', suya.sesion, { metodo: 'POST', cuerpo: { respuestas: respuestasValidas() } }))).status, 409);
 
   const deAria = await sesionDe(await persona(aria.org, 'superadministrador', null));
@@ -404,4 +415,73 @@ test('sin el negocio en la ficha, la empresa lleva el nombre del lead; y el comp
   assert.equal((await leerRespuesta<Record<string, unknown>>(await activar(tokenDelOnboarding({ orgId: e.org, cuentaId: e.cuenta, contactoId: dos })))).cuerpo.activado, true);
   assert.deepEqual(await cuantas(), { ...antes, usuarios: antes.usuarios! + 1 });
   assert.ok(await unaFila(admin, `select 1 as x from identidad.compradores where org_id = $1 and contacto_id = $2`, [e.org, dos]));
+});
+
+test('el calendario de un enlace: por su id o por su nombre corto, y sólo si es de esa subcuenta', () => {
+  const cals = [{ id: 'cal1', slug: 'inicio' }, { id: 'cal2', slug: null }];
+  assert.equal(calendarioDelEnlace('https://a.test/widget/booking/cal2', cals), 'cal2');
+  assert.equal(calendarioDelEnlace('https://a.test/widget/bookings/inicio/?x=1', cals), 'cal1');
+  // La copia de otra subcuenta lleva un sufijo: no es éste.
+  assert.equal(calendarioDelEnlace('https://a.test/widget/bookings/inicio-0b707c66-528d', cals), null);
+  assert.equal(calendarioDelEnlace('https://a.test/', cals), null);
+});
+
+test('al agendar, el calendario no vuelve, ni al reabrir; su empresa se lo puede devolver', async () => {
+  const marcar = async (cuerpo: unknown, sesion = suya.sesion) => leerRespuesta<{ agendado: boolean }>(await agendaRuta(pedirComo('/api/welcome/agenda', sesion, { metodo: 'POST', cuerpo })));
+  const welcome = async () => (await leerRespuesta<{ agenda: string | null; agendado: boolean; soloLectura: boolean }>(await abrir(pedirComo('/api/welcome', suya.sesion)))).cuerpo;
+  const soltar = () => admin.query(`update negocio.onboardings set agendado_el = null, enviado_el = '2026-12-29T15:00:00Z', en_ghl = en_ghl - 'reabierto_el' where contacto_id = $1`, [lead]);
+  await soltar();
+  const destino = { orgId: aria.org, cuentaId: aria.cuenta, contactoId: lead };
+
+  // Su cita, tal como la manda GoHighLevel. Con la credencial de la principal puesta sólo para esto.
+  const habia = await unaFila<{ t: string | null; e: string; c: string | null }>(admin, `select crm_token_cifrado as t, crm_estado as e, crm_cuenta_id as c from identidad.organizaciones_credenciales where org_id = $1`, [aria.org]);
+  const loc = await unaFila<{ crm: string | null; c: string | null }>(admin, `select crm, crm_cuenta_id as c from identidad.cuentas where id = $1`, [aria.cuenta]);
+  await admin.query(`insert into identidad.organizaciones_credenciales (org_id, crm_token_cifrado, crm_estado, crm_cuenta_id) values ($1, $2, 'activa', 'loc536')
+                     on conflict (org_id) do update set crm_token_cifrado = excluded.crm_token_cifrado, crm_estado = 'activa', crm_cuenta_id = 'loc536'`, [aria.org, cifrar('pit-536')]);
+  await admin.query(`update identidad.cuentas set crm = 'ghl', crm_cuenta_id = 'loc536' where id = $1`, [aria.cuenta]);
+  try {
+    const cita = { id: 'e1', calendarId: 'calDelInicio', startTime: '2027-01-05 09:45:00', appointmentStatus: 'confirmed', deleted: false };
+    const con = (...citas: object[]) =>
+      agendo(destino, false, {
+        calendarios: (async () => ({ tipo: 'datos', datos: [{ id: 'calDelInicio', nombre: 'Inicio', tipo: null, activo: true, slug: 'inicio-536' }] })) as never,
+        citas: (async () => ({ tipo: 'datos', datos: citas.map(leerCita) })) as never,
+      });
+    assert.equal(await con(), false);
+    assert.equal(await con({ ...cita, appointmentStatus: 'cancelled' }), false, 'contó una cancelada');
+    assert.equal(await con({ ...cita, deleted: true }), false, 'contó una borrada');
+    assert.equal(await con({ ...cita, calendarId: 'elDeVentas' }), false, 'contó la de otro calendario');
+    assert.equal(await con({ ...cita, startTime: '2026-10-01 09:45:00' }), false, 'contó la de una compra anterior');
+    assert.deepEqual([(await welcome()).agenda, (await welcome()).agendado], [CALENDARIO, false]);
+    assert.equal(await con({ ...cita, appointmentStatus: 'cancelled' }, cita), true);
+    assert.deepEqual([(await welcome()).agenda, (await welcome()).agendado], [null, true]);
+    assert.equal(await con(), true, 'ya anotado, no se vuelve a preguntar');
+  } finally {
+    if (habia) await admin.query(`update identidad.organizaciones_credenciales set crm_token_cifrado = $2, crm_estado = $3, crm_cuenta_id = $4 where org_id = $1`, [aria.org, habia.t, habia.e, habia.c]);
+    else await admin.query(`delete from identidad.organizaciones_credenciales where org_id = $1`, [aria.org]);
+    await admin.query(`update identidad.cuentas set crm = $2, crm_cuenta_id = $3 where id = $1`, [aria.cuenta, loc!.crm, loc!.c]);
+  }
+
+  // Lo dice el calendario (o el comprador). Quien mira no: ARIA adentro de la empresa, o la propia ARIA.
+  await soltar();
+  assert.equal((await marcar({ agendo: true }, await sesionDe(await persona(aria.org, 'superadministrador', null)))).estado, 404);
+  assert.equal((await marcar({ agendo: 'true' })).cuerpo.agendado, false, 'sólo `true` lo marca');
+  assert.equal((await marcar({ agendo: true })).cuerpo.agendado, true);
+  assert.deepEqual([(await welcome()).agenda, (await welcome()).soloLectura], [null, true]);
+  assert.equal((await enviar(pedirComo('/api/welcome', suya.sesion, { metodo: 'POST', cuerpo: { respuestas: respuestasValidas() } }))).status, 409, 'pudo cambiar sus respuestas');
+
+  // Reabrir para corregir una respuesta no es volver a agendar.
+  const { reabrirElOnboarding } = await import('../../lib/onboarding/enviar.ts');
+  const { conOrganizacion } = await import('../../lib/datos/contexto.ts');
+  const { ambitoDeUnCliente } = await import('../../lib/negocio/ambitoDelCliente.ts');
+  assert.equal(await conOrganizacion(ambitoDeUnCliente(aria.org, aria.cuenta), () => reabrirElOnboarding(lead)), 'reabierto');
+  assert.deepEqual([(await welcome()).agenda, (await welcome()).agendado], [null, true], 'reabrir le devolvió el calendario');
+  // Se lo devuelve su empresa; el comprador no puede, ni otra empresa.
+  const { POST: reabrirRuta } = await import('../../app/api/panel-mcp/onboardings/reabrir/route.ts');
+  const permitir = async (sesion: string) => leerRespuesta<{ permitido?: boolean }>(await reabrirRuta(pedirComo('/api/panel-mcp/onboardings/reabrir', sesion, { metodo: 'POST', cuerpo: { contactoId: lead, agenda: true } })));
+  assert.equal((await permitir(suya.sesion)).cuerpo.permitido, false, 'el comprador se lo devolvió solo');
+  assert.equal((await permitir(await sesionDe(await persona(aria.org, 'superadministrador', null)))).cuerpo.permitido, true);
+  assert.deepEqual([(await welcome()).agenda, (await welcome()).agendado], [CALENDARIO, false]);
+  // Agendó justo cuando se lo reabrieron: la cita quedó.
+  assert.equal((await marcar({ agendo: false })).cuerpo.agendado, false);
+  assert.equal((await marcar({ agendo: true })).cuerpo.agendado, true);
 });

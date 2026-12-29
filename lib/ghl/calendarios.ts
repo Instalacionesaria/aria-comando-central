@@ -135,6 +135,8 @@ export interface CalendarioDeGhl {
   /** `round_robin` o `personal`. No cambia nada del barrido; sirve para poder decir qué se barrió. */
   tipo: string | null;
   activo: boolean;
+  /** El final de su enlace público (`…/widget/bookings/[slug]`). Lo puede cambiar quien lo administra. */
+  slug?: string | null;
 }
 
 /**
@@ -165,6 +167,7 @@ export async function listarCalendarios(acceso: {
         // sacaría del barrido y sus citas desaparecerían de la Agenda sin que nada falle — que es
         // peor que barrer uno de más, cuyo único costo es una llamada.
         activo: o.isActive !== false,
+        slug: texto(o.widgetSlug) ?? texto(o.slug),
       };
     }),
   };
@@ -278,6 +281,18 @@ export async function citaPorId(
     return { tipo: 'fallo', fallo: { tipo: 'rechazado', estado: 200, codigo: 'cita_sin_forma' } };
   }
   return { tipo: 'datos', datos: leerCita(c) };
+}
+
+/**
+ * Las citas de UN contacto: `GET /contacts/{id}/appointments` (medido el 2026-12-29: `{ events: [...] }`). **Sólo para saber
+ * si tiene una** (`lib/onboarding/agenda.ts`): acá la hora viene sin zona (HALLAZGO 5), así que no se guarda ni se muestra.
+ */
+export async function citasDelContacto(acceso: { token: string }, ghlContactId: string): Promise<ResultadoDeGhl<CitaDeGhl[]>> {
+  const r = await pedirExterno<{ events?: unknown }>(`${BASE}/contacts/${encodeURIComponent(ghlContactId)}/appointments`, {
+    cabeceras: { ...cabeceras(acceso.token), Version: '2021-07-28' },
+  });
+  if (r.tipo !== 'datos') return { tipo: 'fallo', fallo: traducirFallo(r) };
+  return { tipo: 'datos', datos: (Array.isArray(r.datos?.events) ? r.datos.events : []).map(leerCita) };
 }
 
 /** Exportada para poder probarla contra respuestas reales grabadas, sin red. */

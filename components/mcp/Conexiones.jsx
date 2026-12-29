@@ -63,7 +63,7 @@ export function ConexionDeLaCuenta({ cuenta, conexiones, alDesconectar }) {
       {conexiones.length === 0 ? (
         <div className="mcp-cuenta-cabeza">
           <span className="mcp-conexion-nombre">ARIA MCP</span>
-          <span className="mcp-persona-datos">Todavía sin conectar: se hace en el paso 4.</span>
+          <span className="mcp-persona-datos">Todavía sin conectar: se hace en el paso 3.</span>
         </div>
       ) : null}
       {conexiones.map((c) => (
@@ -148,7 +148,7 @@ function Desconectar({ cuenta, conexion, alCerrar, alDesconectar }) {
               <b>Todos los agentes de {cuenta} dejan de trabajar</b>: no van a poder leer a los leads ni guardar sus fichas. Lo que ya
               guardaron no se borra.
             </p>
-            <p className="aj-ayuda">Para volver a conectarlos hay que repetir el paso 4 en GoHighLevel.</p>
+            <p className="aj-ayuda">Para volver a conectarlos hay que repetir el paso 3 en GoHighLevel.</p>
           </>
         )}
         <label className="mcp-tipo">

@@ -16,8 +16,8 @@
  *     salta al primer paso con un error;
  *   · SOLO LECTURA: enviado, se muestra lo respondido sin poder editarlo. Su empresa lo puede reabrir desde el panel.
  *
- *   · LA AGENDA: enviado, si quien vendió tiene acá su calendario de inicio (ARIA), se muestra primero, para agendar la
- *     Kickoff ahí mismo. Es el mismo que tenía welcome.ariaia.com;
+ *   · LA AGENDA: enviado, si quien vendió cargó su calendario de inicio (156), se muestra primero, para agendar la llamada ahí
+ *     mismo. Cuando agenda deja de mostrarse, y no vuelve: no se agenda dos veces (`lib/onboarding/agenda.ts`);
  *
  *   · MIRANDO: ARIA o la empresa entraron a este cliente (`cliente`, su nombre). Se muestra lo que respondió hasta ahora, y
  *     lo que falta confirmar marcado, sin poder tocar nada; el servidor tampoco les acepta guardar ni enviar.
@@ -272,7 +272,7 @@ export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la 
           </h1>
           <div className={`fd-aviso ${cargado.soloLectura ? 'bien' : 'falta'}`} role="status">
             {cargado.soloLectura
-              ? `Ya lo envió. Esto es lo que respondió; si hay que corregir algo, vuelve a ${reabreEn} y reábrelo en Actividad › Ficha de cliente 2.`
+              ? `Ya lo envió${cargado.agendado ? ' y agendó su llamada de inicio' : ''}. Esto es lo que respondió; si hay que corregir algo, vuelve a ${reabreEn} y reábrelo en Actividad › Ficha de cliente 2.`
               : cargado.enviado
                 ? 'Lo reabriste y todavía no lo volvió a enviar. Esto es lo que lleva: sólo tu cliente puede cambiarlo.'
                 : 'Todavía no lo envía. Esto es lo que lleva: sólo tu cliente puede responderlo.'}
@@ -297,7 +297,7 @@ export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la 
               : 'Ya enviaste tu Welcome. Esto es lo que nos enviaste; si necesitas cambiar algo, pídeselo a quien te vendió y lo reabre.'}
           </div>
         </header>
-        {cargado.agenda ? <AgendaDeLaKickoff direccion={cargado.agenda} /> : null}
+        <AgendaDeLaKickoff direccion={cargado.agenda ?? null} agendado={cargado.agendado === true} />
         <RespuestasEnviadas pasos={pasos} respuestas={cargado.respuestas ?? {}} />
       </div>
     );
@@ -407,22 +407,126 @@ export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la 
   );
 }
 
-/** El calendario de la llamada de inicio. El enlace va siempre: un bloqueador puede dejar el recuadro en blanco. */
-function AgendaDeLaKickoff({ direccion }) {
+/** Lo que manda el calendario de GoHighLevel a la página que lo contiene cuando la cita quedó (medido el 2026-12-29). */
+const AVISO_DE_AGENDADO = 'msgsndr-booking-complete';
+
+/** El calendario de la llamada de inicio, hasta que agenda. El enlace va siempre: un bloqueador puede dejar el recuadro en
+ *  blanco. */
+function AgendaDeLaKickoff({ direccion, agendado }) {
+  const [estado, setEstado] = useState(agendado ? 'agendado' : 'comprobando');
+  const [guardando, setGuardando] = useState(false);
+  const [fallo, setFallo] = useState(false);
+  const [seguro, setSeguro] = useState(false);
+  const marco = useRef(null);
+  const titulo = useRef(null);
+
+  const avisar = useCallback(async (agendo) => {
+    const r = await pedir('/api/welcome/agenda', { metodo: 'POST', cuerpo: { agendo }, espera: ESPERA_DEL_ENVIO_MS });
+    return r.tipo === 'datos' ? r.datos.agendado === true : null;
+  }, []);
+
+  // Pudo agendar en otra pestaña, o antes de que le reabrieran el Welcome: se mira antes de mostrarle el calendario. Si no se puede saber, se muestra.
+  useEffect(() => {
+    if (!direccion || estado !== 'comprobando') return undefined;
+    let vigente = true;
+    void (async () => {
+      const ya = await avisar(false);
+      if (vigente) setEstado(ya ? 'agendado' : 'agendar');
+    })();
+    return () => {
+      vigente = false;
+    };
+  }, [avisar, direccion, estado]);
+
+  const quedo = useCallback(async () => {
+    setGuardando(true);
+    setFallo(false);
+    // Un corte acá le volvería a mostrar el calendario la próxima vez: se insiste una.
+    const ya = (await avisar(true)) ?? (await avisar(true));
+    setGuardando(false);
+    if (ya) {
+      setEstado('agendado');
+      requestAnimationFrame(() => titulo.current?.focus());
+    } else setFallo(true);
+  }, [avisar]);
+
+  useEffect(() => {
+    if (!direccion || estado !== 'agendar') return undefined;
+    const alAvisar = (e) => {
+      // Sólo de SU calendario: cualquier página puede mandar un mensaje.
+      if (e.source !== marco.current?.contentWindow || !Array.isArray(e.data) || e.data[0] !== AVISO_DE_AGENDADO) return;
+      void quedo();
+    };
+    // Al volver de otra pestaña: pudo agendar ahí. Sin sacar el calendario mientras se mira.
+    const alVolver = () => {
+      if (document.visibilityState !== 'visible') return;
+      void avisar(false).then((ya) => {
+        if (ya) setEstado('agendado');
+      });
+    };
+    window.addEventListener('message', alAvisar);
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      window.removeEventListener('message', alAvisar);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, [avisar, direccion, estado, quedo]);
+
+  if (estado === 'agendado') {
+    return (
+      <section className="ob-tarjeta" aria-labelledby="obAgenda">
+        <h2 className="ob-subtitulo" id="obAgenda" tabIndex={-1} ref={titulo}>
+          Tu llamada de inicio ya está agendada
+        </h2>
+        <p className="aj-ayuda">La fecha y el enlace te llegan en la confirmación. Si necesitas cambiarla, hazlo desde ahí o escríbele a tu equipo.</p>
+      </section>
+    );
+  }
+  if (!direccion) return null;
   return (
     <section className="ob-tarjeta" aria-labelledby="obAgenda">
       <h2 className="ob-subtitulo" id="obAgenda">
-        Agenda tu Kickoff
+        Agenda tu llamada de inicio
       </h2>
-      <p className="aj-ayuda">
-        Elige el día y la hora de tu primera llamada con el equipo. Si ya la agendaste, no tienes que hacer nada más. Si el
-        calendario no aparece,{' '}
-        <a href={direccion} target="_blank" rel="noopener noreferrer">
-          ábrelo en otra pestaña
-        </a>
-        .
-      </p>
-      <iframe className="ob-agenda" src={direccion} title="Calendario para agendar tu Kickoff" loading="lazy" />
+      {estado === 'comprobando' ? (
+        <p className="aj-ayuda" role="status">
+          Preparando el calendario…
+        </p>
+      ) : (
+        <>
+          <p className="aj-ayuda">
+            Elige el día y la hora de tu primera llamada con el equipo. Usa el mismo correo de tu Welcome. Si el calendario no aparece,{' '}
+            <a href={direccion} target="_blank" rel="noopener noreferrer">
+              ábrelo en otra pestaña
+            </a>
+            .
+          </p>
+          {fallo ? (
+            <div className="fd-aviso mal" role="alert">
+              No pudimos guardar que ya agendaste. Tu cita quedó: vuelve a pulsar «Ya la agendé» en un momento.
+            </div>
+          ) : null}
+          <iframe ref={marco} className="ob-agenda" src={direccion} title="Calendario para agendar tu llamada de inicio" loading="lazy" />
+          <div className="aj-fila">
+            {/* Con confirmación: sin querer, se quedaría sin calendario y sin cita. */}
+            <span className="aj-ayuda">{seguro ? '¿Ya te llegó la confirmación de tu cita? Después no podrás agendar desde aquí.' : '¿La agendaste en otra pestaña?'}</span>
+            {seguro ? (
+              <>
+                <button type="button" className="fd-btn" disabled={guardando} onClick={() => void quedo()}>
+                  {guardando ? 'Guardando…' : 'Sí, ya la agendé'}
+                </button>
+                <button type="button" className="fd-btn sec" disabled={guardando} onClick={() => setSeguro(false)}>
+                  Todavía no
+                </button>
+              </>
+            ) : (
+              <button type="button" className="fd-btn sec" onClick={() => setSeguro(true)}>
+                Ya la agendé
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }

@@ -236,6 +236,8 @@ export interface OnboardingDelPanel {
   motivo: string | null;
   /** «Reabrir» (tanda G): el comprador lo puede volver a editar hasta que lo reenvíe. */
   reabierto: boolean;
+  /** Si ya agendó su llamada de inicio (156). */
+  agendado: boolean;
 }
 
 export const TOPE_DE_ONBOARDINGS = 50;
@@ -251,10 +253,11 @@ export async function onboardingsDelPanel(): Promise<OnboardingDelPanel[]> {
     etiqueta: string | null;
     motivo: string | null;
     reabierto: boolean;
+    agendado: boolean;
   }>`
     select o.contacto_id, o.cuenta_id, k.nombre as lead, o.enviado_el,
            o.en_ghl->>'resultado' as resultado, o.en_ghl->>'etiqueta' as etiqueta,
-           (o.en_ghl->>'reabierto_el') is not null as reabierto,
+           (o.en_ghl->>'reabierto_el') is not null as reabierto, o.agendado_el is not null as agendado,
            left(coalesce(o.en_ghl->>'motivo',
                          case when o.en_ghl->'campos_fallo' <> 'null'::jsonb then 'GHL rechazó los campos' end,
                          case when o.en_ghl->'etiqueta_fallo' <> 'null'::jsonb then 'GHL no puso la etiqueta' end), 200) as motivo
@@ -272,6 +275,7 @@ export async function onboardingsDelPanel(): Promise<OnboardingDelPanel[]> {
     researchDisparado: f.etiqueta === 'puesta',
     motivo: f.resultado === 'escrito' ? null : f.motivo,
     reabierto: f.reabierto,
+    agendado: f.agendado,
   }));
 }
 

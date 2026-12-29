@@ -21,13 +21,15 @@ import Paso from './Paso.jsx';
 import Revision from './Revision.jsx';
 
 const TITULOS = {
-  pagina: 'Tu página de captación',
   integracion: 'Integración privada de GoHighLevel',
   cascaron: 'Crea cada agente y pega su cascarón',
   mcp: 'Conecta el ARIA MCP en tu agente',
   herramientas: 'Fathom y Apify',
+  pagina: 'Tu página y tu calendario',
 };
 const CLAVES = Object.keys(TITULOS);
+/** La cuenta de un cliente final no le da un Welcome a nadie: no lleva calendario. */
+const SOLO_LA_PAGINA = 'Tu página de captación';
 
 /** Revisa una de las cuentas de este panel. */
 const revisarLaCuenta = (cuenta) => pedir('/api/panel-mcp/requisitos', { metodo: 'POST', cuerpo: { cuentaId: cuenta.id } });
@@ -75,10 +77,13 @@ export default function PasosDeConexion({ sesion }) {
   const listos = cuentan.filter((p) => p.listo).length;
   const todosAbiertos = abiertos?.size === CLAVES.length;
 
+  const conCalendario = !leido.captacion || leido.captacion.paginas.some((p) => p.conCalendario);
+  const tituloDe = (clave) => (clave === 'pagina' && !conCalendario ? SOLO_LA_PAGINA : TITULOS[clave]);
+
   const paso = (clave, ayuda, contenido) => (
     <Paso
       numero={CLAVES.indexOf(clave) + 1}
-      titulo={TITULOS[clave]}
+      titulo={tituloDe(clave)}
       ayuda={ayuda}
       estado={avance?.find((p) => p.clave === clave) ?? null}
       abierto={abiertos?.has(clave) ?? false}
@@ -97,7 +102,7 @@ export default function PasosDeConexion({ sesion }) {
               <strong>
                 {listos} de {cuentan.length} listos
               </strong>
-              <span>{siguiente ? `Sigue: ${TITULOS[siguiente.clave]}` : 'Todo conectado. Tus agentes ya pueden trabajar.'}</span>
+              <span>{siguiente ? `Sigue: ${tituloDe(siguiente.clave)}` : 'Todo conectado. Tus agentes ya pueden trabajar.'}</span>
             </>
           ) : (
             <span>Revisando qué está conectado…</span>
@@ -121,11 +126,6 @@ export default function PasosDeConexion({ sesion }) {
       </div>
 
       {paso(
-        'pagina',
-        'La página pública donde llegan tus leads: el formulario y el calendario para agendar (la de ARIA es accelerator.ariaia.com). Es la que ven tus clientes; la armas en tu subcuenta de GoHighLevel y aquí guardas su enlace.',
-        <PaginaDeCaptacion alLeer={alLeerCaptacion} />,
-      )}
-      {paso(
         'integracion',
         'El token y la subcuenta de cada cuenta, y si sus agentes ya están conectados. Sin la subcuenta vinculada no se puede conectar el ARIA MCP.',
         <Integracion sesion={sesion} alLeer={alLeerIntegracion} alLeerConexiones={alLeerConexiones} />,
@@ -136,6 +136,13 @@ export default function PasosDeConexion({ sesion }) {
         'herramientas',
         'Lo que tu empresa conecta con sus propias cuentas: Fathom graba las llamadas de venta que lee el Sales Coach, y Apify deja investigar a los agentes.',
         <HerramientasDeLosAgentes alLeer={alLeerIntegracion} />,
+      )}
+      {paso(
+        'pagina',
+        conCalendario
+          ? 'Los enlaces que ve la gente: la página donde llegan tus leads y el calendario donde tus clientes agendan su llamada de inicio. Los armas en tu subcuenta de GoHighLevel y aquí guardas la dirección.'
+          : 'La página pública donde llegan tus leads. La armas en tu subcuenta de GoHighLevel y aquí guardas la dirección.',
+        <PaginaDeCaptacion alLeer={alLeerCaptacion} />,
       )}
       {revisando ? (
         <Revision titulo={sesion?.organizacion?.nombre} cuentas={cuentasDelPanel(sesion.cuentas)} revisar={revisarLaCuenta} alCerrar={() => setRevisando(false)} />

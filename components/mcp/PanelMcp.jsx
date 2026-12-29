@@ -198,7 +198,7 @@ export default function PanelMcp() {
 
           {claves.includes('actividad') ? (
             <div className="mcp-seccion" id="mcpSeccion-actividad" role="tabpanel" aria-labelledby="mcpPestana-actividad" hidden={elegida.clave !== 'actividad'}>
-              <Paso numero={1} titulo="El recorrido de tus agentes" ayuda="Trabajan en este orden, del lead a los anuncios. Elige uno para ver sus corridas y sus fichas. Si alguno dice «Desconectado», ve al paso 4 de Conexiones; si dice «Con errores», avisa a ARIA.">
+              <Paso numero={1} titulo="El recorrido de tus agentes" ayuda="Trabajan en este orden, del lead a los anuncios. Elige uno para ver sus corridas y sus fichas. Si alguno dice «Desconectado», ve al paso 3 de Conexiones; si dice «Con errores», avisa a ARIA.">
                 {/* La ficha de cliente 2 es una estación más donde hay compradores: ARIA y las empresas, no un cliente. */}
                 <Corridas sesion={sesion} conFicha2={!deUnCliente} visible={elegida.clave === 'actividad'} />
               </Paso>

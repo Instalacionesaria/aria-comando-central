@@ -534,6 +534,8 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   // sólo para escribir los campos del contacto y sumar la etiqueta), de la cuenta vendedora del vínculo de la sesión
   // (desde la tanda G; antes, la del token firmado del enlace).
   'lib/onboarding/enviar.ts',
+  // Si el comprador ya agendó (156): lo mismo, el acceso a GHL de la cuenta vendedora, sólo para leer sus citas.
+  'lib/onboarding/agenda.ts',
   // El formulario de cliente (153): lee de identidad la cuenta de la empresa de la sesión y su acceso a GHL (descifra el
   // token sólo para crear o leer al contacto, escribir los campos del pago y sumar la etiqueta). Y el test de ARIA, con la
   // cuenta de la conexión del MCP, sólo para sumar `research-iniciar`.
@@ -604,6 +606,8 @@ export const CRUZAN_LOS_DOS_DOMINIOS: readonly string[] = [
      respuestas y la ficha de cliente 2. Después se escribe en GHL; si eso falla, el resultado queda en `en_ghl` y el panel
      lo muestra, y reenviar el formulario lo vuelve a intentar. */
   'lib/onboarding/enviar.ts',
+  /* Si el comprador ya agendó (156). **Qué queda a medias: nada.** De identidad sólo LEE; la única escritura es la marca. */
+  'lib/onboarding/agenda.ts',
   /* El formulario de cliente (2026-12-28). **Qué queda a medias si la segunda mitad falla: nada que haya que deshacer.** De
      identidad sólo LEE. El envío se guarda en negocio ANTES de la etiqueta; si GHL no la acepta queda anotado
      (`en_ghl.compro = 'fallo'`), la pantalla lo dice y se puede reenviar en el acto. Si lo que falla es la base después de

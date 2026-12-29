@@ -550,6 +550,11 @@
 .mcp-pedido-nota textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mcp-solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* Los enlaces de una cuenta, uno debajo del otro (2026-12-29). */
+.mcp-enlace-de-la-cuenta { display: flex; flex-direction: column; gap: 8px; }
+.mcp-enlace-de-la-cuenta + .mcp-enlace-de-la-cuenta { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.mcp-enlace-de-la-cuenta .aj-ayuda { margin: 0; }
+
 /* ── El formulario de cliente (2026-12-28) ── */
 .fc-bloque { display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
 .fc-bloque > .card { margin-top: 10px; }

@@ -98,7 +98,7 @@ export default function ConectarPedido({ pedido }) {
                     <a className="mcp-enlace" href="/mcp">
                       ARIA MCP
                     </a>{' '}
-                    (paso 2 de Conexiones) y vuelve a conectar desde GoHighLevel.
+                    (paso 1 de Conexiones) y vuelve a conectar desde GoHighLevel.
                   </p>
                 ) : null}
                 {conClientes ? (

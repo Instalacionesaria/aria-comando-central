@@ -65,7 +65,7 @@ export async function requisitosDeLaCuenta(
   });
 
   if (acceso.tipo !== 'listo') {
-    requisitos.push({ clave: 'token', nombre: 'Token de GoHighLevel', ok: false, texto: 'Falta cargar el token o la subcuenta (paso 2 de Conexiones).' });
+    requisitos.push({ clave: 'token', nombre: 'Token de GoHighLevel', ok: false, texto: 'Falta cargar el token o la subcuenta (paso 1 de Conexiones).' });
   } else {
     const r = await probarLaSubcuenta({ token: acceso.token, locationId: acceso.locationId });
     requisitos.push({
@@ -76,7 +76,7 @@ export async function requisitosDeLaCuenta(
         r.tipo === 'datos'
           ? `Abre la subcuenta${r.datos.nombre ? ` «${r.datos.nombre}»` : ''}.`
           : r.fallo.tipo === 'no_autorizado'
-            ? 'GoHighLevel rechazó el token para esta subcuenta. Vuelve a cargarlo (paso 2 de Conexiones).'
+            ? 'GoHighLevel rechazó el token para esta subcuenta. Vuelve a cargarlo (paso 1 de Conexiones).'
             : 'GoHighLevel no respondió ahora. Vuelve a revisar en un momento.',
     });
   }
@@ -89,8 +89,8 @@ export async function requisitosDeLaCuenta(
     texto: viva
       ? `Viva${viva.agentes.length ? `, la usan ${viva.agentes.length} agente(s)` : ''}.`
       : conexiones.length > 0
-        ? `Hay ${conexiones.length} conexión(es), ninguna viva: mira el paso 2 de Conexiones.`
-        : 'Ninguna: conecta el ARIA MCP en tus agentes (paso 4 de Conexiones).',
+        ? `Hay ${conexiones.length} conexión(es), ninguna viva: mira el paso 1 de Conexiones.`
+        : 'Ninguna: conecta el ARIA MCP en tus agentes (paso 3 de Conexiones).',
   });
 
   /* ── LO DEL NIVEL 2 (tanda F4, 2026-12-17): sólo para las empresas. ARIA tiene su Fathom en Vercel. ── */

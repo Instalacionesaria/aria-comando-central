@@ -15,8 +15,9 @@ import { RAIZ } from '../apoyo/fuente.ts';
 import { avanceDeConexiones, type LoLeido } from '../../lib/panelMcp/avance.ts';
 
 const agentes = (...estados: string[]) => estados.map((estado) => ({ estado }));
+const PAGINA = { enlace: 'https://a.test/', conCalendario: true, calendario: 'https://c.test/' };
 const COMPLETO: Required<LoLeido> = {
-  captacion: { paginas: [{ enlace: 'https://a.test/' }] },
+  captacion: { paginas: [PAGINA] },
   integracion: { integraciones: [{ estado: 'activa', subcuenta: 'loc' }], fathom: { estado: 'activa' }, fathomDeClientes: [] },
   conexiones: [{ estado: 'viva' }, { estado: 'cortada' }],
   agentes: agentes('activo', 'activo'),
@@ -30,12 +31,23 @@ test('todo conectado: los cinco pasos listos; y sin haber leído todo, no dice n
 });
 
 test('con varias cuentas, listo es todas; y conectada pide también la subcuenta', () => {
-  assert.equal(listos({ ...COMPLETO, captacion: { paginas: [{ enlace: 'https://a.test/' }, { enlace: null }] } }).pagina, false);
+  assert.equal(listos({ ...COMPLETO, captacion: { paginas: [PAGINA, { ...PAGINA, enlace: null }] } }).pagina, false);
   const conDos = (b: { estado: string; subcuenta: string | null }) =>
     listos({ ...COMPLETO, integracion: { ...COMPLETO.integracion, integraciones: [{ estado: 'activa', subcuenta: 'loc' }, b] } }).integracion;
   assert.equal(conDos({ estado: 'ausente', subcuenta: 'loc2' }), false);
   assert.equal(conDos({ estado: 'activa', subcuenta: null }), false);
   assert.equal(listos({ ...COMPLETO, captacion: { paginas: [] } }).pagina, false);
+});
+
+test('la página y el calendario van al final, y falta el que falta; un cliente final no lleva calendario', () => {
+  assert.equal(avanceDeConexiones(COMPLETO)!.at(-1)!.clave, 'pagina');
+  const con = (p: object) => avanceDeConexiones({ ...COMPLETO, captacion: { paginas: [{ ...PAGINA, ...p }] } })!.at(-1)!;
+  assert.deepEqual([con({}).listo, con({ calendario: null }).listo, con({ calendario: null }).texto], [true, false, 'Falta el calendario']);
+  assert.equal(con({ enlace: null, calendario: null }).texto, 'Falta la página');
+  assert.equal(con({ conCalendario: false, calendario: null }).listo, true);
+  // El orden de la pantalla es el mismo: el número de cada paso sale de `TITULOS`.
+  const titulos = /const TITULOS = \{([^]*?)\n\};/.exec(readFileSync(join(RAIZ, 'components/mcp/PasosDeConexion.jsx'), 'utf8'))![1]!;
+  assert.deepEqual([...titulos.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]), avanceDeConexiones(COMPLETO)!.map((p) => p.clave));
 });
 
 test('un agente con errores ya tiene su cascarón; sólo una conexión viva cuenta', () => {

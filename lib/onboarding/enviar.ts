@@ -15,7 +15,7 @@
 // navegador. Acá se vuelve a mirar que la empresa y la cuenta sigan activas (`vigente`).
 //
 // Desde el 2026-12-26 también es el de los compradores de ARIA (152), sin welcome.ariaia.com ni n8n: el mismo camino, con
-// la cuenta de ARIA como vendedora. Lo único suyo es la agenda de la Kickoff (`AGENDA_DEL_KICKOFF_DE_ARIA`).
+// la cuenta de ARIA como vendedora.
 //
 // ── EL ORDEN DE ENVIAR, Y POR QUÉ ────────────────────────────────────────────
 //
@@ -71,10 +71,6 @@ import type { DestinoDelOnboarding } from './token.ts';
 /** La etiqueta que dispara al Research en GHL. */
 export const ETIQUETA_DEL_RESEARCH = 'research-iniciar';
 
-/** Dónde agenda su Kickoff quien le compró a ARIA: el calendario que tenía welcome.ariaia.com. Las empresas no tienen uno
- *  acá: lo manda su equipo. */
-export const AGENDA_DEL_KICKOFF_DE_ARIA = 'https://calls.ariaia.com/widget/booking/6BPXnxQwyUPGtKHuE0QY';
-
 /** Cuánto tiene que pasar entre dos envíos del mismo onboarding. */
 export const ESPERA_ENTRE_ENVIOS_S = 60;
 
@@ -109,8 +105,10 @@ export interface OnboardingAbierto {
   enviado: boolean;
   /** Enviado y no reabierto: la página lo muestra sin poder editarlo, y guardar o enviar se rechaza. */
   soloLectura: boolean;
-  /** El calendario de la llamada de inicio, para mostrarlo al terminar. `null` si quien vendió no tiene uno acá. */
+  /** El calendario de la llamada de inicio de quien le vendió (156), para mostrarlo al terminar. `null` si no cargó uno, o si
+   *  ya agendó. */
   agenda: string | null;
+  agendado: boolean;
 }
 
 /** La misma condición que el MCP: empresa activa y cuenta activa. También la usa `lib/welcome`, que con `esPrincipal`
@@ -118,12 +116,12 @@ export interface OnboardingAbierto {
  *  `empresa` es el nombre de la empresa que le vendió: la marca de la ficha de cliente 2. `ajustes`, sus preguntas. */
 export async function vigente(
   d: DestinoDelOnboarding,
-): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean; esPrincipal: boolean; empresa: string; ajustes: AjustesDelWelcome } | null> {
+): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean; esPrincipal: boolean; empresa: string; ajustes: AjustesDelWelcome; calendario: string | null } | null> {
   const fila = await conIdentidad((db) =>
     db
       .selectFrom('cuentas as cu')
       .innerJoin('organizaciones as o', 'o.id', 'cu.org_id')
-      .select(['cu.es_por_omision', 'o.nombre', 'o.es_principal', 'o.preguntas_del_welcome'])
+      .select(['cu.es_por_omision', 'cu.calendario_del_welcome', 'o.nombre', 'o.es_principal', 'o.preguntas_del_welcome'])
       .where('cu.id', '=', d.cuentaId)
       .where('cu.org_id', '=', d.orgId)
       .where('cu.estado', '=', 'activa')
@@ -133,7 +131,7 @@ export async function vigente(
       .where('cu.es_por_omision', '=', true)
       .executeTakeFirst(),
   );
-  return fila ? { d, esPorOmision: fila.es_por_omision, esPrincipal: fila.es_principal, empresa: fila.nombre, ajustes: leerAjustes(fila.preguntas_del_welcome) } : null;
+  return fila ? { d, esPorOmision: fila.es_por_omision, esPrincipal: fila.es_principal, empresa: fila.nombre, ajustes: leerAjustes(fila.preguntas_del_welcome), calendario: fila.calendario_del_welcome } : null;
 }
 
 function estaReabierto(enGhl: unknown): boolean {
@@ -182,7 +180,7 @@ export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<
     if (!lead) return null;
     const fila = await datos()
       .selectFrom('onboardings')
-      .select(['respuestas', 'enviado_el', 'en_ghl'])
+      .select(['respuestas', 'enviado_el', 'en_ghl', 'agendado_el'])
       .where('contacto_id', '=', d.contactoId)
       .executeTakeFirst();
     const enviado = Boolean(fila?.enviado_el);
@@ -215,7 +213,8 @@ export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<
       confirmados,
       enviado,
       soloLectura,
-      agenda: v.esPrincipal ? AGENDA_DEL_KICKOFF_DE_ARIA : null,
+      agenda: fila?.agendado_el ? null : v.calendario,
+      agendado: Boolean(fila?.agendado_el),
     };
   });
 }
@@ -383,7 +382,8 @@ export type ResultadoDeReabrir = 'reabierto' | 'nada_que_reabrir';
  * «Reabrir» del panel (tanda G): un Welcome ENVIADO vuelve a editable hasta el próximo envío. No toca la ficha 2 ni
  * `enviado_el` (el Research y el Estratega la siguen leyendo), ni la etiqueta: el reenvío no vuelve a disparar el
  * Research (`pasoEnGhl` mira `etiqueta: 'puesta'`). Se llama DENTRO del ámbito de la sesión que lo pide, que ya decidió
- * que ese onboarding es de una cuenta que ve. Uno ya reabierto, o sin enviar, no cambia.
+ * que ese onboarding es de una cuenta que ve. Uno ya reabierto, o sin enviar, no cambia. No toca
+ * `agendado_el` (156): corregir una respuesta no es volver a agendar.
  */
 export async function reabrirElOnboarding(contactoId: string, ahora: Date = new Date()): Promise<ResultadoDeReabrir> {
   const fila = await datos()

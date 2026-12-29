@@ -1,7 +1,7 @@
-// La página de captación de cada cuenta (panel de ARIA MCP, nivel 2, 2026-12-21; migración 147).
+// Los enlaces públicos de cada cuenta (panel de ARIA MCP): su página de captación (147) y el calendario del Welcome (156).
 //
 // GET: la de cada cuenta que la sesión ve. La ve también el cliente final: es una página pública.
-// PATCH: la guarda o la borra. Lo hacen ARIA y la administración de la empresa (`cuentas.editar`, como el nombre o la
+// PATCH: guarda o borra uno (`enlace` o `calendario`). Lo hacen ARIA y la administración de la empresa (`cuentas.editar`, como el nombre o la
 // zona de la cuenta); el cliente final no. Sólo una cuenta que la sesión ve: la de otra empresa es «no encontrada».
 //
 // Las cuentas de los compradores (la 145) no salen en el panel de la empresa: cada una tiene el suyo (2026-12-23).
@@ -41,10 +41,11 @@ export async function PATCH(peticion: Request): Promise<Response> {
     return rechazo('peticion_invalida', 'El cuerpo de la petición no es JSON válido.');
   }
   if (cuerpo === null || typeof cuerpo !== 'object') return rechazo('peticion_invalida', 'Falta la cuenta.');
-  const { cuentaId, enlace } = cuerpo as { cuentaId?: unknown; enlace?: unknown };
+  const { cuentaId, enlace, calendario } = cuerpo as { cuentaId?: unknown; enlace?: unknown; calendario?: unknown };
   if (typeof cuentaId !== 'string' || !UUID.test(cuentaId)) return rechazo('peticion_invalida', 'Falta la cuenta.');
-  if (enlace === undefined) return rechazo('peticion_invalida', 'Falta el enlace.');
-  const leido = leerEnlace(enlace);
+  if ((enlace === undefined) === (calendario === undefined)) return rechazo('peticion_invalida', 'Falta el enlace.');
+  const que = calendario === undefined ? 'enlace' : 'calendario';
+  const leido = leerEnlace(que === 'calendario' ? calendario : enlace);
   if ('error' in leido) return rechazo('peticion_invalida', leido.error);
 
   const cuenta = cuentaDelPanel(contexto, cuentaId);
@@ -52,7 +53,7 @@ export async function PATCH(peticion: Request): Promise<Response> {
   if (!puedeEditarLaCuenta(contexto, cuenta)) return rechazo('sin_permiso', 'Esto lo hacen ARIA y la administración de la empresa.');
 
   const guardada = await conIdentidad(async (db) => {
-    if (!(await guardarCaptacion(db, contexto.orgEfectiva, cuentaId, leido.enlace))) return false;
+    if (!(await guardarCaptacion(db, contexto.orgEfectiva, cuentaId, que, leido.enlace))) return false;
     await auditarAdministracion(db, { accion: 'cuenta_editada', actor: contexto.usuarioId, objetivo: cuentaId, orgId: contexto.orgEfectiva });
     return true;
   });
