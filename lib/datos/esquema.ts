@@ -39,6 +39,8 @@ export interface TablaOrganizaciones {
   pais: string | null;
   /** Lo que la empresa ajustó de las preguntas de su Welcome (149). Se lee con `leerAjustes`, nunca directo. */
   preguntas_del_welcome: ColumnType<unknown, string | undefined, string>;
+  /** La empresa de nivel 2 de ARIA: sus fichas pueden decir «ARIA IA» (158). Se marca a mano: la aplicación no la escribe. */
+  vende_como_aria: ColumnType<boolean, never, never>;
 }
 
 export interface TablaUsuarios {

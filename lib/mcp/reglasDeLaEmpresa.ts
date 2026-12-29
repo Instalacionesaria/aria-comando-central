@@ -30,6 +30,16 @@ const PARA_TODOS = [
   '- Si sabes qué vende la empresa por la llamada o por la ficha del lead, habla de eso con sus palabras. Si no lo sabes, no lo inventes.',
 ];
 
+/** Los agentes cuya ficha firma quien vende: en la empresa de nivel 2 de ARIA pueden nombrar a ARIA IA (158). Los demás
+ *  escriben sobre el negocio del cliente, y ahí la base la sigue rechazando. */
+const PUEDEN_NOMBRAR_A_ARIA: readonly string[] = ['sales_assistant', 'sales_coach', 'brief'];
+
+const PARA_LA_QUE_VENDE_COMO_ARIA = [
+  '- Trabajas para la empresa de ARIA que atiende a negocios finales. Vende con la marca ARIA IA: puedes nombrarla. NO vende el Accelerator, que es el programa para agencias: en lo que guardas nunca escribas «Accelerator», «ARIA Accelerator» ni «Comando Central», aunque la plantilla o los ejemplos los traigan: la base rechaza la ficha.',
+  '- A lo que se vende llámalo «la oferta» o «el servicio», o con el nombre que se le dio en la llamada.',
+  PARA_TODOS[2]!,
+];
+
 /** Las preguntas que el Brief puede deducir, con el nombre que les da su skill. Las mismas de `SE_PUEDEN_DEDUCIR`
  *  (`lib/onboarding/prerelleno.ts`), que es la que decide qué se ofrece: la prueba 531 las cruza. */
 export const SE_DEDUCEN: readonly string[] = [
@@ -144,12 +154,17 @@ const RECORDATORIO = '- Si el cliente le vende a personas, vale el MODO PERSONAS
 
 /** El bloque de reglas de un agente en una empresa que no es ARIA. Para la principal, vacío (su texto no cambia), salvo el
  *  Brief: cuánto prellena para el Welcome. */
-export function reglasDeLaEmpresa(agente: string, inquilino: { esDeLaPrincipal: boolean }, tipo: 'instrucciones' | 'skill' = 'instrucciones'): string {
+export function reglasDeLaEmpresa(agente: string, inquilino: { esDeLaPrincipal: boolean; vendeComoAria?: boolean }, tipo: 'instrucciones' | 'skill' = 'instrucciones'): string {
   if (inquilino.esDeLaPrincipal) return agente === 'brief' ? `\n\n${cuantoPrellena('original').join('\n')}\n` : '';
   const suyas = Object.hasOwn(POR_AGENTE, agente) ? [...POR_AGENTE[agente]!] : [];
   // La lista de preguntas va una vez, al final de la skill que reemplaza.
   if (agente === 'brief') suyas.push(...cuantoPrellena('negocios'), ...(tipo === 'skill' ? lasPreguntasDeNegocios() : [LA_LISTA_VA_EN_LA_SKILL]));
   if (Object.hasOwn(SOLO_EN_LAS_INSTRUCCIONES, agente)) suyas.push(...(tipo === 'skill' ? [RECORDATORIO] : SOLO_EN_LAS_INSTRUCCIONES[agente]!));
-  const deTodos = LLEVAN_LA_MARCA_DEL_CLIENTE.includes(agente) ? PARA_TODOS.filter((l) => l !== SIN_EL_NOMBRE) : PARA_TODOS;
+  const deTodos =
+    inquilino.vendeComoAria && PUEDEN_NOMBRAR_A_ARIA.includes(agente)
+      ? PARA_LA_QUE_VENDE_COMO_ARIA
+      : LLEVAN_LA_MARCA_DEL_CLIENTE.includes(agente)
+        ? PARA_TODOS.filter((l) => l !== SIN_EL_NOMBRE)
+        : PARA_TODOS;
   return `\n\n${[TITULO, ...deTodos, ...suyas].join('\n')}\n`;
 }

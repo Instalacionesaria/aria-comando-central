@@ -380,6 +380,7 @@ interface FilaDelInquilino {
   location_id: string;
   limitado: boolean;
   es_principal: boolean;
+  vende_como_aria: boolean;
 }
 
 /**
@@ -390,7 +391,7 @@ interface FilaDelInquilino {
 function consultaDelInquilino() {
   return sql`
     select c.id as conexion_id, c.usuario_id, c.org_id, c.cuenta_id, cu.crm_cuenta_id as location_id,
-           u.limitado_a_cuentas as limitado, o.es_principal
+           u.limitado_a_cuentas as limitado, o.es_principal, o.vende_como_aria
       from identidad.conexiones_del_mcp c
       join identidad.usuarios u on u.id = c.usuario_id
       join identidad.organizaciones o on o.id = c.org_id
@@ -415,6 +416,7 @@ function inquilinoDe(f: FilaDelInquilino): InquilinoDelMcp {
     locationId: f.location_id,
     limitado: f.limitado,
     esDeLaPrincipal: f.es_principal,
+    vendeComoAria: f.vende_como_aria,
   };
 }
 

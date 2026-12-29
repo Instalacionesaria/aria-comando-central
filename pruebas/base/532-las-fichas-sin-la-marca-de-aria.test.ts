@@ -188,6 +188,40 @@ test('ARIA sí nombra su oferta; las demás no, y por secciones sólo cuenta la 
   assert.doesNotMatch(texto, /resumen/, 'rechazó una sección que sólo nombra a un competidor');
 });
 
+test('la empresa que vende como ARIA nombra a ARIA IA en sus fichas, y nada más; las demás siguen igual (158)', async () => {
+  const errores = async (texto: string, solo = false) =>
+    (await unaFila<{ e: string[] }>(admin, `select agentes._nombra_a_aria($1, $2, $3) as e`, [org, texto, solo]))!.e;
+  assert.equal((await errores('Propuesta de ARIA IA')).length, 1, 'nació marcada');
+  await admin.query(`update identidad.organizaciones set vende_como_aria = true where id = $1`, [org]);
+  try {
+    assert.deepEqual(await errores('Propuesta de ARIA IA'), []);
+    assert.match((await errores('ARIA IA Accelerator'))[0]!, /«Accelerator».*programa para agencias/);
+    assert.equal((await errores('Comando Central')).length, 1);
+    // El Research, el Estratega y los dos del embudo escriben sobre el negocio del cliente.
+    assert.equal((await errores('Hecho por ARIA IA', true)).length, 1);
+
+    // Por el camino real: la herramienta, como el rol de la aplicación.
+    const l = await unLead();
+    const corrida = await abrir('sales_assistant', l.ghl);
+    const malo = await guardar(corrida, `${FICHA_DEL_LEAD}<p>Proponer Accelerator</p>`);
+    assert.equal(malo.ok, false);
+    const bueno = await guardar(corrida, `${FICHA_DEL_LEAD}<p>Propuesta de ARIA IA en la llamada</p>`);
+    assert.equal(bueno.ok, true, JSON.stringify(bueno));
+  } finally {
+    await admin.query(`update identidad.organizaciones set vende_como_aria = false where id = $1`, [org]);
+  }
+
+  const como = { esDeLaPrincipal: false, vendeComoAria: true };
+  for (const agente of ['sales_assistant', 'sales_coach', 'brief']) {
+    assert.match(reglasDeLaEmpresa(agente, como), /marca ARIA IA: puedes nombrarla/, agente);
+    assert.doesNotMatch(reglasDeLaEmpresa(agente, como), /NO es ARIA/, agente);
+  }
+  for (const agente of ['research', 'estratega', 'funnel_builder', 'copywriter']) {
+    assert.equal(reglasDeLaEmpresa(agente, como), reglasDeLaEmpresa(agente, { esDeLaPrincipal: false }), agente);
+  }
+  assert.equal(reglasDeLaEmpresa('sales_assistant', { esDeLaPrincipal: true, vendeComoAria: true }), '');
+});
+
 test('las envolturas y las plantillas de la base no nombran a ARIA', async () => {
   const sucias = await filas<{ clave: string }>(
     admin,

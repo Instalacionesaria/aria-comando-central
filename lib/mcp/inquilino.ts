@@ -29,6 +29,8 @@ export interface InquilinoDelMcp {
   limitado: boolean;
   /** Si la organización es la principal (ARIA): sólo ella lee la ficha de cliente 2 de la tabla de Walter. */
   esDeLaPrincipal: boolean;
+  /** Si es la empresa de nivel 2 que vende con la marca ARIA (158). Sin el dato, no. */
+  vendeComoAria?: boolean;
 }
 
 /** El ámbito de la transacción de una llamada: la cuenta de la conexión, con o sin la organización entera. */
