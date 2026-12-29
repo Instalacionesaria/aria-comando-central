@@ -21,7 +21,8 @@
 //
 // Sin dependencias: un lector acotado de filas de tabla, robusto a los atributos en cualquier orden y entre comillas.
 
-import { todasLasPreguntas, type Pregunta } from './formulario.ts';
+import type { Pregunta } from './formulario.ts';
+import { preguntasDe, type Plantilla } from './plantillas.ts';
 import { limpiar, normalizarNumero } from './respuestas.ts';
 
 /**
@@ -45,6 +46,13 @@ export const SE_PUEDEN_DEDUCIR: readonly string[] = [
   'mercado_pais',
   'mercado_ciudad',
   'oferta_tipo',
+];
+
+/** Lo mismo en la plantilla de negocios: no pregunta si ya tiene nicho ni qué sistema va a ofrecer, y a quién le vende se
+ *  desprende de lo que contó. */
+export const SE_PUEDEN_DEDUCIR_DE_NEGOCIOS: readonly string[] = [
+  ...SE_PUEDEN_DEDUCIR.filter((c) => c !== 'nicho_modo' && c !== 'oferta_tipo'),
+  'brief_tipo_cliente',
 ];
 
 /** El correo y el teléfono salen del contacto: la skill deja esas filas siempre en blanco. */
@@ -103,6 +111,16 @@ export const CLAVE_DE_LA_SKILL: Readonly<Record<string, string>> = {
   ciudades: 'mercado_ciudad',
   oferta: 'oferta_tipo',
   ticket_minimo: 'ltv_minimo',
+};
+
+/** Las cortas de las preguntas que sólo están en la plantilla de negocios. */
+export const CLAVE_DE_LA_SKILL_DE_NEGOCIOS: Readonly<Record<string, string>> = {
+  tipo_cliente: 'brief_tipo_cliente',
+  diferencia: 'brief_diferencia',
+  competidores: 'brief_competidores',
+  servicio_estrella: 'brief_servicio_estrella',
+  precio_estrella: 'brief_precio_estrella',
+  promocion: 'brief_promocion',
 };
 
 /**
@@ -284,16 +302,15 @@ function* filasDe(html: string): Generator<Fila> {
 
 // Tablas fijas, congeladas y derivadas sólo de constantes (ADR-0703: nada mutable en el nivel superior). Se buscan
 // siempre con `Object.hasOwn`: una clave como «constructor» no puede traer algo del prototipo.
-const PREGUNTAS: Readonly<Record<string, Pregunta>> = Object.freeze(
-  Object.fromEntries(todasLasPreguntas().map((p) => [p.clave, p])),
-);
+const porClave = (plantilla: Plantilla): Readonly<Record<string, Pregunta>> => Object.freeze(Object.fromEntries(preguntasDe(plantilla).map((p) => [p.clave, p])));
+const PREGUNTAS: Readonly<Record<Plantilla, Readonly<Record<string, Pregunta>>>> = Object.freeze({ original: porClave('original'), negocios: porClave('negocios') });
 
-function pregunta(clave: string): Pregunta | null {
-  return Object.hasOwn(PREGUNTAS, clave) ? PREGUNTAS[clave]! : null;
+function pregunta(clave: string, plantilla: Plantilla): Pregunta | null {
+  return Object.hasOwn(PREGUNTAS[plantilla], clave) ? PREGUNTAS[plantilla][clave]! : null;
 }
 
 /** Etiqueta plegada → clave. Una etiqueta que apuntara a dos claves no se usa (queda `null`). */
-const POR_ETIQUETA: Readonly<Record<string, string | null>> = Object.freeze(
+const porEtiquetaDe = (plantilla: Plantilla): Readonly<Record<string, string | null>> => Object.freeze(
   (() => {
     const mapa: Record<string, string | null> = {};
     const sumar = (etiqueta: string, clave: string) => {
@@ -303,20 +320,22 @@ const POR_ETIQUETA: Readonly<Record<string, string | null>> = Object.freeze(
       mapa[k] = ya === undefined || ya === clave ? clave : null;
     };
     for (const [clave, etiquetas] of Object.entries(ETIQUETAS_DE_LA_SKILL)) for (const e of etiquetas) sumar(e, clave);
-    for (const p of todasLasPreguntas()) sumar(p.etiqueta, p.clave);
+    for (const p of preguntasDe(plantilla)) sumar(p.etiqueta, p.clave);
     return mapa;
   })(),
 );
+const POR_ETIQUETA: Readonly<Record<Plantilla, Readonly<Record<string, string | null>>>> = Object.freeze({ original: porEtiquetaDe('original'), negocios: porEtiquetaDe('negocios') });
 
 /** La clave del formulario de una etiqueta del `<th>`, o `null` si no se reconoce (o es ambigua). */
-export function claveDeLaEtiqueta(etiqueta: string): string | null {
+export function claveDeLaEtiqueta(etiqueta: string, plantilla: Plantilla = 'original'): string | null {
   const k = plegarEtiqueta(etiqueta);
-  return Object.hasOwn(POR_ETIQUETA, k) ? (POR_ETIQUETA[k] ?? null) : null;
+  return Object.hasOwn(POR_ETIQUETA[plantilla], k) ? (POR_ETIQUETA[plantilla][k] ?? null) : null;
 }
 
-function claveDelDato(dato: string): string | null {
+function claveDelDato(dato: string, plantilla: Plantilla): string | null {
   const t = dato.trim();
-  if (pregunta(t)) return t;
+  if (pregunta(t, plantilla)) return t;
+  if (plantilla === 'negocios' && Object.hasOwn(CLAVE_DE_LA_SKILL_DE_NEGOCIOS, t)) return CLAVE_DE_LA_SKILL_DE_NEGOCIOS[t]!;
   return Object.hasOwn(CLAVE_DE_LA_SKILL, t) ? CLAVE_DE_LA_SKILL[t]! : null;
 }
 
@@ -422,13 +441,13 @@ function variasDelDato(p: Pregunta, dato: string): string[] | null {
 }
 
 /** Lo que `limpiar()` deja de este valor, mirando la pregunta como visible (su condición se mira aparte). */
-function loQueAceptaElEnvio(p: Pregunta, v: string | string[]): string | string[] | undefined {
+function loQueAceptaElEnvio(p: Pregunta, v: string | string[], plantilla: Plantilla): string | string[] | undefined {
   const entrada: Record<string, unknown> = { [p.clave]: v };
   if (p.visibleSi?.es) entrada[p.visibleSi.clave] = p.visibleSi.valor;
-  return limpiar(entrada)[p.clave];
+  return limpiar(entrada, [], plantilla)[p.clave];
 }
 
-function valorDe(p: Pregunta, fila: Fila): string | string[] | undefined {
+function valorDe(p: Pregunta, fila: Fila, plantilla: Plantilla): string | string[] | undefined {
   const candidatos = [fila.valor, fila.texto].filter((x): x is string => typeof x === 'string' && x.trim() !== '');
   let v: string | string[] | null = null;
   if (p.tipo === 'numero') {
@@ -446,7 +465,7 @@ function valorDe(p: Pregunta, fila: Fila): string | string[] | undefined {
     v = candidatos.find((c) => !esSinRespuesta(c)) ?? null;
   }
   if (v === null) return undefined;
-  return loQueAceptaElEnvio(p, v);
+  return loQueAceptaElEnvio(p, v, plantilla);
 }
 
 function esSinRespuesta(texto: string): boolean {
@@ -461,46 +480,48 @@ function esSinRespuesta(texto: string): boolean {
  * base o sólo el contenido). Claves = las de `formulario.ts`, en su orden; varias opciones, en lista. Una fila con
  * `data-clave` manda sobre la que se reconoce por la etiqueta. HTML vacío o sin filas reconocibles: `{}`.
  */
-export function prerellenoDeLaFicha1(html: string): Record<string, string | string[]> {
-  return leerLaFicha1(html).respuestas;
+export function prerellenoDeLaFicha1(html: string, plantilla: Plantilla = 'original'): Record<string, string | string[]> {
+  return leerLaFicha1(html, plantilla).respuestas;
 }
 
 /** Lo mismo, con las claves que el Brief dedujo (de las que quedaron en `respuestas`). */
-export function leerLaFicha1(html: string): { respuestas: Record<string, string | string[]>; deducidas: string[] } {
+export function leerLaFicha1(html: string, plantilla: Plantilla = 'original'): { respuestas: Record<string, string | string[]>; deducidas: string[] } {
   if (typeof html !== 'string' || html.trim() === '') return { respuestas: {}, deducidas: [] };
   const limpio = html
     .slice(0, TOPE_HTML)
     .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
     .replace(/<(script|style|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
 
+  const sePuedenDeducir = plantilla === 'negocios' ? SE_PUEDEN_DEDUCIR_DE_NEGOCIOS : SE_PUEDEN_DEDUCIR;
+  const preguntas = preguntasDe(plantilla);
   const porDato = new Map<string, string | string[]>();
   const porEtiqueta = new Map<string, string | string[]>();
   const deducidas = new Set<string>();
   for (const fila of filasDe(limpio)) {
-    const delDato = fila.clave !== null ? claveDelDato(fila.clave) : null;
-    const clave = delDato ?? (fila.etiqueta !== null ? claveDeLaEtiqueta(fila.etiqueta) : null);
+    const delDato = fila.clave !== null ? claveDelDato(fila.clave, plantilla) : null;
+    const clave = delDato ?? (fila.etiqueta !== null ? claveDeLaEtiqueta(fila.etiqueta, plantilla) : null);
     if (clave === null) continue;
     const destino = delDato !== null ? porDato : porEtiqueta;
     if (destino.has(clave)) continue;
     if (fila.falta || DEL_CONTACTO.includes(clave)) continue;
     // Un texto de «sin respuesta» (aunque la celda venga sin la clase) no se ofrece; una celda vacía, sólo con su dato.
     if (fila.texto !== '' ? esSinRespuesta(fila.texto) : !fila.valor?.trim()) continue;
-    const p = pregunta(clave);
+    const p = pregunta(clave, plantilla);
     if (!p) continue;
-    if (fila.deducida && !SE_PUEDEN_DEDUCIR.includes(clave)) continue;
-    const v = valorDe(p, fila);
+    if (fila.deducida && !sePuedenDeducir.includes(clave)) continue;
+    const v = valorDe(p, fila, plantilla);
     if (v === undefined) continue;
     destino.set(clave, v);
     if (destino === porDato && fila.deducida) deducidas.add(clave);
   }
 
   const juntas: Record<string, string | string[]> = {};
-  for (const p of todasLasPreguntas()) {
+  for (const p of preguntas) {
     const v = porDato.get(p.clave) ?? porEtiqueta.get(p.clave);
     if (v !== undefined) juntas[p.clave] = v;
   }
   // Una condicional que su condición (prerrellenada) oculta no se ofrece; si la condición no consta, se deja.
-  for (const p of todasLasPreguntas()) {
+  for (const p of preguntas) {
     if (!p.visibleSi || juntas[p.clave] === undefined) continue;
     const condicion = juntas[p.visibleSi.clave];
     if (typeof condicion !== 'string') continue;

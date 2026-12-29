@@ -61,7 +61,8 @@ import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { resolverAccesoAGhl } from '../credenciales/resolver.ts';
 import { escribirCamposDelContacto, ponerEtiquetas } from '../ghl/cliente.ts';
 import { ambitoDeUnCliente } from '../negocio/ambitoDelCliente.ts';
-import { PASOS_DEL_ONBOARDING, type Paso } from './formulario.ts';
+import type { Paso } from './formulario.ts';
+import { pasosDe, plantillaDe, plantillaGuardada, type Plantilla } from './plantillas.ts';
 import { leerAjustes, ocultasDe, pasosDeLaEmpresa, type AjustesDelWelcome } from './preguntasDeLaEmpresa.ts';
 import { leerPrerrelleno } from './prerellenoDelLead.ts';
 import { fichaDeCliente2PorReglas } from './fichaDeCliente2.ts';
@@ -99,7 +100,7 @@ export interface OnboardingAbierto {
   prerelleno: Respuestas;
   /** Las claves de `prerelleno` que el Brief dedujo: la página las marca aparte. */
   deducidas: string[];
-  /** Los pasos (su índice en `PASOS_DEL_ONBOARDING`) cuyo prerrelleno el comprador ya confirmó. */
+  /** Los pasos (su índice en la plantilla) cuyo prerrelleno el comprador ya confirmó. */
   confirmados: number[];
   /** Se envió alguna vez. */
   enviado: boolean;
@@ -113,10 +114,11 @@ export interface OnboardingAbierto {
 
 /** La misma condición que el MCP: empresa activa y cuenta activa. También la usa `lib/welcome`, que con `esPrincipal`
  *  decide qué nace: una cuenta de nivel 3, o la empresa de quien le compró a ARIA.
- *  `empresa` es el nombre de la empresa que le vendió: la marca de la ficha de cliente 2. `ajustes`, sus preguntas. */
+ *  `empresa` es el nombre de la empresa que le vendió: la marca de la ficha de cliente 2. `plantilla`, la que le toca a un
+ *  Welcome nuevo suyo; `ajustesDe`, lo que la empresa cambió, leído contra la plantilla de cada fila. */
 export async function vigente(
   d: DestinoDelOnboarding,
-): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean; esPrincipal: boolean; empresa: string; ajustes: AjustesDelWelcome; calendario: string | null } | null> {
+): Promise<{ d: DestinoDelOnboarding; esPorOmision: boolean; esPrincipal: boolean; empresa: string; plantilla: Plantilla; ajustesDe: (p: Plantilla) => AjustesDelWelcome; calendario: string | null } | null> {
   const fila = await conIdentidad((db) =>
     db
       .selectFrom('cuentas as cu')
@@ -131,7 +133,7 @@ export async function vigente(
       .where('cu.es_por_omision', '=', true)
       .executeTakeFirst(),
   );
-  return fila ? { d, esPorOmision: fila.es_por_omision, esPrincipal: fila.es_principal, empresa: fila.nombre, ajustes: leerAjustes(fila.preguntas_del_welcome), calendario: fila.calendario_del_welcome } : null;
+  return fila ? { d, esPorOmision: fila.es_por_omision, esPrincipal: fila.es_principal, empresa: fila.nombre, plantilla: plantillaDe(fila.es_principal), ajustesDe: (p) => leerAjustes(fila.preguntas_del_welcome, p), calendario: fila.calendario_del_welcome } : null;
 }
 
 function estaReabierto(enGhl: unknown): boolean {
@@ -146,31 +148,36 @@ function borradorReabierto(enGhl: unknown): Record<string, unknown> | undefined 
 }
 
 /** Los pasos confirmados como los guarda el borrador: índices válidos, sin repetir, en orden. */
-export function pasosConfirmados(crudos: unknown): number[] {
+export function pasosConfirmados(crudos: unknown, plantilla: Plantilla): number[] {
   if (!Array.isArray(crudos)) return [];
-  const validos = crudos.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < PASOS_DEL_ONBOARDING.length);
+  const validos = crudos.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < pasosDe(plantilla).length);
   return [...new Set(validos)].sort((a, b) => a - b);
 }
 
-/** El paso de una clave del formulario (su índice en `PASOS_DEL_ONBOARDING`), o `undefined`. */
-function pasoDeLaClave(clave: string): number | undefined {
-  const i = PASOS_DEL_ONBOARDING.findIndex((p) => p.preguntas.some((q) => q.clave === clave));
+/** El paso de una clave (su índice en la plantilla), o `undefined`. */
+function pasoDeLaClave(clave: string, plantilla: Plantilla): number | undefined {
+  const i = pasosDe(plantilla).findIndex((p) => p.preguntas.some((q) => q.clave === clave));
   return i >= 0 ? i : undefined;
 }
 
 /** Lo que el lead respondió, el borrador separado de sus pasos confirmados. */
-function delBorrador(guardadas: unknown): { respuestas: Respuestas; confirmados: number[] } {
+function delBorrador(guardadas: unknown, plantilla: Plantilla): { respuestas: Respuestas; confirmados: number[] } {
   const g = guardadas && typeof guardadas === 'object' && !Array.isArray(guardadas) ? (guardadas as Record<string, unknown>) : {};
   const { [CLAVE_DE_LOS_CONFIRMADOS]: crudos, ...resto } = g;
-  return { respuestas: resto as Respuestas, confirmados: pasosConfirmados(crudos) };
+  return { respuestas: resto as Respuestas, confirmados: pasosConfirmados(crudos, plantilla) };
+}
+
+/** Con qué plantilla va este Welcome: la de su fila, o la que le toca si todavía no empezó. Dentro del ámbito de la cuenta. */
+async function plantillaDelWelcome(contactoId: string, siNo: Plantilla): Promise<Plantilla> {
+  const f = await datos().selectFrom('onboardings').select('plantilla').where('contacto_id', '=', contactoId).executeTakeFirst();
+  return plantillaGuardada(f?.plantilla, siNo);
 }
 
 /** Lo que la página necesita, o `null` si la empresa o la cuenta ya no están activas, o el lead ya no existe. */
 export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<OnboardingAbierto | null> {
   const v = await vigente(destino);
   if (!v) return null;
-  const { d, ajustes } = v;
-  const ocultas = ocultasDe(ajustes);
+  const { d } = v;
   return conOrganizacion(ambitoDeUnCliente(d.orgId, d.cuentaId), async () => {
     const lead = await datos()
       .selectFrom('contactos')
@@ -180,14 +187,17 @@ export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<
     if (!lead) return null;
     const fila = await datos()
       .selectFrom('onboardings')
-      .select(['respuestas', 'enviado_el', 'en_ghl', 'agendado_el'])
+      .select(['respuestas', 'enviado_el', 'en_ghl', 'agendado_el', 'plantilla'])
       .where('contacto_id', '=', d.contactoId)
       .executeTakeFirst();
+    const plantilla = plantillaGuardada(fila?.plantilla, v.plantilla);
+    const ajustes = v.ajustesDe(plantilla);
+    const ocultas = ocultasDe(ajustes);
     const enviado = Boolean(fila?.enviado_el);
     const reabierto = enviado && estaReabierto(fila?.en_ghl);
     const soloLectura = enviado && !reabierto;
     // Reabierto, lo que el comprador ve es su borrador de la reapertura si ya guardó uno; si no, lo que envió.
-    const { respuestas, confirmados } = delBorrador((reabierto ? borradorReabierto(fila?.en_ghl) : undefined) ?? fila?.respuestas);
+    const { respuestas, confirmados } = delBorrador((reabierto ? borradorReabierto(fila?.en_ghl) : undefined) ?? fila?.respuestas, plantilla);
     // Lo que ya se sabe del lead se ofrece de entrada, marcado para confirmar: no se le vuelve a preguntar. El borrador
     // manda (lo que el comprador ya escribió no se pisa), y un paso confirmado no se vuelve a ofrecer (si borró un dato
     // prerrellenado, fue a propósito). Si ya lo envió alguna vez, nada: lo enviado es lo suyo.
@@ -196,9 +206,9 @@ export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<
     const prerelleno: Respuestas = {};
     let deducidas: string[] = [];
     if (!enviado) {
-      const todo = await leerPrerrelleno(datos(), d);
+      const todo = await leerPrerrelleno(datos(), d, plantilla);
       for (const [clave, valor] of Object.entries(todo.respuestas)) {
-        const paso = pasoDeLaClave(clave);
+        const paso = pasoDeLaClave(clave, plantilla);
         if (paso === undefined || ocultas.includes(clave) || confirmados.includes(paso) || respuestas[clave] !== undefined) continue;
         prerelleno[clave] = valor;
       }
@@ -206,7 +216,7 @@ export async function abrirElOnboarding(destino: DestinoDelOnboarding): Promise<
     }
     return {
       nombreDelLead: lead.nombre,
-      pasos: pasosDeLaEmpresa(ajustes, soloLectura ? respuestas : {}),
+      pasos: pasosDeLaEmpresa(ajustes, soloLectura ? respuestas : {}, plantilla),
       respuestas,
       prerelleno,
       deducidas,
@@ -230,12 +240,13 @@ export async function guardarElBorrador(destino: DestinoDelOnboarding, crudas: u
   const v = await vigente(destino);
   if (!v) return 'no_existe';
   const { d } = v;
-  const respuestas = limpiar(crudas, ocultasDe(v.ajustes));
-  const confirmados = pasosConfirmados(confirmadosCrudos);
   return conOrganizacion(ambitoDeUnCliente(d.orgId, d.cuentaId), async () => {
     const lead = await datos().selectFrom('contactos').select('id').where('id', '=', d.contactoId).executeTakeFirst();
     if (!lead) return 'no_existe';
-    const antes = await datos().selectFrom('onboardings').select(['enviado_el', 'en_ghl']).where('contacto_id', '=', d.contactoId).executeTakeFirst();
+    const antes = await datos().selectFrom('onboardings').select(['enviado_el', 'en_ghl', 'plantilla']).where('contacto_id', '=', d.contactoId).executeTakeFirst();
+    const plantilla = plantillaGuardada(antes?.plantilla, v.plantilla);
+    const respuestas = limpiar(crudas, ocultasDe(v.ajustesDe(plantilla)), plantilla);
+    const confirmados = pasosConfirmados(confirmadosCrudos, plantilla);
     if (antes?.enviado_el && !estaReabierto(antes.en_ghl)) return 'solo_lectura';
     // Los pasos confirmados sólo antes del primer envío: después ya no hay prerrelleno.
     const guardadas: Record<string, unknown> = antes?.enviado_el || confirmados.length === 0 ? respuestas : { ...respuestas, [CLAVE_DE_LOS_CONFIRMADOS]: confirmados };
@@ -264,6 +275,7 @@ export async function guardarElBorrador(destino: DestinoDelOnboarding, crudas: u
         // La organización la pone el inyector; la cuenta no tiene valor por omisión y va explícita.
         cuenta_id: d.cuentaId,
         contacto_id: d.contactoId,
+        plantilla,
         respuestas: JSON.stringify(guardadas),
         borrador_el: ahora,
       } as never)
@@ -314,16 +326,17 @@ export async function enviarElOnboarding(
   const v = await vigente(destino);
   if (!v) return { tipo: 'no_existe' };
   const { d, esPorOmision, empresa: empresaVendedora } = v;
-  const ocultas = ocultasDe(v.ajustes);
-  const respondidas = limpiar(crudas, ocultas);
-  const errores = validar(respondidas, crudas, ocultas);
+  const ambito = ambitoDeUnCliente(d.orgId, d.cuentaId);
+  const plantilla = await conOrganizacion(ambito, () => plantillaDelWelcome(d.contactoId, v.plantilla));
+  const ocultas = ocultasDe(v.ajustesDe(plantilla));
+  const respondidas = limpiar(crudas, ocultas, plantilla);
+  const errores = validar(respondidas, crudas, ocultas, plantilla);
   if (bytes(respondidas) > TOPE_DE_LAS_RESPUESTAS) errores._formulario = 'Tus respuestas son demasiado largas: acórtalas un poco.';
   if (Object.keys(errores).length > 0) return { tipo: 'invalido', errores };
 
   // 1 · La base primero: las respuestas y la ficha de cliente 2. La toma es atómica: si el envío anterior fue hace menos
   //     de `ESPERA_ENTRE_ENVIOS_S`, o ya se envió y nadie lo reabrió, el upsert no pisa nada y no se devuelve fila.
   //     La ficha 2 sale por reglas (G4, sin IA), con la marca de la empresa que le vendió, no la de ARIA.
-  const ambito = ambitoDeUnCliente(d.orgId, d.cuentaId);
   const limite = new Date(ahora.getTime() - ESPERA_ENTRE_ENVIOS_S * 1000);
   const tomado = await conOrganizacion(ambito, async () => {
     const lead = await datos().selectFrom('contactos').select(['id', 'ghl_contact_id']).where('id', '=', d.contactoId).executeTakeFirst();
@@ -331,15 +344,16 @@ export async function enviarElOnboarding(
     const antes = await datos().selectFrom('onboardings').select(['respuestas', 'enviado_el', 'en_ghl']).where('contacto_id', '=', d.contactoId).executeTakeFirst();
     if (antes?.enviado_el && !estaReabierto(antes.en_ghl)) return 'solo_lectura' as const;
     // Lo que ya había enviado en una pregunta que la empresa ocultó después se conserva.
-    const enviadas = antes?.enviado_el ? limpiar(antes.respuestas) : {};
+    const enviadas = antes?.enviado_el ? limpiar(antes.respuestas, [], plantilla) : {};
     const conservadas = Object.fromEntries(ocultas.filter((c) => enviadas[c] !== undefined).map((c) => [c, enviadas[c]!]));
-    const respuestas = limpiar({ ...conservadas, ...respondidas });
-    const ficha = fichaDeCliente2PorReglas({ respuestas, empresaVendedora, fecha: ahora, ocultas });
+    const respuestas = limpiar({ ...conservadas, ...respondidas }, [], plantilla);
+    const ficha = fichaDeCliente2PorReglas({ respuestas, empresaVendedora, fecha: ahora, ocultas, plantilla });
     const fila = await datos()
       .insertInto('onboardings')
       .values({
         cuenta_id: d.cuentaId,
         contacto_id: d.contactoId,
+        plantilla,
         respuestas: JSON.stringify(respuestas),
         ficha_html: ficha,
         enviado_el: ahora,
@@ -372,7 +386,7 @@ export async function enviarElOnboarding(
   if (tomado === 'muy_seguido') return { tipo: 'muy_seguido' };
   const { respuestas, ghlContactId, reenvio, antes } = tomado;
 
-  const r = await pasoEnGhl({ d, esPorOmision, respuestas, ocultas, ghlContactId, vaciar: reenvio, antes, ghl, ahora });
+  const r = await pasoEnGhl({ d, esPorOmision, respuestas, plantilla, ocultas, ghlContactId, vaciar: reenvio, antes, ghl, ahora });
   return { tipo: 'enviado', ghl: r.resultado, sinCampo: r.sinCampo };
 }
 
@@ -404,6 +418,7 @@ interface PasoEnGhl {
   d: DestinoDelOnboarding;
   esPorOmision: boolean;
   respuestas: Respuestas;
+  plantilla: Plantilla;
   /** Las que la empresa ocultó: sus campos en GHL no se vacían. */
   ocultas: readonly string[];
   ghlContactId: string | null;
@@ -417,7 +432,7 @@ interface PasoEnGhl {
 
 /** Escribe los campos y suma la etiqueta en la subcuenta, y anota el resultado en `en_ghl`. Lo usan enviar y reintentar. */
 async function pasoEnGhl(p: PasoEnGhl): Promise<{ resultado: 'escrito' | 'sin_acceso' | 'fallo'; sinCampo: string[] }> {
-  const { d, esPorOmision, respuestas, ocultas, ghlContactId, vaciar: reenvio, antes, ghl, ahora } = p;
+  const { d, esPorOmision, respuestas, plantilla, ocultas, ghlContactId, vaciar: reenvio, antes, ghl, ahora } = p;
   const ambito = ambitoDeUnCliente(d.orgId, d.cuentaId);
   // 2 · Lo que hace falta para GHL: los campos de la cuenta (por fieldKey; si hay dos con la misma clave —uno borrado en
   //     GHL y vuelto a crear—, el visto más recientemente) y el acceso.
@@ -441,7 +456,7 @@ async function pasoEnGhl(p: PasoEnGhl): Promise<{ resultado: 'escrito' | 'sin_ac
   let sinCampo: string[] = [];
   let detalle: Record<string, unknown> = {};
   if (acceso.tipo === 'listo' && ghlContactId) {
-    const armado = camposParaGhl(respuestas, campos, { locationId: acceso.locationId, orgId: d.orgId, ahora }, reenvio, ocultas);
+    const armado = camposParaGhl(respuestas, campos, { locationId: acceso.locationId, orgId: d.orgId, ahora }, reenvio, ocultas, plantilla);
     sinCampo = armado.sinCampo;
     // 3 · Los campos, y DESPUÉS la etiqueta: la etiqueta dispara al Research, que ya encuentra la ficha en la base.
     //     La etiqueta va aunque los campos fallen: el Research lee la ficha de la base, no los campos de GHL, y un campo
@@ -524,15 +539,15 @@ export async function reintentarElOnboarding(
       // Entre paréntesis: Kysely no los pone alrededor de un `sql` crudo, y sin ellos el `or` se comería el resto de las
       // condiciones (la del contacto incluida) y la toma alcanzaría a todos los onboardings de la cuenta.
       .where(sql<boolean>`(onboardings.en_ghl_el is null or onboardings.en_ghl_el < ${limite})`)
-      .returning(['respuestas', 'en_ghl'])
+      .returning(['respuestas', 'en_ghl', 'plantilla'])
       .executeTakeFirst();
     if (!fila) return null;
     const lead = await datos().selectFrom('contactos').select('ghl_contact_id').where('id', '=', contactoId).executeTakeFirst();
-    return { respuestas: fila.respuestas as Respuestas, antes: (fila.en_ghl ?? null) as EnGhl | null, ghlContactId: lead?.ghl_contact_id ?? null };
+    return { respuestas: fila.respuestas as Respuestas, plantilla: plantillaGuardada(fila.plantilla, v.plantilla), antes: (fila.en_ghl ?? null) as EnGhl | null, ghlContactId: lead?.ghl_contact_id ?? null };
   });
   if (!tomado) return { tipo: 'nada_que_reintentar' };
   // Si lo que falló fue un reenvío, el reintento también vacía lo que el comprador borró.
   const vaciar = tomado.antes?.vaciar_pendiente === true;
-  const r = await pasoEnGhl({ d, esPorOmision, respuestas: tomado.respuestas, ocultas: ocultasDe(v.ajustes), ghlContactId: tomado.ghlContactId, vaciar, antes: tomado.antes, ghl, ahora });
+  const r = await pasoEnGhl({ d, esPorOmision, respuestas: tomado.respuestas, plantilla: tomado.plantilla, ocultas: ocultasDe(v.ajustesDe(tomado.plantilla)), ghlContactId: tomado.ghlContactId, vaciar, antes: tomado.antes, ghl, ahora });
   return { tipo: 'reintentado', ghl: r.resultado };
 }

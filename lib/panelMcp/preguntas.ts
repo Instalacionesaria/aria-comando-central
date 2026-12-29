@@ -4,6 +4,7 @@
 // el `where`. La principal no: las de ARIA son las 51, tal cual (decisión del usuario).
 
 import type { Trx } from '../datos/capa.ts';
+import { plantillaDe } from '../onboarding/plantillas.ts';
 import { leerAjustes, type AjustesDelWelcome } from '../onboarding/preguntasDeLaEmpresa.ts';
 
 /** Los ajustes de la empresa, o `null` si no existe o es la principal. */
@@ -14,7 +15,7 @@ export async function preguntasDeLaOrganizacion(db: Trx, orgId: string): Promise
     .where('id', '=', orgId)
     .where('es_principal', '=', false)
     .executeTakeFirst();
-  return f ? leerAjustes(f.preguntas_del_welcome) : null;
+  return f ? leerAjustes(f.preguntas_del_welcome, plantillaDe(false)) : null;
 }
 
 /** Guarda los ajustes ya validados (reemplaza los de antes). Devuelve si encontró la empresa. */

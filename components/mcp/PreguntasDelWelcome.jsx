@@ -10,10 +10,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
-import { PASOS_DEL_ONBOARDING } from '../../lib/onboarding/formulario.ts';
-import { etiquetaEditable, LARGO_DE_LA_ETIQUETA, problemaDeLaEtiqueta, SIEMPRE_VISIBLES } from '../../lib/onboarding/preguntasDeLaEmpresa.ts';
+import { pasosDe } from '../../lib/onboarding/plantillas.ts';
+import { etiquetaEditable, LARGO_DE_LA_ETIQUETA, problemaDeLaEtiqueta, siempreVisibles } from '../../lib/onboarding/preguntasDeLaEmpresa.ts';
 
-const TOTAL = PASOS_DEL_ONBOARDING.reduce((n, p) => n + p.preguntas.length, 0);
+/** Este editor es de las empresas: sus compradores responden la plantilla de negocios. */
+const PASOS = pasosDe('negocios');
+const FIJAS = siempreVisibles('negocios');
+const TOTAL = PASOS.reduce((n, p) => n + p.preguntas.length, 0);
 
 function motivo(r) {
   if (r.tipo === 'rechazado') return r.detalle ?? `El servidor respondió ${r.estado} · ${r.codigo}.`;
@@ -30,7 +33,7 @@ function FilaDePregunta({ p, ajuste, puedeEditar, alCambiar }) {
   const original = etiquetaEditable(p);
   const texto = ajuste?.etiqueta ?? original;
   const oculta = ajuste?.oculta === true;
-  const fija = SIEMPRE_VISIBLES.includes(p.clave);
+  const fija = FIJAS.includes(p.clave);
   const [editando, setEditando] = useState(false);
   const [valor, setValor] = useState(texto);
   // El texto con que se abrió el editor, para «Cancelar».
@@ -216,7 +219,7 @@ export default function PreguntasDelWelcome() {
           obligatorias, y las vuelves a mostrar cuando quieras.
         </p>
         {puedeEditar ? null : <p className="aj-ayuda">Las cambian ARIA o la administración de tu empresa.</p>}
-        {PASOS_DEL_ONBOARDING.map((paso, i) => {
+        {PASOS.map((paso, i) => {
           const visibles = paso.preguntas.filter((p) => !ajustes[p.clave]?.oculta).length;
           return (
             <details className="mcp-preguntas-paso" key={paso.titulo}>

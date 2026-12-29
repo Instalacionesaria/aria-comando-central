@@ -2828,6 +2828,8 @@ export interface TablaOnboardings {
   org_id: ColumnaInquilino;
   cuenta_id: ColumnaCuenta;
   contacto_id: string;
+  /** Con qué preguntas se llenó (157). */
+  plantilla: Generated<string>;
   respuestas: Generated<Record<string, unknown>>;
   ficha_html: string | null;
   borrador_el: Date | null;

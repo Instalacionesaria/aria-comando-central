@@ -95,11 +95,10 @@ function completas(extra: Record<string, unknown> = {}): Record<string, unknown>
     brief_leads_mes: '10',
     brief_clientes_nuevos_mes: '1',
     brief_meta_facturacion: '10000',
-    nicho_modo: 'Sí, tengo uno',
     nicho_detalle: 'Clínicas dentales de implantes',
     mercado_pais: 'Perú',
     mercado_ciudad: 'Lima',
-    oferta_tipo: 'Un sistema de captación, respuesta y agendamiento con IA con tu marca',
+    sitio_web: '@negocio.de.prueba', brief_tipo_cliente: 'A empresas', brief_servicio_estrella: 'Cursos para empresas',
     ...extra,
   };
 }

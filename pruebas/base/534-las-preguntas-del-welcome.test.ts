@@ -21,7 +21,7 @@ import { DOMINIO, leerRespuesta, pedirComo, sesionDe } from '../apoyo/closer.ts'
 import { cerrarClientes, conIdentidad } from '../../lib/datos/capa.ts';
 import { GET, PUT } from '../../app/api/panel-mcp/preguntas/route.ts';
 import { abrirElOnboarding, enviarElOnboarding, guardarElBorrador, reabrirElOnboarding } from '../../lib/onboarding/enviar.ts';
-import { conOrganizacion } from '../../lib/datos/contexto.ts';
+import { conOrganizacion, datos } from '../../lib/datos/contexto.ts';
 import { ambitoDeUnCliente } from '../../lib/negocio/ambitoDelCliente.ts';
 import { reglasDeLasPreguntas } from '../../lib/mcp/preguntasDelBrief.ts';
 
@@ -64,8 +64,8 @@ function completas(): Record<string, unknown> {
     nombre: 'Comprador 534', empresa: 'Negocio 534', email: 'comprador534@ejemplo.test', telefono: '+51 999 000 534', pais_ciudad: 'Lima, Perú',
     brief_rubro: 'Educación', brief_que_vendes: 'Cursos de inglés para empresas.', brief_como_compra: 'Después de una cita, llamada o visita',
     brief_moneda: 'USD', brief_facturacion_actual: '4000', brief_leads_mes: '10', brief_clientes_nuevos_mes: '2', brief_meta_facturacion: '10000',
-    brief_tamano_equipo: '4', nicho_modo: 'Sí, tengo uno', nicho_detalle: 'Academias de idiomas corporativas', mercado_pais: 'Perú', mercado_ciudad: 'Lima',
-    oferta_tipo: 'Otro servicio',
+    brief_tamano_equipo: '4', nicho_detalle: 'Academias de idiomas corporativas', mercado_pais: 'Perú', mercado_ciudad: 'Lima',
+    sitio_web: '@negocio534', brief_tipo_cliente: 'A empresas', brief_servicio_estrella: 'Inglés para ventas',
   };
 }
 
@@ -153,7 +153,7 @@ test('el comprador ve los pasos ajustados, sin ofrecerle ni devolverle una ocult
   const o = await abrirElOnboarding(destino());
   assert.ok(o);
   const preguntas = o.pasos.flatMap((p) => p.preguntas);
-  assert.equal(preguntas.length, 49);
+  assert.equal(preguntas.length, 48);
   assert.equal(preguntas.find((p) => p.clave === 'brief_tamano_equipo')?.etiqueta, '¿Cuántos trabajadores tienes?');
   assert.equal(o.prerelleno.brief_moneda, 'USD', 'la prueba necesita que el prerrelleno llegue');
   assert.equal(o.prerelleno.brief_valor_cliente, undefined, 'se ofreció una oculta');
@@ -167,7 +167,7 @@ test('se envía sin la obligatoria oculta; ocultar una ya respondida no la borra
   const fila = () => unaFila<{ respuestas: Record<string, unknown>; ficha_html: string }>(admin, `select respuestas, ficha_html from negocio.onboardings where contacto_id = $1`, [lead]);
   assert.equal((await fila())?.respuestas.brief_leads_mes, undefined);
   assert.doesNotMatch((await fila())!.ficha_html, /Volumen de leads/);
-  assert.match((await fila())!.ficha_html, /Personas en tu equipo/, 'la ficha del equipo rotula con la original');
+  assert.match((await fila())!.ficha_html, /¿Cuántas personas trabajan contigo\?/, 'la ficha del equipo rotula con la original');
 
   // Ahora la empresa oculta también el equipo, que ya estaba respondido, y reabre.
   assert.equal((await guardar(t.empresa!, { brief_leads_mes: { oculta: true }, brief_tamano_equipo: { oculta: true } })).status, 200);
@@ -187,6 +187,38 @@ test('se envía sin la obligatoria oculta; ocultar una ya respondida no la borra
   assert.equal(despues?.respuestas.brief_tamano_equipo, '4', 'el reenvío perdió (o pisó) lo que ya había respondido');
   assert.equal(despues?.respuestas.brief_leads_mes, undefined);
   assert.match(despues!.ficha_html, /Equipo de 4 personas/);
+});
+
+test('un Welcome de antes sigue con sus preguntas: se lee, se reabre y se reenvía con las de ARIA', async () => {
+  const viejo = (await unaFila<{ id: string }>(
+    admin,
+    `insert into negocio.contactos (org_id, cuenta_id, ghl_contact_id, nombre, email) values ($1, $2, 'ghl534viejo', 'Vieja 534', 'vieja534@ejemplo.test') returning id`,
+    [org.a, cuenta],
+  ))!.id;
+  const { sitio_web: _w, brief_tipo_cliente: _t, brief_servicio_estrella: _s, ...comunes } = completas();
+  const respuestas = { ...comunes, nicho_modo: 'Sí, tengo uno', oferta_tipo: 'Otro servicio' };
+  // Como quedaron las filas anteriores a la 157: sin decir la plantilla.
+  await admin.query(
+    `insert into negocio.onboardings (org_id, cuenta_id, contacto_id, respuestas, ficha_html, enviado_el, en_ghl) values ($1, $2, $3, $4, '<p>vieja</p>', now() - interval '3 days', '{}')`,
+    [org.a, cuenta, viejo, JSON.stringify(respuestas)],
+  );
+  const d = { ...destino(), contactoId: viejo };
+  const claves = async () => (await abrirElOnboarding(d))!.pasos.flatMap((p) => p.preguntas.map((q) => q.clave));
+  assert.ok((await claves()).includes('oferta_tipo'), 'lo que envió dejó de verse');
+  assert.ok(!(await claves()).includes('brief_servicio_estrella'));
+  await conOrganizacion(ambitoDeUnCliente(org.a, cuenta), () => reabrirElOnboarding(viejo));
+  assert.equal(await guardarElBorrador(d, { ...respuestas, brief_competidores: 'x' }), 'guardado');
+  assert.equal((await abrirElOnboarding(d))!.respuestas.nicho_modo, 'Sí, tengo uno', 'el borrador perdió una pregunta suya');
+  assert.equal((await enviarElOnboarding(d, { ...respuestas, empresa: 'Vieja corregida' })).tipo, 'enviado');
+  const f = await unaFila<{ plantilla: string; respuestas: Record<string, unknown>; ficha_html: string }>(admin, `select plantilla, respuestas, ficha_html from negocio.onboardings where contacto_id = $1`, [viejo]);
+  assert.deepEqual([f!.plantilla, f!.respuestas.oferta_tipo, f!.respuestas.empresa], ['original', 'Otro servicio', 'Vieja corregida']);
+  assert.match(f!.ficha_html, /Nicho y segmento/);
+  assert.equal((await unaFila<{ plantilla: string }>(admin, `select plantilla from negocio.onboardings where contacto_id = $1`, [lead]))?.plantilla, 'negocios');
+  // La fila no cambia de plantilla, tampoco a mano desde la aplicación.
+  await assert.rejects(
+    conOrganizacion(ambitoDeUnCliente(org.a, cuenta), () => datos().updateTable('onboardings').set({ plantilla: 'negocios' } as never).where('contacto_id', '=', viejo).execute()),
+    /permission denied/,
+  );
 });
 
 test('sólo el Brief de esa empresa recibe los cambios', async () => {

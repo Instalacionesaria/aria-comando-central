@@ -1,7 +1,8 @@
 // Las respuestas del onboarding: validarlas, limpiarlas y convertirlas a los campos de GHL (tanda F del nivel 2,
 // 2026-12-17; la ficha de cliente 2 la arma `fichaDeCliente2.ts`, por reglas). Puro: sin base ni red.
 
-import { CLAVES_DE_CONTACTO, todasLasPreguntas, type Pregunta } from './formulario.ts';
+import { CLAVES_DE_CONTACTO, type Pregunta } from './formulario.ts';
+import { preguntasDe, type Plantilla } from './plantillas.ts';
 
 /** Lo que llega del navegador: texto por clave, o lista de textos en las de varias opciones. */
 export type Respuestas = Record<string, string | string[]>;
@@ -46,11 +47,13 @@ function vacio(v: string | string[] | undefined): boolean {
  * recortados y las opciones dentro de su lista. Lo que no tiene forma se descarta (no se inventa).
  *
  * `ocultas`: las que la empresa sacó de su Welcome (`preguntasDeLaEmpresa.ts`). No viajan aunque alguien las mande.
+ * `plantilla`: con qué preguntas se llenó. Lo que no es de ella se descarta.
  */
-export function limpiar(crudas: unknown, ocultas: readonly string[] = []): Respuestas {
+export function limpiar(crudas: unknown, ocultas: readonly string[] = [], plantilla: Plantilla = 'original'): Respuestas {
+  const preguntas = preguntasDe(plantilla);
   const entrada = crudas && typeof crudas === 'object' && !Array.isArray(crudas) ? (crudas as Record<string, unknown>) : {};
   const fuera: Respuestas = {};
-  for (const p of todasLasPreguntas()) {
+  for (const p of preguntas) {
     if (ocultas.includes(p.clave)) continue;
     const v = entrada[p.clave];
     if (p.tipo === 'multiple') {
@@ -79,7 +82,7 @@ export function limpiar(crudas: unknown, ocultas: readonly string[] = []): Respu
     fuera[p.clave] = t;
   }
   // Lo oculto por su condición no viaja (welcome lo mandaba igual).
-  for (const p of todasLasPreguntas()) if (!visible(p, fuera)) delete fuera[p.clave];
+  for (const p of preguntas) if (!visible(p, fuera)) delete fuera[p.clave];
   return fuera;
 }
 
@@ -87,10 +90,10 @@ export function limpiar(crudas: unknown, ocultas: readonly string[] = []): Respu
  * Los errores por clave: obligatorias de TODOS los pasos (visibles), el formato del correo y, si se pasan las respuestas
  * crudas, lo que se escribió y no se pudo leer (un número con letras, «Otra» sin su código). Una oculta no se exige.
  */
-export function validar(r: Respuestas, crudas?: unknown, ocultas: readonly string[] = []): Record<string, string> {
+export function validar(r: Respuestas, crudas?: unknown, ocultas: readonly string[] = [], plantilla: Plantilla = 'original'): Record<string, string> {
   const errores: Record<string, string> = {};
   const entrada = crudas && typeof crudas === 'object' && !Array.isArray(crudas) ? (crudas as Record<string, unknown>) : {};
-  for (const p of todasLasPreguntas()) {
+  for (const p of preguntasDe(plantilla)) {
     if (ocultas.includes(p.clave) || !visible(p, r)) continue;
     const escrito = typeof entrada[p.clave] === 'string' && (entrada[p.clave] as string).trim() !== '';
     if (p.tipo === 'numero' && escrito && r[p.clave] === undefined) {
@@ -135,13 +138,15 @@ export function camposParaGhl(
   fijos: { locationId: string; orgId: string; ahora: Date },
   vaciar = false,
   ocultas: readonly string[] = [],
+  plantilla: Plantilla = 'original',
 ): { campos: CampoParaGhl[]; sinCampo: string[] } {
   const valores: Record<string, string | string[]> = {};
   for (const [clave, v] of Object.entries(r)) if (!CLAVES_DE_CONTACTO.includes(clave)) valores[clave] = v;
   const aVaciar = vaciar
-    ? todasLasPreguntas().filter((p) => !CLAVES_DE_CONTACTO.includes(p.clave) && !ocultas.includes(p.clave) && r[p.clave] === undefined && campos.has(p.clave))
+    ? preguntasDe(plantilla).filter((p) => !CLAVES_DE_CONTACTO.includes(p.clave) && !ocultas.includes(p.clave) && r[p.clave] === undefined && campos.has(p.clave))
     : [];
-  valores.brief_tipo_cliente = 'A negocios o empresas';
+  // En la original no se pregunta: quien le compra a ARIA le vende a negocios. La de negocios sí lo pregunta.
+  if (plantilla === 'original') valores.brief_tipo_cliente = 'A negocios o empresas';
   valores.brief_location_id = fijos.locationId;
   valores.brief_org_id = fijos.orgId;
   valores.brief_fuente = 'onboarding de la plataforma';

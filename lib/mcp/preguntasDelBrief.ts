@@ -8,16 +8,17 @@
 // Los textos de la empresa van entre comillas y ya vienen en una línea y sin signos `<>{}` (`problemaDeLaEtiqueta`).
 
 import type { Trx } from '../datos/capa.ts';
-import { todasLasPreguntas } from '../onboarding/formulario.ts';
+import { plantillaDe, preguntasDe } from '../onboarding/plantillas.ts';
 import { etiquetaEditable, leerAjustes, ocultasDe, type AjustesDelWelcome } from '../onboarding/preguntasDeLaEmpresa.ts';
 
 export function reglasDelBriefPara(ajustes: AjustesDelWelcome): string {
   const ocultas = ocultasDe(ajustes);
-  const todas = todasLasPreguntas();
+  // ARIA no ajusta las suyas: esto es siempre de la plantilla de las empresas.
+  const todas = preguntasDe(plantillaDe(false));
   const nombrar = (clave: string) => `${clave} («${etiquetaEditable(todas.find((p) => p.clave === clave)!)}»)`;
   const cambiadas = Object.keys(ajustes).filter((c) => ajustes[c]!.etiqueta && !ajustes[c]!.oculta);
   if (ocultas.length === 0 && cambiadas.length === 0) return '';
-  const lineas = ['LAS PREGUNTAS DE ESTA EMPRESA (cambian la tabla de preguntas de tu skill; el nombre es su data-clave)'];
+  const lineas = ['LO QUE ESTA EMPRESA CAMBIÓ DE SUS PREGUNTAS (manda sobre la lista de arriba y sobre tu skill; el nombre es su data-clave)'];
   if (ocultas.length > 0) {
     lineas.push(
       `- Esta empresa NO hace estas preguntas. No pongas su fila en la ficha, ni como «Por responder», ni en «Lo que solo tú puedes responder»: ${ocultas.map(nombrar).join('; ')}.`,
@@ -55,5 +56,5 @@ export async function reglasDeLasPreguntas(db: Trx, agente: string, inquilino: {
   // Las preguntas de ARIA no se ajustan: sus compradores responden las 51, tal cual.
   if (inquilino.esDeLaPrincipal) return '';
   const f = await db.selectFrom('organizaciones').select('preguntas_del_welcome').where('id', '=', inquilino.orgId).executeTakeFirst();
-  return reglasDelBriefPara(leerAjustes(f?.preguntas_del_welcome));
+  return reglasDelBriefPara(leerAjustes(f?.preguntas_del_welcome, plantillaDe(false)));
 }

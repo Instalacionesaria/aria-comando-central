@@ -13,7 +13,8 @@
 // Se guarda sólo lo que se aparta del original. Una clave que ya no existe, o una obligada que alguien marcó oculta a mano
 // en la base, se ignora al leer: un ajuste viejo nunca rompe un Welcome.
 
-import { PASOS_DEL_ONBOARDING, todasLasPreguntas, type Paso, type Pregunta } from './formulario.ts';
+import type { Paso, Pregunta } from './formulario.ts';
+import { pasosDe, preguntasDe, type Plantilla } from './plantillas.ts';
 
 export interface AjusteDePregunta {
   oculta?: true;
@@ -38,6 +39,24 @@ export const SIEMPRE_VISIBLES: readonly string[] = [
   'mercado_ciudad',
   'oferta_tipo',
 ];
+
+/** Lo mismo en la plantilla de negocios: el servicio que quiere impulsar hace de oferta, y a quién le vende, de nicho. */
+const SIEMPRE_VISIBLES_DE_NEGOCIOS: readonly string[] = [
+  'nombre',
+  'empresa',
+  'email',
+  'brief_que_vendes',
+  'brief_moneda',
+  'nicho_detalle',
+  'brief_tipo_cliente',
+  'mercado_pais',
+  'mercado_ciudad',
+  'brief_servicio_estrella',
+];
+
+export function siempreVisibles(plantilla: Plantilla): readonly string[] {
+  return plantilla === 'negocios' ? SIEMPRE_VISIBLES_DE_NEGOCIOS : SIEMPRE_VISIBLES;
+}
 
 export const LARGO_DE_LA_ETIQUETA = 200;
 const LARGO_MINIMO = 5;
@@ -66,27 +85,33 @@ export function problemaDeLaEtiqueta(texto: string): string | null {
   return null;
 }
 
+/** Comparten clave en las dos plantillas y no piden lo mismo (el nicho y el cliente ideal; el rubro y el cliente que evita). Lo que
+ *  una empresa escribe es para la de negocios: en un Welcome de antes, éstas van con su texto original. */
+const PIDEN_OTRA_COSA: readonly string[] = ['nicho_detalle', 'nicho_descartes'];
+
 /** Los ajustes guardados, sin nada que no sirva. Nunca lanza. */
-export function leerAjustes(crudos: unknown): AjustesDelWelcome {
+export function leerAjustes(crudos: unknown, plantilla: Plantilla = 'original'): AjustesDelWelcome {
   const c = crudos && typeof crudos === 'object' && !Array.isArray(crudos) ? (crudos as Record<string, unknown>) : {};
   const fuera: Record<string, AjusteDePregunta> = {};
-  for (const p of todasLasPreguntas()) {
+  const fijas = siempreVisibles(plantilla);
+  for (const p of preguntasDe(plantilla)) {
     if (!Object.hasOwn(c, p.clave)) continue;
     const a = c[p.clave];
     if (!a || typeof a !== 'object') continue;
     const { oculta, etiqueta } = a as { oculta?: unknown; etiqueta?: unknown };
     const limpio: AjusteDePregunta = {};
-    if (oculta === true && !SIEMPRE_VISIBLES.includes(p.clave)) limpio.oculta = true;
-    if (typeof etiqueta === 'string' && problemaDeLaEtiqueta(etiqueta) === null && unaLinea(etiqueta) !== etiquetaEditable(p)) limpio.etiqueta = unaLinea(etiqueta);
+    if (oculta === true && !fijas.includes(p.clave)) limpio.oculta = true;
+    const sirve = plantilla === 'negocios' || !PIDEN_OTRA_COSA.includes(p.clave);
+    if (sirve && typeof etiqueta === 'string' && problemaDeLaEtiqueta(etiqueta) === null && unaLinea(etiqueta) !== etiquetaEditable(p)) limpio.etiqueta = unaLinea(etiqueta);
     if (limpio.oculta || limpio.etiqueta) fuera[p.clave] = limpio;
   }
   return fuera;
 }
 
 /** Los ajustes que manda el editor: los limpios, o qué está mal (con la clave, si es de una pregunta). */
-export function validarAjustes(crudos: unknown): { ajustes: AjustesDelWelcome } | { error: string; clave: string | null } {
+export function validarAjustes(crudos: unknown, plantilla: Plantilla = 'original'): { ajustes: AjustesDelWelcome } | { error: string; clave: string | null } {
   if (!crudos || typeof crudos !== 'object' || Array.isArray(crudos)) return { error: 'Faltan los ajustes.', clave: null };
-  const porClave = todasLasPreguntas();
+  const porClave = preguntasDe(plantilla);
   for (const [clave, a] of Object.entries(crudos)) {
     const p = porClave.find((q) => q.clave === clave);
     if (!p || !a || typeof a !== 'object' || Array.isArray(a)) return { error: 'Hay una pregunta que no es del Welcome. Vuelve a cargar la página.', clave: null };
@@ -94,14 +119,14 @@ export function validarAjustes(crudos: unknown): { ajustes: AjustesDelWelcome } 
     if (Object.keys(resto).length > 0 || (oculta !== undefined && typeof oculta !== 'boolean') || (etiqueta !== undefined && typeof etiqueta !== 'string')) {
       return { error: 'De una pregunta sólo se puede cambiar si se muestra y cómo se dice.', clave };
     }
-    if (oculta === true && SIEMPRE_VISIBLES.includes(clave)) return { error: `«${etiquetaEditable(p)}» no se puede ocultar: los agentes la necesitan.`, clave };
+    if (oculta === true && siempreVisibles(plantilla).includes(clave)) return { error: `«${etiquetaEditable(p)}» no se puede ocultar: los agentes la necesitan.`, clave };
     if (typeof etiqueta === 'string') {
       const problema = problemaDeLaEtiqueta(etiqueta);
       if (problema) return { error: problema, clave };
     }
   }
-  const ajustes = leerAjustes(crudos);
-  const vacio = PASOS_DEL_ONBOARDING.find((paso) => paso.preguntas.every((p) => ajustes[p.clave]?.oculta));
+  const ajustes = leerAjustes(crudos, plantilla);
+  const vacio = pasosDe(plantilla).find((paso) => paso.preguntas.every((p) => ajustes[p.clave]?.oculta));
   if (vacio) return { error: `Deja al menos una pregunta en «${vacio.titulo}».`, clave: null };
   return { ajustes };
 }
@@ -119,9 +144,9 @@ export function ocultasDe(ajustes: AjustesDelWelcome): string[] {
  * `respondidas`: lo que ya se envió. Una pregunta que se ocultó DESPUÉS y tiene respuesta se sigue mostrando (la solo
  * lectura tiene que mostrar todo lo que el comprador mandó).
  */
-export function pasosDeLaEmpresa(ajustes: AjustesDelWelcome, respondidas: Readonly<Record<string, unknown>> = {}): Paso[] {
+export function pasosDeLaEmpresa(ajustes: AjustesDelWelcome, respondidas: Readonly<Record<string, unknown>> = {}, plantilla: Plantilla = 'original'): Paso[] {
   let n = 0;
-  return PASOS_DEL_ONBOARDING.map((paso) => ({
+  return pasosDe(plantilla).map((paso) => ({
     ...paso,
     preguntas: paso.preguntas
       .filter((p) => !(ajustes[p.clave]?.oculta === true && respondidas[p.clave] === undefined))

@@ -1,8 +1,8 @@
 'use client';
 
 /* El Welcome del comprador de una empresa (tanda F del nivel 2, 2026-12-17; desde la tanda G, 2026-12-18, dentro de la
- * plataforma con sesión, en `/welcome`). Las 51 preguntas en sus 5 pasos
- * (`lib/onboarding/formulario.ts`), menos las que su empresa ocultó y con las palabras que haya elegido: los pasos ya
+ * plataforma con sesión, en `/welcome`). Las preguntas de su plantilla, por pasos
+ * (`lib/onboarding/plantillas.ts`: las de ARIA o las de negocios), menos las que su empresa ocultó y con las palabras que haya elegido: los pasos ya
  * armados llegan del servidor (149). De quién es lo decide el servidor con el vínculo de la sesión: la página no manda
  * ningún id, sólo las respuestas.
  *
@@ -37,7 +37,7 @@ function visible(p, r) {
   return p.visibleSi.es ? actual === p.visibleSi.valor : actual !== p.visibleSi.valor;
 }
 
-/** El número de cada pregunta EN PANTALLA: corrido por los cinco pasos y sin contar las que su condición oculta (así no salta
+/** El número de cada pregunta EN PANTALLA: corrido por todos los pasos y sin contar las que su condición oculta (así no salta
  *  del 41 al 45 por las que sólo salen según el nicho). Es sólo el rótulo: nada se guarda por número. */
 function numerosEnPantalla(pasos, respuestas) {
   return new Map(pasos.flatMap((p) => p.preguntas.filter((q) => visible(q, respuestas))).map((q, i) => [q.clave, i + 1]));
@@ -204,10 +204,12 @@ export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la 
     if (r.tipo === 'datos' && r.datos?.errores) {
       const errs = r.datos.errores;
       setErrores(errs);
-      const primero = pasos.findIndex((p) => p.preguntas.some((q) => errs[q.clave]));
+      const aLaVista = pasos.flatMap((p) => p.preguntas.filter((q) => visible(q, respuestas)).map((q) => q.clave));
+      const primero = pasos.findIndex((p) => p.preguntas.some((q) => errs[q.clave] && aLaVista.includes(q.clave)));
       if (primero >= 0) setPaso(primero);
-      // Falta una que esta página no muestra: su empresa la volvió a mostrar mientras la tenía abierta.
-      if (primero < 0 && !errs._formulario) {
+      // Falta una que esta página no muestra: las preguntas cambiaron mientras la tenía abierta. Aunque también falten otras:
+      // marcarlas en rojo no alcanza para enviarlo.
+      if (Object.keys(errs).some((c) => c !== '_formulario' && !aLaVista.includes(c))) {
         setAviso('Tu equipo cambió las preguntas mientras lo llenabas. Vuelve a cargar la página: tus respuestas guardadas siguen ahí.');
         mostrarElPaso();
         return;

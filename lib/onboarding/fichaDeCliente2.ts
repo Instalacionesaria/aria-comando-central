@@ -25,7 +25,8 @@
 // 118): sin <meta>, sin <svg>, sin atributos de evento y sólo enlaces http(s), mailto:, tel: o #. Todo el texto del
 // comprador va escapado: es contenido de afuera.
 
-import { PASOS_DEL_ONBOARDING, todasLasPreguntas, type Pregunta } from './formulario.ts';
+import type { Pregunta } from './formulario.ts';
+import { pasosDe, preguntasDe, type Plantilla } from './plantillas.ts';
 import { normalizarNumero, type Respuestas } from './respuestas.ts';
 
 export type EstadoDelPunto = 'definido' | 'parcial' | 'pendiente';
@@ -68,6 +69,8 @@ export interface EntradaDeLaFicha2 {
   fecha: Date;
   /** Las preguntas que la empresa sacó de su Welcome (149). */
   ocultas?: readonly string[];
+  /** Con qué preguntas se llenó (157). */
+  plantilla?: Plantilla;
 }
 
 // ── Leer las respuestas ────────────────────────────────────────────────────────────────────────────────────────────
@@ -80,12 +83,6 @@ const RELLENO_DESDE = 10;
 /** El mismo texto en tantas respuestas largas (o más) es relleno («Carlos» en todas). */
 const TEXTOS_DE_RELLENO = 3;
 
-const PREGUNTAS = todasLasPreguntas();
-/** Objetos congelados y no `Map`/`Set` en el nivel superior: el servidor no memoriza nada (ADR-0703, prueba 70). */
-const POR_CLAVE: Readonly<Record<string, Pregunta>> = Object.freeze(Object.fromEntries(PREGUNTAS.map((p) => [p.clave, p])));
-/** Sólo las largas: las cortas repiten de verdad (la ciudad en «País y ciudad», la zona y el mercado). */
-const CLAVES_LARGAS = PREGUNTAS.filter((p) => p.tipo === 'texto_largo').map((p) => p.clave);
-const CLAVES_NUMERICAS = PREGUNTAS.filter((p) => p.tipo === 'numero').map((p) => p.clave);
 /** Los datos de contacto no se comparan contra el nombre ni la empresa (son el nombre y la empresa). */
 const NO_SE_COMPARAN: readonly string[] = Object.freeze(['nombre', 'empresa', 'email', 'telefono', 'sitio_web', 'pais_ciudad']);
 
@@ -119,18 +116,22 @@ class Lector {
   private readonly r: Respuestas;
   private readonly ocultas: readonly string[];
 
-  constructor(r: Respuestas, ocultas: readonly string[] = []) {
+  constructor(r: Respuestas, ocultas: readonly string[], plantilla: Plantilla) {
     this.r = r;
     this.ocultas = ocultas;
+    const preguntas = preguntasDe(plantilla);
+    const numericas = preguntas.filter((p) => p.tipo === 'numero').map((p) => p.clave);
+    // Sólo las largas: las cortas repiten de verdad (la ciudad en «País y ciudad», la zona y el mercado).
+    const largas = preguntas.filter((p) => p.tipo === 'texto_largo').map((p) => p.clave);
     const veces = new Map<number, number>();
-    for (const clave of CLAVES_NUMERICAS) {
+    for (const clave of numericas) {
       const n = numeroCrudo(r, clave);
       if (n !== null && n >= RELLENO_DESDE) veces.set(n, (veces.get(n) ?? 0) + 1);
     }
     this.relleno = new Set([...veces].filter(([, k]) => k >= REPETICIONES_DE_RELLENO).map(([n]) => n));
 
     const textos = new Map<string, number>();
-    for (const clave of CLAVES_LARGAS) {
+    for (const clave of largas) {
       const t = minusculas(crudo(r, clave));
       if (t !== '') textos.set(t, (textos.get(t) ?? 0) + 1);
     }
@@ -547,13 +548,74 @@ export const PUNTOS_DE_LA_FICHA: readonly DefinicionDelPunto[] = [
   },
 ];
 
+/** Los 3 puntos de Foundations que cambian en la plantilla de negocios: no se le pregunta por nicho ni por qué sistema de IA
+ *  va a ofrecer, sino a quién le vende, contra quién compite y qué servicio quiere impulsar. */
+const FOUNDATIONS_DE_NEGOCIOS: readonly DefinicionDelPunto[] = [
+  {
+    fase: 'Foundations',
+    nombre: 'Cliente ideal (ICP)',
+    claves: ['nicho_detalle', 'brief_tipo_cliente', 'nicho_descartes', 'mercado_ciudad', 'mercado_pais'],
+    base: ['nicho_detalle'],
+    regla: (l) => {
+      const detalle = l.util('nicho_detalle');
+      const tipo = l.opcion('brief_tipo_cliente');
+      const evita = l.util('nicho_descartes');
+      const mercado = juntar(l.util('mercado_ciudad'), l.util('mercado_pais'));
+      const det = juntar(tipo && `Le vende ${tipo.toLocaleLowerCase('es')}`, mercado && `Mercado: ${recortar(mercado, 100)}`, evita && `Evita: ${recortar(evita, 100)}`) || null;
+      if (palabras(detalle) >= 6) return { estado: 'definido', valor: recortar(detalle, 140), detalle: det };
+      if (detalle) return { estado: 'parcial', valor: recortar(detalle, 140), detalle: juntar('Falta bajar el perfil del comprador', det) };
+      return { estado: 'pendiente', valor: null, detalle: det };
+    },
+  },
+  {
+    fase: 'Foundations',
+    nombre: 'Ventaja y competencia',
+    claves: ['brief_diferencia', 'brief_competidores'],
+    regla: (l) => {
+      const ventaja = l.util('brief_diferencia');
+      const competidores = l.util('brief_competidores');
+      const det = competidores ? `Compite con: ${recortar(competidores, 140)}` : null;
+      if (ventaja && (competidores || l.noSePregunta('brief_competidores'))) return { estado: 'definido', valor: recortar(ventaja, 160), detalle: det };
+      if (ventaja) return { estado: 'parcial', valor: recortar(ventaja, 160), detalle: 'No nombró competidores' };
+      if (competidores && l.noSePregunta('brief_diferencia')) return { estado: 'definido', valor: recortar(competidores, 160) };
+      if (competidores) return { estado: 'parcial', valor: 'Sin decir por qué lo eligen', detalle: det };
+      return { estado: 'pendiente', valor: null };
+    },
+  },
+  {
+    fase: 'Foundations',
+    nombre: 'Servicio estrella',
+    claves: ['brief_servicio_estrella', 'brief_precio_estrella', 'brief_promocion', 'brief_que_vendes'],
+    base: ['brief_servicio_estrella'],
+    regla: (l) => {
+      const servicio = l.util('brief_servicio_estrella');
+      const precio = l.numero('brief_precio_estrella');
+      const promocion = l.util('brief_promocion');
+      const vende = l.util('brief_que_vendes');
+      const conPrecio = precio !== null && precio > 0;
+      const det = juntar(conPrecio && `Precio: ${dinero(precio, l.moneda)}`, promocion && `Para clientes nuevos: ${recortar(promocion, 120)}`) || null;
+      if (servicio && (conPrecio || l.noSePregunta('brief_precio_estrella'))) return { estado: 'definido', valor: recortar(servicio, 140), detalle: det };
+      if (servicio) return { estado: 'parcial', valor: recortar(servicio, 140), detalle: juntar('Sin precio', det, relleno(l, 'brief_precio_estrella')) };
+      if (vende) return { estado: 'parcial', valor: recortar(vende, 140), detalle: 'No eligió qué servicio impulsar' };
+      return { estado: 'pendiente', valor: null };
+    },
+  },
+];
+
+const CAMBIAN_EN_NEGOCIOS: readonly string[] = ['Nicho y segmento', 'Cliente ideal (ICP)', 'Oferta'];
+
+/** Los puntos de una plantilla: 17 en las dos. */
+export function puntosDe(plantilla: Plantilla): readonly DefinicionDelPunto[] {
+  return plantilla === 'original' ? PUNTOS_DE_LA_FICHA : [...FOUNDATIONS_DE_NEGOCIOS, ...PUNTOS_DE_LA_FICHA.filter((p) => !CAMBIAN_EN_NEGOCIOS.includes(p.nombre))];
+}
+
 /** Cuántos definidos necesita una fase para darla por cubierta: el 80 % de sus puntos (3 de 3, 4 de 4). */
 export const cubierta = (puntos: number) => Math.ceil(puntos * 0.8);
 
 /** Los 17 puntos con su estado y la fase sugerida, por reglas fijas. Sin los que la empresa no pregunta. */
-export function evaluarFicha2(respuestas: Respuestas, ocultas: readonly string[] = []): EvaluacionDeLaFicha2 {
-  const l = new Lector(respuestas ?? {}, ocultas);
-  const puntos: PuntoDeLaFicha[] = PUNTOS_DE_LA_FICHA.filter((p) => !(p.base ?? p.claves).every((c) => l.noSePregunta(c))).map((p) => {
+export function evaluarFicha2(respuestas: Respuestas, ocultas: readonly string[] = [], plantilla: Plantilla = 'original'): EvaluacionDeLaFicha2 {
+  const l = new Lector(respuestas ?? {}, ocultas, plantilla);
+  const puntos: PuntoDeLaFicha[] = puntosDe(plantilla).filter((p) => !(p.base ?? p.claves).every((c) => l.noSePregunta(c))).map((p) => {
     const r = p.regla(l);
     return {
       fase: p.fase,
@@ -752,9 +814,9 @@ function visible(p: Pregunta, r: Respuestas): boolean {
 }
 
 /** Las respuestas tal cual, con sus preguntas, por paso (como la ficha de F1, que esta reemplaza). */
-function respuestasLiterales(r: Respuestas, moneda: string, l: Lector): string {
+function respuestasLiterales(r: Respuestas, moneda: string, l: Lector, plantilla: Plantilla): string {
   const etiquetaDeMoneda = moneda || 'la moneda indicada';
-  return PASOS_DEL_ONBOARDING.map((paso) => {
+  return pasosDe(plantilla).map((paso) => {
     const filas = paso.preguntas
       .filter((p) => visible(p, r) && !l.noSePregunta(p.clave))
       .map((p) => {
@@ -768,14 +830,15 @@ function respuestasLiterales(r: Respuestas, moneda: string, l: Lector): string {
 }
 
 /**
- * La ficha de cliente 2, armada por reglas a partir de las 51 respuestas del onboarding: un HTML completo, con la marca
+ * La ficha de cliente 2, armada por reglas a partir de las respuestas del onboarding: un HTML completo, con la marca
  * de la empresa que vende. Pura: la misma entrada da el mismo documento.
  */
 export function fichaDeCliente2PorReglas(entrada: EntradaDeLaFicha2): string {
   const r = entrada.respuestas ?? {};
   const ocultas = entrada.ocultas ?? [];
-  const l = new Lector(r, ocultas);
-  const ev = evaluarFicha2(r, ocultas);
+  const plantilla = entrada.plantilla ?? 'original';
+  const l = new Lector(r, ocultas, plantilla);
+  const ev = evaluarFicha2(r, ocultas, plantilla);
   const sinPreguntar = (...claves: string[]) => claves.every((c) => l.noSePregunta(c));
   const vendedora = entrada.empresaVendedora.trim() || 'Tu equipo';
   const nombre = l.texto('nombre');
@@ -801,12 +864,12 @@ export function fichaDeCliente2PorReglas(entrada: EntradaDeLaFicha2): string {
 
   // Su negocio: 6 líneas.
   const leVende =
-    (l.opcion('nicho_modo') === 'Sí, tengo uno' && l.util('nicho_detalle')) ||
+    ((plantilla === 'negocios' || l.opcion('nicho_modo') === 'Sí, tengo uno') && l.util('nicho_detalle')) ||
     l.util('nicho_candidatos') ||
     l.lista('nicho_categorias_interes').join(', ');
   const rubro = l.opcion('brief_rubro');
   const compra = l.opcion('brief_como_compra');
-  const promete = l.util('brief_que_vendes') || l.opcion('oferta_tipo');
+  const promete = l.util('brief_que_vendes') || l.opcion('oferta_tipo') || l.util('brief_servicio_estrella');
   const ticket = l.numero('brief_ticket_entrada');
   const valorCliente = l.numero('brief_valor_cliente');
   const lineaTicket = juntar(
@@ -888,14 +951,15 @@ export function fichaDeCliente2PorReglas(entrada: EntradaDeLaFicha2): string {
     `</div>\n` +
     `<div class="playbook">${playbook}</div>\n` +
     `<details class="caja literal" id="respuestas-del-onboarding"><summary>Las respuestas del onboarding, tal cual</summary>` +
-    `${respuestasLiterales(r, m, l)}</details>\n` +
+    `${respuestasLiterales(r, m, l, plantilla)}</details>\n` +
     `<div class="pie"><span>${escapar(vendedora)} · Ficha de cliente 2 · armada por reglas</span><span>${escapar(entrada.fecha.toISOString())}</span></div>\n` +
     `</div></body></html>\n`
   );
 }
 
 /** Para las pruebas y la documentación: qué preguntas usa cada punto. */
-export function preguntasDelPunto(nombre: string): readonly Pregunta[] {
-  const p = PUNTOS_DE_LA_FICHA.find((x) => x.nombre === nombre);
-  return p ? p.claves.map((c) => (Object.hasOwn(POR_CLAVE, c) ? POR_CLAVE[c] : undefined)).filter((x): x is Pregunta => !!x) : [];
+export function preguntasDelPunto(nombre: string, plantilla: Plantilla = 'original'): readonly Pregunta[] {
+  const p = puntosDe(plantilla).find((x) => x.nombre === nombre);
+  const preguntas = preguntasDe(plantilla);
+  return p ? p.claves.map((c) => preguntas.find((q) => q.clave === c)).filter((x): x is Pregunta => !!x) : [];
 }

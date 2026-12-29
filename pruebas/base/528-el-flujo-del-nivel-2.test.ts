@@ -289,11 +289,10 @@ test('el flujo feliz de una empresa: SA → Fathom → Coach → Brief → onboa
       brief_leads_mes: '40',
       brief_clientes_nuevos_mes: '6',
       brief_meta_facturacion: '30000',
-      nicho_modo: 'Sí, tengo uno',
       nicho_detalle: 'Clínicas dentales de implantes',
       mercado_pais: 'Perú',
       mercado_ciudad: 'Lima',
-      oferta_tipo: 'Un sistema de captación, respuesta y agendamiento con IA con tu marca',
+      sitio_web: '@negocio.de.prueba', brief_tipo_cliente: 'A empresas', brief_servicio_estrella: 'Cursos para empresas',
     },
   };
   const ro = await enviarWelcome(conSesion('POST', envio));

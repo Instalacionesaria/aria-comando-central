@@ -273,7 +273,8 @@ test('lo que el Brief puede deducir es lo mismo que se ofrece, y sus reglas lo n
   assert.deepEqual(SE_DEDUCEN.map((c) => CLAVE_DE_LA_SKILL[c]), [...SE_PUEDEN_DEDUCIR].sort((a, b) => SE_DEDUCEN.findIndex((c) => CLAVE_DE_LA_SKILL[c] === a) - SE_DEDUCEN.findIndex((c) => CLAVE_DE_LA_SKILL[c] === b)));
   assert.equal(new Set(SE_PUEDEN_DEDUCIR).size, SE_DEDUCEN.length);
   for (const c of SE_PUEDEN_DEDUCIR) assert.ok(todasLasPreguntas().some((p) => p.clave === c), `${c} no es una pregunta`);
-  const reglas = reglasDeLaEmpresa('brief', { esDeLaPrincipal: false });
+  // Las de ARIA. Las de una empresa, con su plantilla: la 540.
+  const reglas = reglasDeLaEmpresa('brief', { esDeLaPrincipal: true });
   assert.ok(reglas.includes(SE_DEDUCEN.join(', ')));
   assert.match(reglas, /data-origen="deducido"/);
   assert.doesNotMatch(reglasDeLaEmpresa('research', { esDeLaPrincipal: false }), /deducido/);

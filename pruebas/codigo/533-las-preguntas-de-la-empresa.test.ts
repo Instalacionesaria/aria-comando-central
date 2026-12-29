@@ -150,8 +150,8 @@ test('el Brief sabe qué filas sacar y con qué palabras; sin ajustes no recibe 
   assert.equal(reglasDelBriefPara({}), '');
   const t = reglasDelBriefPara(buenos({ brief_valor_cliente: { oculta: true }, brief_tamano_equipo: { etiqueta: '¿Cuántos trabajadores tienes?' }, brief_crm: { oculta: true, etiqueta: '¿Dónde anotas?' } }));
   assert.match(t, /NO hace estas preguntas.*brief_valor_cliente \(«[^»]+»\)/);
-  assert.match(t, /Quedan 49 preguntas/);
-  assert.match(t, /brief_tamano_equipo \(«Personas en tu equipo[^»]*»\) → «¿Cuántos trabajadores tienes\?»/);
+  assert.match(t, /Quedan 48 preguntas/);
+  assert.match(t, /brief_tamano_equipo \(«¿Cuántas personas trabajan contigo\?»\) → «¿Cuántos trabajadores tienes\?»/);
   assert.doesNotMatch(t, /¿Dónde anotas/, 'una oculta no necesita su texto');
   assert.doesNotMatch(t, /[<>]/);
 });

@@ -32,7 +32,7 @@ import { DOMINIO, leerRespuesta, pedirComo, sesionDe } from '../apoyo/closer.ts'
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 import { COOKIE_SESION } from '../../lib/autorizacion/cookie.ts';
 import { tokenDelOnboarding } from '../../lib/onboarding/token.ts';
-import { PASOS_DEL_ONBOARDING } from '../../lib/onboarding/formulario.ts';
+import { pasosDe } from '../../lib/onboarding/plantillas.ts';
 import { POST as activarRuta } from '../../app/api/welcome/activar/[token]/route.ts';
 import { GET as abrirWelcome, POST as enviarWelcome, PUT as guardarWelcome } from '../../app/api/welcome/route.ts';
 import { GET as sesionRuta } from '../../app/api/auth/sesion/route.ts';
@@ -157,11 +157,10 @@ function completas(empresaDelLead: string): Record<string, unknown> {
     brief_leads_mes: '10',
     brief_clientes_nuevos_mes: '2',
     brief_meta_facturacion: '10000',
-    nicho_modo: 'Sí, tengo uno',
     nicho_detalle: 'Academias de idiomas corporativas',
     mercado_pais: 'Perú',
     mercado_ciudad: 'Lima',
-    oferta_tipo: 'Un sistema de captación, respuesta y agendamiento con IA con tu marca',
+    sitio_web: '@negocio.de.prueba', brief_tipo_cliente: 'A empresas', brief_servicio_estrella: 'Cursos para empresas',
   };
 }
 
@@ -278,7 +277,7 @@ test('nadie ve ni escribe el Welcome ajeno: el destino sale del vínculo, no del
 });
 
 test('el prerrelleno sale de la ficha 1 y del contacto; el borrador manda y un paso confirmado no vuelve', async () => {
-  const pasoDe = (clave: string) => PASOS_DEL_ONBOARDING.findIndex((p) => p.preguntas.some((q) => q.clave === clave));
+  const pasoDe = (clave: string) => pasosDe('negocios').findIndex((p) => p.preguntas.some((q) => q.clave === clave));
   const antes = await leerRespuesta<Record<string, any>>(await abrirWelcome(welcome(sesiones.a1)));
   assert.equal(antes.estado, 200);
   assert.equal(antes.cuerpo.prerelleno.brief_rubro, 'Educación', 'no se ofreció la fila marcada de la ficha 1');
@@ -304,9 +303,7 @@ test('el prerrelleno sale de la ficha 1 y del contacto; el borrador manda y un p
   assert.ok(despues.cuerpo.prerelleno.email, 'el paso del correo no se confirmó y dejó de ofrecerse');
 });
 
-test('el prerrelleno ofrece el nicho de la ficha 1 aunque «¿Ya sabes a qué nicho…?» venga por responder', async () => {
-  // La ficha 1 de A2: la condición en `falta` y el nicho con su dato. El nicho se ofrece; el formulario lo muestra cuando
-  // el comprador elige «Sí, tengo uno» (y el envío lo vuelve a limpiar con lo que eligió).
+test('una ficha 1 de antes, con las preguntas de ARIA: su nicho se ofrece como cliente ideal, y lo que ya no se pregunta no', async () => {
   await admin.query(
     `insert into negocio.respuestas_de_los_agentes (org_id, cuenta_id, contacto_id, brief_ficha_de_cliente_1) values ($1, $2, $3, $4)`,
     [
@@ -324,7 +321,7 @@ test('el prerrelleno ofrece el nicho de la ficha 1 aunque «¿Ya sabes a qué ni
     const r = await leerRespuesta<Record<string, any>>(await abrirWelcome(welcome(sesiones.a2)));
     assert.equal(r.estado, 200);
     assert.equal(r.cuerpo.prerelleno.nicho_detalle, 'Clínicas dentales con 2 sedes en Lima', 'el nicho de la llamada se perdió en silencio');
-    assert.equal(r.cuerpo.prerelleno.nicho_candidatos, 'Gimnasios boutique; spas');
+    assert.equal(r.cuerpo.prerelleno.nicho_candidatos, undefined, 'se ofreció una pregunta que su formulario no tiene');
     assert.equal(r.cuerpo.prerelleno.nicho_modo, undefined, 'se ofreció una respuesta que la ficha no tenía');
   } finally {
     await admin.query(`delete from negocio.respuestas_de_los_agentes where contacto_id = $1`, [leads.a2]);

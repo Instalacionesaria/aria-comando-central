@@ -14,7 +14,7 @@
 // ese contexto, y la RLS sólo deja ver el lead de esa cuenta.
 
 import type { Trx } from '../datos/capa.ts';
-import { todasLasPreguntas } from './formulario.ts';
+import { preguntasDe, type Plantilla } from './plantillas.ts';
 import { leerLaFicha1 } from './prerelleno.ts';
 import { limpiar, type Respuestas } from './respuestas.ts';
 import type { DestinoDelOnboarding } from './token.ts';
@@ -27,13 +27,13 @@ import type { DestinoDelOnboarding } from './token.ts';
  * venderle?» venía «Por responder». Lo que la condición prerrellenada oculta ya lo descartó `prerellenoDeLaFicha1`; lo
  * demás se ofrece, y el formulario lo muestra u oculta según lo que elija el comprador (el envío vuelve a limpiar).
  */
-function limpioPorSeparado(juntas: Record<string, unknown>): Respuestas {
+function limpioPorSeparado(juntas: Record<string, unknown>, plantilla: Plantilla): Respuestas {
   const fuera: Respuestas = {};
-  for (const p of todasLasPreguntas()) {
+  for (const p of preguntasDe(plantilla)) {
     if (juntas[p.clave] === undefined) continue;
     const entrada: Record<string, unknown> = { [p.clave]: juntas[p.clave] };
     if (p.visibleSi?.es) entrada[p.visibleSi.clave] = p.visibleSi.valor;
-    const v = limpiar(entrada)[p.clave];
+    const v = limpiar(entrada, [], plantilla)[p.clave];
     if (v !== undefined) fuera[p.clave] = v;
   }
   return fuera;
@@ -41,7 +41,7 @@ function limpioPorSeparado(juntas: Record<string, unknown>): Respuestas {
 
 /** El prerrelleno del lead: las claves de `formulario.ts`, cada una limpia (lo mismo que aceptaría el envío), y cuáles
  *  dedujo el Brief. */
-export async function leerPrerrelleno(db: Trx, d: DestinoDelOnboarding): Promise<{ respuestas: Respuestas; deducidas: string[] }> {
+export async function leerPrerrelleno(db: Trx, d: DestinoDelOnboarding, plantilla: Plantilla): Promise<{ respuestas: Respuestas; deducidas: string[] }> {
   const lead = await db
     .selectFrom('contactos')
     .select(['nombre', 'email', 'telefono'])
@@ -54,7 +54,7 @@ export async function leerPrerrelleno(db: Trx, d: DestinoDelOnboarding): Promise
     .where('contacto_id', '=', d.contactoId)
     .executeTakeFirst();
   const html = fila?.brief_ficha_de_cliente_1 ?? '';
-  const { respuestas: deLaFicha, deducidas } = leerLaFicha1(html);
+  const { respuestas: deLaFicha, deducidas } = leerLaFicha1(html, plantilla);
   // El contacto completa lo que la ficha no trae, y la ficha manda en lo demás (el nombre que se confirmó en la llamada).
   // El correo y el teléfono son sólo del contacto: la ficha nunca los trae (`prerelleno.ts` los descarta).
   const delContacto: Record<string, string> = {};
@@ -63,6 +63,6 @@ export async function leerPrerrelleno(db: Trx, d: DestinoDelOnboarding): Promise
   const juntas: Record<string, unknown> = { ...delContacto, ...ficha };
   if (lead.email) juntas.email = lead.email;
   if (lead.telefono) juntas.telefono = lead.telefono;
-  const respuestas = limpioPorSeparado(juntas);
+  const respuestas = limpioPorSeparado(juntas, plantilla);
   return { respuestas, deducidas: deducidas.filter((c) => respuestas[c] !== undefined) };
 }

@@ -141,7 +141,7 @@ async function leadDelToken(token: string): Promise<Lead | null> {
   const lead = await conOrganizacion(ambitoDeUnCliente(d.orgId, d.cuentaId), async () => {
     const f = await datos().selectFrom('contactos').select(['nombre', 'email']).where('id', '=', d.contactoId).executeTakeFirst();
     if (!f) return null;
-    const negocio = v.esPrincipal ? (await leerPrerrelleno(datos(), d)).respuestas.empresa : undefined;
+    const negocio = v.esPrincipal ? (await leerPrerrelleno(datos(), d, 'original')).respuestas.empresa : undefined;
     return { ...f, negocio: typeof negocio === 'string' ? negocio : null };
   });
   if (!lead) return null;
