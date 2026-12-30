@@ -1003,7 +1003,8 @@
   font-size: 10px;
   color: var(--txt-faint);
 }
-.nb-engranaje {
+.nb-engranaje,
+.nb-tema {
   width: 28px;
   height: 28px;
   flex: 0 0 auto;
@@ -1018,11 +1019,13 @@
   transition: background .15s ease, color .15s ease;
 }
 .nb-engranaje:hover,
+.nb-tema:hover,
 .menu-wrap.open .nb-engranaje {
   color: var(--txt);
   background: rgb(var(--c-nube) / .06);
 }
-.nb-engranaje svg {
+.nb-engranaje svg,
+.nb-tema svg {
   width: 17px;
   height: 17px;
   fill: none;

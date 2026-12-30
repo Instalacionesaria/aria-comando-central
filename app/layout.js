@@ -1,6 +1,6 @@
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
-import { TEMA, temaCss } from './tema.ts';
+import { GUION_DE_ARRANQUE, TEMA_POR_OMISION, temaCss } from './tema.ts';
 
 /* Las letras del brandbook v2, para toda la aplicación (`NE-24`). Reemplazan a Inter e IBM Plex Mono.
 
@@ -34,20 +34,25 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    /* El tema lo sirve el servidor, fijo, y nadie lo cambia después: la aplicación es sólo oscura
-       (`NE-23`, ver `app/tema.ts`). Antes este elemento salía con el valor por omisión y un guion en
-       el `<head>` lo corregía con la copia del navegador antes del primer pintado; sin nada que
-       corregir, el guion se fue, y con él el `suppressHydrationWarning` que su escritura obligaba. */
+    /* El servidor sirve el tema por omisión —la preferencia vive en la base, y todavía no sabe quién
+       pide—, y el guion del `<head>` lo corrige con la copia del navegador antes del primer pintado
+       (`app/tema.ts`). `suppressHydrationWarning` es por eso: el guion toca este elemento antes de que
+       React hidrate. Vale sólo para él, que no lleva datos de nadie. */
     <html
       lang="es"
-      data-tema={TEMA}
+      data-tema={TEMA_POR_OMISION}
       /* El mismo tema con el nombre del brandbook. Ver `temaCss`. */
-      data-theme={temaCss(TEMA)}
+      data-theme={temaCss(TEMA_POR_OMISION)}
       /* Y el lienzo del navegador, para que los controles nativos —barras de desplazamiento,
          campos, el fondo del sobredesplazamiento— acompañen. */
-      style={{ colorScheme: temaCss(TEMA) }}
+      style={{ colorScheme: temaCss(TEMA_POR_OMISION) }}
       className={`${geist.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
     >
+      <head>
+        {/* Síncrono y en el `<head>`: es el único momento en que se le gana al primer cuadro. Es una constante. */}
+        <script dangerouslySetInnerHTML={{ __html: GUION_DE_ARRANQUE }} />
+      </head>
       <body>
         {children}
         {/* `<aria-mascot>` del brandbook: se registra UNA sola vez en toda la aplicación. El guion

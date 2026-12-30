@@ -47,6 +47,7 @@ interface Sesion {
   restringido?: boolean;
   usuarioNombre?: string;
   usuarioId?: string;
+  tema?: DatosDeSesion['tema'];
   puedeCambiarDeEmpresa?: boolean;
   puedeConfigurarComisiones?: boolean;
   puedeBorrarPersonas?: boolean;
@@ -114,6 +115,8 @@ export default function Guardia({ children }: { children: React.ReactNode }) {
         restringido: r.datos.restringido ?? true,
         usuarioNombre: r.datos.usuarioNombre ?? '',
         usuarioId: r.datos.usuarioId ?? '',
+        // `oscuro` ante la duda, que es el de siempre.
+        tema: r.datos.tema === 'claro' ? 'claro' : 'oscuro',
         // `false` ante la duda: sin saberlo, NO se ofrece el conmutador.
         puedeCambiarDeEmpresa: r.datos.puedeCambiarDeEmpresa ?? false,
         // Ídem: sin saberlo, no se ofrece el botón de los porcentajes.

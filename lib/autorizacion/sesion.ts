@@ -68,12 +68,10 @@ export interface Contexto {
    */
   usuarioNombre: string;
   /**
-   * El tema que eligió esta persona: `'oscuro'` o `'claro'`. **Dormido** desde la nueva estructura
+   * El tema que eligió esta persona: `'oscuro'` o `'claro'` (`app/tema.ts`).
    *
-   * (`NE-23`): la aplicación es sólo oscura, la ruta de sesión lo sigue mandando y la pantalla no lo
-   * lee (ver `app/tema.ts`). Viajaba con la sesión, y no en una petición aparte, por el mismo motivo
-   * que el menú: la misma respuesta que ya se pide no costaba un viaje más ni podía quedar vieja
-   * respecto del resto.
+   * Viaja con la sesión, y no en una petición aparte, por el mismo motivo que el menú: la misma
+   * respuesta que ya se pide no cuesta un viaje más ni puede quedar vieja respecto del resto.
    */
   tema: Tema;
   estado: EstadoSesion;

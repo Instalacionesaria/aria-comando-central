@@ -304,126 +304,91 @@
   --hair: none;
 }
 
-/* ── CLARO ───────────────────────────────────────────────────────────────────
-   DORMIDO desde `NE-23`: la aplicación es sólo oscura y este bloque no se aplica. Conserva la paleta
-   clara de ANTES de la marca v2 —se le pondrán los valores claros del brandbook el día que un
-   documento imprimible lo use—, y sus comentarios comparan contra el oscuro de antes, no contra el
-   de ahora. Lo que sigue lo explica tal como se pensó.
+/* ── CLARO: LA MISMA MARCA, SOBRE BLANCO ──────────────────────────────────────
+   Volvió el 2026-12-29, a pedido del usuario, con su botón al lado del engranaje (`components/BotonDeTema.jsx`). Entre
+   `NE-23` (2026-10-01) y esa fecha este bloque estuvo dormido con la paleta anterior a la marca; ahora lleva los valores
+   claros del Brandbook v2 (`brand/tokens.json`, `light`). Los que no son de la marca están anotados.
 
-   No es «el oscuro con los fondos invertidos». Cuatro cosas cambian de naturaleza, y saltearse
-   cualquiera es lo que produce esos temas claros que parecen rotos:
+   No es «el oscuro con los fondos invertidos». Cuatro cosas cambian de naturaleza:
 
-   1 · **`--c-nube` se da vuelta.** Ver el encabezado. Es el cambio que más se nota.
-   2 · **`--c-brillo` se da vuelta.** En oscuro el filo superior de una superficie se hace con
-       blanco; en claro el blanco no separa nada y pasa a ser un gris pizarra.
+   1 · **`--c-nube` se da vuelta.** Ver el encabezado: sobre blanco, lo que separa una superficie es OSCURECER.
+   2 · **`--c-brillo` se da vuelta**, por lo mismo.
+   3 · **Los colores de señal se oscurecen**, y sus canales con ellos: un fondo tenue es del color de su texto.
+   4 · **Los compañeros de contraste se dan vuelta**: el acento es oscuro, así que encima va blanco.
 
-       `--c-sombra` NO se redefine: se queda en el `0 0 0` de `aios.css` para los dos temas. Y eso
-       es correcto, aunque la versión anterior de este comentario dijera que los dos «intercambian
-       su papel»: una sombra negra más suave es lo que hacían las OPACIDADES de `--sh-*`, no el
-       canal. Hoy ni eso, porque los `--sh-*` valen `none`. Donde `--c-sombra` sigue vivo es en los
-       velos sobre media, que son negros en los dos temas — ver el bloque de acá abajo.
-   3 · **Los colores de señal se oscurecen.** `#35e0d2` sobre blanco da 1,6:1 y `#4ade80` da 1,7:1:
-       como texto son ilegibles. Se bajan a la versión que pasa 4,5:1, y sus CANALES bajan con
-       ellos, así que los fondos tenues siguen siendo del mismo color que su texto.
-   4 · **La jerarquía de grises se recalcula.** `--txt-faint` es el más apagado de los tres y aun así
-       tiene que pasar 4,5:1 — en oscuro no lo hacía (2,6:1, su techo matemático era 2,79:1), y acá
-       no hay excusa para repetirlo. */
+   El mapa: página → `bg-alt`; tarjetas, menús y cajones → `bg`; hundidos → `surface-raised`; lo marcado → `surface-active`; textos → `ink`, `ink-2`,
+   `ink-3`. El piso de contraste es 4,5:1 sobre el propio tinte de cada color, que es más
+   exigente que sobre el blanco: por eso el acento, el dorado, el coral y el `ink-3` bajan un escalón de los de la marca
+   (#0b6f93, #8a6a12, #c8102e y #5b6576: el acento da 4,3:1 ahí, y el dorado 4,2:1). */
 :root[data-tema='claro'] {
-  --bg:            #f2f4f8;
-  --bg-sunk:       #e9edf3;
+  --bg:            #f6f7f9;
+  --bg-sunk:       #f1f3f6;
   --bg-panel:      #ffffff;
   --bg-raise:      #ffffff;
-  --bg-float:      #f6f8fb;
-  --bg-hondo:      #eef1f6;
-  --bg-fondo:      #e7ebf2;
+  --bg-float:      #e9edf2;
+  --bg-hondo:      #f6f7f9;
+  --bg-fondo:      #f6f7f9;
   --bg-cajon:      #ffffff;
   --bg-flota:      #ffffff;
 
-  /* Las superficies como canales: en claro son casi blancas, así que los degradados con opacidad
-     que en oscuro oscurecían, acá aclaran. */
-  --c-velo:    100 116 139;
-  --c-base:    242 244 248;
-  --c-hondo:   233 237 243;
-  --c-hundido: 233 237 243;
+  /* El velo de los cajones oscurece en los dos temas: acá con la tinta de la marca y no con negro puro. */
+  --c-velo:     61  70  84;
+  --c-base:    255 255 255;
+  --c-hondo:   255 255 255;
+  --c-hundido: 246 247 249;
   --c-panel:   255 255 255;
-  --c-alto:    255 255 255;
+  --c-alto:    246 247 249;
 
-  /* EL CAMBIO CENTRAL: el gris-azul se vuelve pizarra oscuro. Sobre blanco, lo que separa una
-     superficie de la de atrás es OSCURECER, no aclarar. */
-  /* Mismo movimiento que en oscuro y por el mismo motivo —la línea quedó sola—, sólo que acá va
-     para el otro lado: sobre blanco, separar es OSCURECER. Y acá pesa más todavía, porque el tema
-     claro apila blanco sobre blanco: `--bg-panel` y `--bg-raise` son los dos `#ffffff`, así que
-     entre una tarjeta y la de atrás no hay escalón de fondo. La línea es literalmente la única
-     señal que queda. */
+  /* La línea es el `ring` de la marca y no su `line` (#e3e7ed): acá se apila blanco sobre casi blanco, y el borde es la
+     única señal entre una tarjeta y la página. `--line-strong` no es de la marca, por lo mismo que en oscuro: su
+     `line-strong` (#cdd3dc) da 1,5:1 y el borde de un menú o de un campo tiene que leerse solo. */
   --c-nube:     22  32  48;
-  --line:        rgb(22 32 48 / 0.19);
-  --line-strong: rgb(22 32 48 / 0.34);
-  /* El borde de un campo habilitado, a 3:1 (ver el tema oscuro): el `ink-4` claro de la marca, el mismo valor
-     que el `ink-3` oscuro. 3,17:1 contra `--bg` y 3,49:1 contra el blanco de `--bg-raise`. */
+  --line:        #dde2e9;
+  --line-strong: #b7c0cc;
+  /* El `ink-4` claro de la marca: 3,49:1 contra el blanco. */
   --line-control: #7f8a9b;
 
-  --txt:           #060b14;
-  --c-txt:         6  11  20;
-  /* La rampa se corrió un escalón más oscura después de barrer TODAS las vistas y no sólo la que
-     estaba abierta. El patrón era siempre el mismo: `--txt-faint` sobre un TINTE de color. Un tinte
-     sobre blanco aclara el sustrato, así que el mismo gris que pasa sobre el panel liso no pasa
-     sobre una píldora. Los dos conservan un escalón visible entre sí. */
-  --txt-dim:       #2d3a4e;
-  /* Medido en pantalla, no elegido a ojo: con `#64748b` el rótulo «activo» sobre su fondo teñido
-     daba 4,32:1 y el acento 4,26:1. Los dos por debajo del 4,5:1, y por poco — que es la forma en
-     que un tema claro se cuela con texto ilegible sin que nadie lo note. */
-  --txt-faint:     #3e4b62;
+  --txt:           #04060a;
+  --c-txt:         4   6  10;
+  --txt-dim:       #3d4654;
+  --txt-faint:     #566071;
 
-  /* Los seis de señal bajan un escalón más, por lo mismo que subieron en oscuro: se pidió que
-     resalten en los DOS temas, y sobre blanco resaltar es oscurecer. Igual que allá, el movimiento
-     va a favor del contraste — cada uno gana contra el blanco. */
-  --accent:        #075c54;
-  --c-acento:      7  92  84;
-  --accent-dim:    rgb(7 92 84 / 0.14);
-  /* Los dos se oscurecieron una vez más después de barrer la pestaña Closer, que el primer barrido
-     no cubría —sólo miraba la pantalla que estaba abierta—: el conteo de las sub-pestañas daba
-     3,65:1 sobre su propio tinte ámbar y los avisos de «falta» 4,27:1. El tinte de un color sobre
-     blanco ACLARA el sustrato, así que el texto necesita ser más oscuro que sobre el panel liso. */
-  --exec:          #5a3f00;
-  --c-exec:       90  63   0;
-  --exec-dim:      rgb(90 63 0 / 0.14);
-  --warn:          #843803;
-  --c-warn:      132  56   3;
-  --crit:          #b01c1c;
-  --c-crit:      176  28  28;
-  /* Verde y violeta también: el indicador «▲ 33 %» va sobre su propio tinte verde y daba 3,83:1. */
-  --ok:            #0c5726;
-  --c-ok:         12  87  38;
-  --dev:           #5a1cb8;
-  --c-dev:        90  28 184;
-  --c-violeta:    90  28 184;
+  --accent:        #0a6486;
+  --c-acento:     10 100 134;
+  --accent-dim:    rgb(10 100 134 / 0.12);
+  /* El dinero va en la tinta, como en oscuro va en el blanco (`NE-26`). */
+  --exec:          #04060a;
+  --c-exec:        4   6  10;
+  --exec-dim:      rgb(4 6 10 / 0.08);
+  --warn:          #755808;
+  --c-warn:      117  88   8;
+  --crit:          #b80f2a;
+  --c-crit:      184  15  42;
+  /* La marca no tiene un verde: el de éxito, con el matiz del oscuro. */
+  --ok:            #1d6b37;
+  --c-ok:         29 107  55;
+  --dev:           #5b45c9;
+  --c-dev:        91  69 201;
+  --c-violeta:    91  69 201;
 
-  /* Ídem en claro, y acá se notaba MÁS: fue lo que motivó el pedido. Una sombra pensada para fondo
-     oscuro, puesta sobre blanco, no lee como profundidad — lee como suciedad alrededor de cada
-     tarjeta. Bajarle la opacidad lo atenúa; apagarla lo resuelve. */
+  /* Sin profundidad, como en oscuro. */
   --sh-1: none;
   --sh-2: none;
   --sh-3: none;
   --hair: none;
   --c-brillo:   30  41  59;
 
-  /* Y los compañeros de contraste SE DAN VUELTA. Es el paso que hace la diferencia entre un tema
-     claro y un tema claro con texto invisible: `--accent` acá es un teal oscuro, así que encima va
-     blanco y no el casi-negro del tema oscuro. Y `--sobre-dev` va sobre un tinte PÁLIDO —el violeta
-     al 20 % sobre blanco— así que pasa a ser el color saturado. */
   --sobre-acento:  #ffffff;
   --sobre-lleno:   #ffffff;
-  /* Va sobre el tinte PÁLIDO de su propio color, así que cuando el color se oscurece el tinte
-     también, y el texto encima tiene que bajar con él o el par se junta. */
-  --sobre-dev:     #4a179c;
-  --accent-alto:   #0d857a;
-  --accent-hondo:  #075c54;
+  /* Va sobre el tinte pálido de su propio color. */
+  --sobre-dev:     #4a36ad;
+  --accent-alto:   #0a6486;
+  --accent-hondo:  #0a6486;
 
-  /* Las mismas siete etapas, en su versión que se lee sobre blanco. Cada una es el mismo MATIZ
-     —para que quien cambie de tema siga reconociendo la columna— con la luminancia bajada hasta
-     pasar 4,5:1 sobre su propio tinte, que es el fondo real que tienen debajo. */
-  --etapa-agendado:      #095c55;
-  --c-etapa-agendado:      9  92  85;
+  /* Las mismas etapas, en su versión que se lee sobre blanco: el mismo MATIZ, para que quien cambie de tema siga
+     reconociendo la columna, con la luminancia bajada hasta pasar 4,5:1 sobre su propio tinte. */
+  --etapa-agendado:      #0e5a75;
+  --c-etapa-agendado:     14  90 117;
   --etapa-seguimiento:   #9a4404;
   --c-etapa-seguimiento: 154  68   4;
   --etapa-cierre:        #6b4b00;
@@ -453,15 +418,11 @@
   --c-etapa-vendido:      10 107  74;
 
   --carril-del-arco: rgb(22 32 48 / 0.16);
-  /* El lienzo de «Equipo de inteligencia». El motivo de estos cuatro está en el bloque oscuro,
-     y este es el tema donde el defecto se veía: seis tarjetas negras, con su texto negro. */
+  /* El motivo de estos cuatro está en el bloque oscuro. */
   --nodo-fondo:  #ffffff;
-  --nodo-borde:  rgb(7 92 84 / 0.65);
-  /* El ámbar del núcleo, en su versión que se lee sobre blanco. */
-  --nodo-nucleo-borde: rgb(90 63 0 / 0.6);
-  /* Y el fósforo: el mismo matiz cian, al fondo del pozo. Sobre blanco lo que resalta es lo más
-     oscuro y saturado — un neón sobre blanco no resalta, se pierde. */
-  --fosforo: #044e46;
+  --nodo-borde:  rgb(10 100 134 / 0.65);
+  --nodo-nucleo-borde: rgb(4 6 10 / 0.6);
+  --fosforo: #0a6486;
 }
 
 /* ── LO QUE NINGÚN TOKEN ARREGLA ─────────────────────────────────────────────
@@ -471,8 +432,26 @@
 :root[data-tema='claro'] .md-join {
   /* El botón de «unirse a la sala» tiene su color escrito a mano —texto casi negro sobre cian
      claro— y en tema claro ese cian se pierde contra el panel blanco. */
-  color: #ffffff;
-  background: linear-gradient(180deg, #109b8e, #0d7d72);
+  color: var(--sobre-acento);
+  background: var(--accent);
+}
+
+/* El botón primario termina en el acento al 82 %: sobre negro se oscurece y se sigue leyendo, sobre blanco se aclara y el
+   texto daba 4,15:1. Acá va liso. */
+:root[data-tema='claro'] .fd-btn:not(.sec) {
+  color: var(--sobre-acento);
+  background: var(--accent);
+}
+
+/* El logotipo tiene una versión por fondo. Se cambia acá y no en cada pantalla: el tema puede cambiar sin recargar. */
+:root[data-tema='claro'] .nb-logo,
+:root[data-tema='claro'] .tb-logo {
+  content: url('/brand/assets/logos/aria-wordmark-light.svg');
+}
+
+/* La hoja del prototipo deja el calendario nativo de este campo fijo en oscuro. */
+:root[data-tema='claro'] .acq-range input[type='date'] {
+  color-scheme: light;
 }
 
 :root[data-tema='claro'] .guardia-caja > button {
@@ -515,8 +494,7 @@
 }
 
 /* El pie del menú es una fila, y su primer control —el menú de la persona— ocupa el ancho que
-   sobra. Tuvo al lado el botón de tema hasta que la aplicación quedó sólo oscura (`NE-23`); desde la
-   etapa E10 su fila la dibuja `.nb-pie`, en `armazon.css`. */
+   sobra. Desde la etapa E10 su fila la dibuja `.nb-pie`, en `armazon.css`, con el botón de tema al lado del engranaje. */
 .nav-foot {
   display: flex;
   align-items: center;
@@ -871,19 +849,19 @@
 }
 
 :root[data-tema='claro'] :is(#v-closer, .estetica-op) {
-  /* Acá el compañero de contraste es blanco, porque el acento claro (#075c54) es oscuro y el texto
-     encima va claro. */
+  /* Acá el compañero de contraste es blanco, porque el acento claro es oscuro y el texto encima va claro. */
   --c-sobre-acento: 255 255 255;
 
-  --negro-hero:    #0a0a0a;
-  --c-blanco:      255 255 255;
-  --oro:           #d4af37;
-  --c-oro:         212 175 55;
-  --oro-claro:     #f5d78d;
-  --oro-hondo:     #c99738;
+  /* El bloque de Inicio es una tarjeta más, igual que en oscuro: el dinero, en la tinta. */
+  --negro-hero:    #ffffff;
+  --c-blanco:      4 6 10;
+  --oro:           #04060a;
+  --c-oro:         4 6 10;
+  --oro-claro:     #04060a;
+  --oro-hondo:     #04060a;
 
-  --icono:         #6b6980;
-  --ok-lleno:      #22c55e;
+  --icono:         #566071;
+  --ok-lleno:      #1d6b37;
   --sobre-ok-lleno: #ffffff;
 
   --chat-fondo:       #efeae2;
@@ -894,5 +872,5 @@
   --chat-compositor:  #f0f2f5;
   --chat-campo:       #ffffff;
   --chat-dia:         #ffffff;
-  --ficha-fondo:   #f5f5f7;
+  --ficha-fondo:   #ffffff;
 }

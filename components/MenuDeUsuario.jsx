@@ -77,6 +77,7 @@ import {
   MINIMO_PASSWORD,
   problemaDeLaNueva,
 } from '../lib/autenticacion/politica.ts';
+import BotonDeTema from './BotonDeTema.jsx';
 import Ventana from './Ventana.jsx';
 
 /** Las iniciales, para el avatar del pie y el de la cabecera del menú. */
@@ -136,7 +137,8 @@ export default function MenuDeUsuario({ sesion, engranaje, alIrALaSeccion }) {
         <span className="nb-nombre">{nombre}</span>
         <span className="nb-rol">{rol}</span>
       </span>
-      {/* El engranaje: sólo él es interactivo, como en el lienzo. Su nombre no es «Ajustes», porque
+      <BotonDeTema guardado={sesion?.tema} />
+      {/* El engranaje: abre el menú. Su nombre no es «Ajustes», porque
           no lleva a Ajustes: abre el menú. Y su área es de 28 px, aunque el dibujo sea de 17. */}
       <button
         type="button"

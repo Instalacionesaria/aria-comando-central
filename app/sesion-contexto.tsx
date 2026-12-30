@@ -66,6 +66,8 @@ export interface DatosDeSesion {
    *  rol: `ADR-0502` dice que nadie se degrada a sí mismo, y el servidor responde 409. Ofrecer
    *  el botón para recibir ese 409 sería un control que no funciona. */
   usuarioId: string;
+  /** El modo que eligió esta persona, de la base. El navegador guarda una copia sólo para el primer cuadro (`app/tema.ts`). */
+  tema: 'oscuro' | 'claro';
   /** ¿Puede moverse entre empresas? Lo responde el SERVIDOR con la misma condición que el
    *  endpoint que conmuta, para que el botón no ofrezca algo que va a ser rechazado. */
   puedeCambiarDeEmpresa: boolean;

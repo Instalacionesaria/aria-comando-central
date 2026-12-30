@@ -1,44 +1,68 @@
-/* El tema de la aplicación: uno solo, el oscuro.
+/* El tema de la aplicación: oscuro o claro, y lo elige cada persona.
  *
  * ═══════════════════════════════════════════════════════════════════════════════
- * HUBO DOS, Y POR QUÉ QUEDA UNO
+ * LA HISTORIA CORTA
  *
- * Desde la migración 019 cada persona elegía oscuro o claro con un botón en el pie del menú, y la
- * preferencia se guardaba en la base (`identidad.usuarios.tema`). El brandbook v2 dice que el claro
- * es para documentos y PDFs, no para la aplicación, y la nueva estructura lo adoptó el 2026-10-01
- * (`docs/6-historial/nueva-estructura/03-LA-MARCA.md`, `NE-23`).
+ * Existió desde la migración 019; el 2026-10-01 se quitó porque el brandbook v2 reserva el claro para documentos (`NE-23`),
+ * y el 2026-12-29 el usuario lo pidió de vuelta, con su botón al lado del engranaje y que se guarde la última preferencia.
+ * La paleta clara es ahora la de la marca (`app/temas.css`).
  *
- * ── LA TRAMPA QUE ESTO EVITA ────────────────────────────────────────────────
+ * ── LA BASE ES LA VERDAD, Y EL NAVEGADOR GUARDA UNA COPIA ───────────────────
  *
- * El tema se escribía desde dos lecturas: un guion de arranque leía la copia guardada en el
- * navegador (`localStorage`, para que el primer cuadro no destellara) y la barra lateral aplicaba
- * la de la base apenas llegaba la sesión. Si sólo se hubiera sacado el botón, quien había elegido
- * «claro» se habría quedado en claro para siempre y sin forma de volver: las dos lecturas seguían
- * ahí, repitiéndole su última elección.
+ * La preferencia vive en `identidad.usuarios.tema`: sobrevive a cerrar sesión y a cambiar de máquina. Pero la base está a
+ * una petición de distancia, y sin nada más quien eligió claro vería un cuadro oscuro en CADA carga. Por eso
+ * `localStorage` guarda una copia, que sirve para una sola cosa: pintar el primer cuadro (`GUION_DE_ARRANQUE`, en el
+ * `<head>`). Cuando llega la sesión manda la base, aunque contradiga a la copia (`components/BotonDeTema.jsx`).
  *
- * Por eso el tema ya no se LEE de ningún lado. Lo sirve el servidor en el `<html>`, fijo, desde
- * `TEMA`, y nadie en el navegador lo toca después. La copia vieja que quede en algún navegador
- * (`aios:tema`) no la lee nadie, y es inofensiva.
+ * Las pantallas sin sesión (`/entrar`) sólo tienen la copia: se ven como la última vez en ese navegador.
  *
- * ── LO QUE QUEDA DORMIDO ────────────────────────────────────────────────────
+ * ── TODO ACCESO A `localStorage` VA EN `try` ────────────────────────────────
  *
- * La columna de la base y la ruta `PUT /api/auth/tema`, sin llamador: retirar la columna exige una
- * migración y esta fase no tiene ninguna. El bloque `:root[data-tema='claro']` de `app/temas.css`
- * también queda, para los documentos imprimibles, y las pruebas de temas lo siguen vigilando.
+ * Con los datos del sitio bloqueados, LEER lanza. Sin el `try` eso pasaría antes de React y la aplicación no se dibujaría.
  */
 
 export type Tema = 'oscuro' | 'claro';
 
-/** El tema de la aplicación. No hay otro que se pueda alcanzar desde la pantalla. */
-export const TEMA: Tema = 'oscuro';
+/** La clave de la copia local. */
+export const CLAVE_TEMA = 'aios:tema';
+
+/** El de quien nunca eligió, y el que sirve el servidor: no sabe quién pide hasta que contesta la sesión. */
+export const TEMA_POR_OMISION: Tema = 'oscuro';
 
 /**
  * El mismo tema, con los nombres que usa el brandbook.
  *
  * El sistema de marca v2 (`brand/BRAND.md`) declara sus tokens bajo `[data-theme="dark"|"light"]`,
  * que son los nombres del brandbook y no los de esta aplicación. Los dos atributos se derivan del
- * mismo `TEMA`, así que no pueden quedar en desacuerdo.
+ * mismo tema, así que no pueden quedar en desacuerdo.
  */
 export function temaCss(tema: Tema): 'dark' | 'light' {
   return tema === 'claro' ? 'light' : 'dark';
 }
+
+/** Un valor cualquiera reducido a uno de los dos. */
+export function temaValido(valor: unknown): Tema {
+  return valor === 'claro' ? 'claro' : TEMA_POR_OMISION;
+}
+
+/** Pone el tema en el `<html>`. Con el guion de abajo, es el ÚNICO lugar que toca esos atributos. */
+export function aplicar(tema: Tema): void {
+  const raiz = document.documentElement;
+  raiz.dataset.tema = tema;
+  raiz.dataset.theme = temaCss(tema);
+  /* El lienzo del navegador: las barras de desplazamiento y los campos nativos acompañan. */
+  raiz.style.colorScheme = temaCss(tema);
+}
+
+/** Guarda la copia local. Si el navegador no deja, sólo vuelve el destello del primer cuadro. */
+export function recordar(tema: Tema): void {
+  try {
+    window.localStorage.setItem(CLAVE_TEMA, tema);
+  } catch {
+    /* Ver el encabezado. */
+  }
+}
+
+/** Corre en el `<head>`, antes de que se pinte nada. Suelto y sin transpilar, por eso va con `var`. */
+export const GUION_DE_ARRANQUE = `(function(){try{if(window.localStorage.getItem('${CLAVE_TEMA}')!=='claro')return;
+var r=document.documentElement;r.dataset.tema='claro';r.dataset.theme='light';r.style.colorScheme='light';}catch(e){}})()`;

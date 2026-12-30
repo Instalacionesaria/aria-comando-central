@@ -182,20 +182,16 @@ test('el token que da vuelta el tema es DISTINTO en los dos', () => {
 });
 
 test('el atributo del `<html>` lo escribe UN solo lugar', () => {
-  // Con dos lugares que escriben el mismo atributo, uno puede quedar viejo: eran el guion de arranque
-  // y el botón. Desde que la aplicación es sólo oscura (`NE-23`) el lugar es uno y no está en el
-  // navegador: el `<html>` que sirve `app/layout.js`, con `TEMA` de `app/tema.ts`.
+  // Con dos lugares que escriben el mismo atributo, uno puede quedar viejo. El servidor sirve el tema por omisión y en el
+  // navegador sólo lo toca `app/tema.ts`: su guion de arranque y `aplicar`, que usa el botón.
   const layout = sinComentarios(leer('app/layout.js'));
-  assert.match(layout, /data-tema=\{TEMA\}/, '`app/layout.js` dejó de servir el tema de `app/tema.ts`');
-  assert.match(layout, /data-theme=\{temaCss\(TEMA\)\}/, 'el nombre del brandbook dejó de salir del mismo `TEMA`');
-  /* Y en el navegador no lo escribe nadie: ni el atributo de la aplicación, ni el del brandbook, ni
-     el lienzo de los controles nativos. Se barre todo lo que llega al navegador y no una lista: la
-     lista de antes nombraba tres archivos, y un cuarto que escribiera el tema pasaba sin mirar. */
+  assert.match(layout, /data-tema=\{TEMA_POR_OMISION\}/, '`app/layout.js` dejó de servir el tema de `app/tema.ts`');
+  assert.match(layout, /data-theme=\{temaCss\(TEMA_POR_OMISION\)\}/, 'el nombre del brandbook dejó de salir del mismo tema');
   const escriben = archivosQueContienen(
     /dataset\.(tema|theme)\s*=|setAttribute\(\s*['"]data-(tema|theme)['"]|colorScheme\s*=/,
     ['app', 'components', 'lib', 'public'],
   );
-  assert.deepEqual(escriben, [], 'escriben el tema del `<html>` desde el navegador: la aplicación es sólo oscura');
+  assert.deepEqual(escriben, ['app/tema.ts'], 'otro archivo escribe el tema del `<html>` desde el navegador');
 });
 
 test('la ruta del tema acepta los MISMOS dos valores que el `check` de la base', () => {

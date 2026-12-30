@@ -103,7 +103,7 @@
   font-size: 14px;
   font-weight: 600;
   font-family: inherit;
-  color: #05080d;
+  color: var(--sobre-acento, #04060a);
   background: var(--accent, #35e0d2);
   border: none;
   border-radius: 8px;
