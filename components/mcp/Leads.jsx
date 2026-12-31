@@ -53,7 +53,8 @@ export default function Leads({ sesion, visible }) {
         return;
       }
       setCausa(null);
-      setDatos((antes) => (cursor && antes ? { ...r.datos, conteos: antes.conteos, leads: [...antes.leads, ...r.datos.leads] } : r.datos));
+      // `de`: con qué filtro se pidió. El cursor de uno no sirve para otro.
+      setDatos((antes) => (cursor && antes ? { ...r.datos, de: filtro, conteos: antes.conteos, leads: [...antes.leads, ...r.datos.leads] } : { ...r.datos, de: filtro }));
     },
     [filtro],
   );
@@ -146,7 +147,7 @@ export default function Leads({ sesion, visible }) {
             </ul>
             <p className="mcp-leads-pie" role="status">
               {cuantos === null ? '' : `${MILES.format(datos.leads.length)} de ${MILES.format(cuantos)}`}
-              {datos.siguiente ? (
+              {datos.siguiente && datos.de === filtro ? (
                 <button type="button" className="fd-btn sec" disabled={sumando} onClick={() => void leer(datos.siguiente)}>
                   {sumando ? 'Cargando…' : 'Mostrar más'}
                 </button>

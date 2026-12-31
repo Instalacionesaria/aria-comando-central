@@ -136,16 +136,15 @@ export default function MenuDeUsuario({ sesion, engranaje, alIrALaSeccion, abreC
         {iniciales(nombre)}
       </span>
       <span className="nb-persona">
-        <span className="nb-nombre">
-          {nombre}
-          {conAviso ? (
-            <span className="mcp-menu-aviso">
-              <span className="para-lectores"> (aviso nuevo)</span>
-            </span>
-          ) : null}
-        </span>
+        <span className="nb-nombre">{nombre}</span>
         <span className="nb-rol">{rol}</span>
       </span>
+      {/* Fuera del nombre: en el celular el nombre no se ve, y el aviso sí. */}
+      {conAviso ? (
+        <span className="mcp-menu-aviso">
+          <span className="para-lectores"> (aviso nuevo)</span>
+        </span>
+      ) : null}
     </>
   );
 

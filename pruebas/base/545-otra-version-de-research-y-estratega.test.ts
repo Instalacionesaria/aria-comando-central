@@ -370,6 +370,12 @@ test('si se pidió otra versión antes de que llenara su Welcome, enviarlo igual
   assert.equal((await enviarElOnboarding(destino, respuestas)).tipo, 'enviado');
   assert.deepEqual(disparadas, []);
   assert.equal((await disparo('research', l)).pedido?.nota, 'Con lo corregido');
+
+  // Los Welcome enviados antes de la 160 no guardaron cuándo se puso.
+  await admin.query(`update negocio.corridas_de_agente set estado = 'cancelada', terminada_el = now() where contacto_id = $1 and estado = 'abierta'`, [l.id]);
+  await version(l, 'research', 'De los de antes');
+  await admin.query(`update negocio.onboardings set en_ghl = '{"resultado":"escrito","etiqueta":"puesta"}', enviado_el = now() where contacto_id = $1`, [l.id]);
+  assert.equal((await disparo('research', l)).pedido?.nota, 'De los de antes');
 });
 
 test('no se descarta uno que ya disparó: el agente correría igual, y sin la nota', async () => {

@@ -77,7 +77,7 @@ test('el cascarón nombra herramientas y argumentos que el servidor tiene', () =
 
 test('el panel muestra los cascarones en «Conexiones», que ven todos, y los abre en una ventana con Copiar', () => {
   const panel = sinComentarios(fuente('components/mcp/PanelMcp.jsx'));
-  assert.match(panel, /default:\s*return <PasosDeConexion sesion=\{sesion\} \/>;/, 'los pasos de conexión salieron de Ajustes › Conexiones');
+  assert.match(panel, /default:\s*return \([\s\S]{0,400}?<PasosDeConexion sesion=\{sesion\} \/>/, 'los pasos de conexión salieron de Ajustes › Conexiones');
   // Qué ve cada quien: «Conexiones» está en los ajustes de todos los que tienen panel (`541`).
   const pasos = sinComentarios(fuente('components/mcp/PasosDeConexion.jsx'));
   assert.ok(pasos.includes('<Cascarones />'), 'los cascarones salieron de la sección que ven todos');

@@ -132,6 +132,27 @@ test('reintentar lo que falló cuando el Research ya se disparó: sólo los camp
   assert.deepEqual(orden, ['campos:c527rubro'], 'el reintento volvió a disparar el Research');
 });
 
+test('si mientras fallaba alguien puso la etiqueta a mano, el reintento no rehace el Research', async () => {
+  const corrida = (lead: string, estado: string, hace: string) =>
+    admin.query(
+      `insert into negocio.corridas_de_agente (org_id, cuenta_id, agente, sujeto_clave, clave_de_idempotencia, entrada_huella, contacto_id, estado, abierta_el, terminada_el, salida)
+       values ($1, $2, 'research', 'contacto:' || $3::text, $4, 'h', $3::uuid, $5::text, now() - $6::interval, case when $5::text = 'abierta' then null else now() end, case when $5::text = 'lista' then '{"html":"<p>r</p>"}'::jsonb end)`,
+      [org, cuenta, lead, `527:${randomUUID()}`, estado, hace],
+    );
+  const alReintentar = async (nombre: string, estado: string, hace: string) => {
+    const lead = await onboardingEnviado(nombre, { resultado: 'fallo', etiqueta: 'fallo' }, '3 days');
+    await corrida(lead, estado, hace);
+    const orden: string[] = [];
+    assert.equal((await reintentarElOnboarding(org, cuenta, lead, escritores(orden) as never)).tipo, 'reintentado');
+    return orden.some((x) => x.startsWith('etiqueta'));
+  };
+  assert.equal(await alReintentar('Hecho a mano 527', 'lista', '2 days'), false, 'se rehízo el Research y la Estrategia');
+  assert.equal(await alReintentar('En curso 527', 'abierta', '10 minutes'), false);
+  // El de antes de este envío no cuenta, ni uno que falló: a ése le falta su Research.
+  assert.equal(await alReintentar('De antes 527', 'lista', '5 days'), true);
+  assert.equal(await alReintentar('Falló 527', 'fallida', '2 days'), true);
+});
+
 test('si lo que falló fue un reenvío, el reintento también vacía lo borrado', async () => {
   const lead = await onboardingEnviado('Reenvio 527', { resultado: 'fallo', etiqueta: 'puesta', vaciar_pendiente: true });
   await admin.query(

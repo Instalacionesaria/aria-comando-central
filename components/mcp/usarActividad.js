@@ -28,6 +28,7 @@ export function usarActividad({ agentes, clientes, mirando }) {
   const [causaDeLosOnboardings, setCausaDeLosOnboardings] = useState(null);
   const [pendientes, setPendientes] = useState(null);
   const [documentos, setDocumentos] = useState(null);
+  const [causaDeLosDocumentos, setCausaDeLosDocumentos] = useState(null);
   const [causaDeLosPendientes, setCausaDeLosPendientes] = useState(null);
 
   const leer = useCallback(async () => {
@@ -40,10 +41,13 @@ export function usarActividad({ agentes, clientes, mirando }) {
     } else setCausa(motivo(r));
   }, []);
 
-  // Los hechos PARA esta cuenta (`DocumentoDelAgente.jsx`). Si no llega, se ve lo demás.
+  // Los hechos PARA esta cuenta (`DocumentoDelAgente.jsx`).
   const leerDocumentos = useCallback(async () => {
     const r = await pedir('/api/panel-mcp/documentos');
-    if (r.tipo === 'datos') setDocumentos(r.datos);
+    if (r.tipo === 'datos') {
+      setDocumentos(r.datos);
+      setCausaDeLosDocumentos(null);
+    } else setCausaDeLosDocumentos(motivo(r));
   }, []);
 
   // Si no llega, la sección se ve igual, sin esa línea. El rojo sale de acá, y la conexión se corta o se arma en Ajustes.
@@ -93,5 +97,5 @@ export function usarActividad({ agentes, clientes, mirando }) {
   const releer = useCallback(() => Promise.all([leer(), leerDocumentos()]), [leer, leerDocumentos]);
   usarReloj(agentes && trabajando ? 'actividad-de-los-agentes' : null, releer, CADA_CUANTO_SE_RELEE_MS);
 
-  return { corridas, totales, pedidos, causa, situaciones, leer, documentos, onboardings, deN8n, causaDeLosOnboardings, pendientes, causaDeLosPendientes, releerClientes };
+  return { corridas, totales, pedidos, causa, situaciones, leer, documentos, causaDeLosDocumentos, onboardings, deN8n, causaDeLosOnboardings, pendientes, causaDeLosPendientes, releerClientes };
 }

@@ -349,7 +349,9 @@ async function antesDeAbrirUnaVersion(inquilino: InquilinoDelMcp, args: Record<s
           select x.id, x.corrida_id from negocio.pedidos_a_los_agentes x
            where x.cuenta_id = k.cuenta_id and x.contacto_id = k.id and x.agente = ${agente} and x.tipo = 'version' and x.reemplazado_el is null
              and not exists (select 1 from negocio.onboardings o where o.cuenta_id = k.cuenta_id and o.contacto_id = k.id
-                                and coalesce((o.en_ghl ->> 'etiqueta_el')::timestamptz, o.enviado_el) > x.pedido_el)
+                                and coalesce((o.en_ghl ->> 'etiqueta_el')::timestamptz,
+                                             -- Puesta y sin fecha: es de antes de la 160, y de antes de cualquier pedido.
+                                             case when o.en_ghl ->> 'etiqueta' = 'puesta' then null else o.enviado_el end) > x.pedido_el)
              and not exists (select 1 from negocio.formularios_de_cliente f where f.cuenta_id = k.cuenta_id and f.contacto_id = k.id and f.enviado_el > x.pedido_el)
            order by x.pedido_el desc, x.id limit 1) p on true
         left join negocio.corridas_de_agente c on c.id = p.corrida_id

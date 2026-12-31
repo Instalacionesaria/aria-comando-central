@@ -61,6 +61,7 @@ import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { resolverAccesoAGhl } from '../credenciales/resolver.ts';
 import { escribirCamposDelContacto, ponerEtiquetas, quitarEtiquetas } from '../ghl/cliente.ts';
 import { ambitoDeUnCliente } from '../negocio/ambitoDelCliente.ts';
+import { minutosDe } from '../panelMcp/embudo.ts';
 import type { Paso } from './formulario.ts';
 import { pasosDe, plantillaDe, plantillaGuardada, type Plantilla } from './plantillas.ts';
 import { leerAjustes, ocultasDe, pasosDeLaEmpresa, type AjustesDelWelcome } from './preguntasDeLaEmpresa.ts';
@@ -556,8 +557,18 @@ export async function reintentarElOnboarding(
       .returning(['respuestas', 'en_ghl', 'plantilla'])
       .executeTakeFirst();
     if (!fila) return null;
+    // Mientras GoHighLevel fallaba, alguien pudo poner la etiqueta a mano. Con su Research ya hecho desde este envío, ponerla otra
+    // vez lo reharía, y a la Estrategia con él: sólo se escriben los campos.
+    const yaCorrio = await sql<{ el: Date }>`
+      select c.abierta_el as el from negocio.corridas_de_agente c
+        join negocio.onboardings o on o.org_id = c.org_id and o.cuenta_id = c.cuenta_id and o.contacto_id = c.contacto_id
+       where c.cuenta_id = ${cuentaId}::uuid and c.contacto_id = ${contactoId}::uuid and c.agente = 'research' and c.sujeto_clave = 'contacto:' || c.contacto_id
+         and c.abierta_el >= o.enviado_el
+         and (c.estado = 'lista' or (c.estado = 'abierta' and c.abierta_el > now() - make_interval(mins => ${minutosDe('research')})))
+       order by c.abierta_el limit 1`.execute(datos());
+    const desde = yaCorrio.rows[0]?.el;
     const lead = await datos().selectFrom('contactos').select('ghl_contact_id').where('id', '=', contactoId).executeTakeFirst();
-    return { respuestas: fila.respuestas as Respuestas, plantilla: plantillaGuardada(fila.plantilla, v.plantilla), antes: (fila.en_ghl ?? null) as EnGhl | null, ghlContactId: lead?.ghl_contact_id ?? null };
+    return { respuestas: fila.respuestas as Respuestas, plantilla: plantillaGuardada(fila.plantilla, v.plantilla), antes: (desde ? { ...fila.en_ghl, etiqueta: 'puesta', etiqueta_el: desde.toISOString() } : (fila.en_ghl ?? null)) as EnGhl | null, ghlContactId: lead?.ghl_contact_id ?? null };
   });
   if (!tomado) return { tipo: 'nada_que_reintentar' };
   // Si lo que falló fue un reenvío, el reintento también vacía lo que el comprador borró.

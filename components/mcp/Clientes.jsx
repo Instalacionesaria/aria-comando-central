@@ -19,6 +19,9 @@ const ESTADO = {
   falta: { marca: '', texto: 'falta' },
 };
 
+/** «jose» encuentra a «José», como en Leads. */
+const sinTildes = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 export default function Clientes({ sesion, visible }) {
   const [datos, setDatos] = useState(null);
   const [causa, setCausa] = useState(null);
@@ -53,8 +56,8 @@ export default function Clientes({ sesion, visible }) {
     }
   }, []);
 
-  const q = buscado.trim().toLowerCase();
-  const casa = (nombre) => nombre.toLowerCase().includes(q);
+  const q = sinTildes(buscado.trim());
+  const casa = (nombre) => sinTildes(nombre).includes(q);
   const clientes = (datos?.clientes ?? []).filter((c) => casa(c.nombre));
   // Una empresa también sale si el que se busca es un cliente suyo.
   const empresas = (datos?.empresas ?? []).filter((e) => casa(e.nombre) || e.clientes.some((c) => casa(c.nombre)));

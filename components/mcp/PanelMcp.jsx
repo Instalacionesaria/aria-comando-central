@@ -164,21 +164,33 @@ function Seccion({ elemento, visible, sesion, cliente, destino, actividad, alAvi
     case 'personas':
       return <SeccionDePersonas sesion={sesion} />;
     default:
-      return <PasosDeConexion sesion={sesion} />;
+      return (
+        <>
+          {/* Quien sólo mira la cuenta de la empresa no tiene áreas, y su Welcome no estaría en ningún otro lado. */}
+          {sesion?.tieneWelcome === true && menuDelPanel(sesion).length === 0 ? <SuBrief sesion={sesion} cliente={cliente} /> : null}
+          <PasosDeConexion sesion={sesion} />
+        </>
+      );
   }
 }
 
 /* Research, Estratega, Funnel Builder y Copywriter: arriba, el documento de ESTA cuenta; debajo, lo que hicieron para sus propios
    clientes. ARIA y las empresas creadas a mano no le compraron a nadie: ven sólo lo de abajo, como antes. */
 function ParaEstaCuenta({ agente, sesion, cliente, actividad }) {
-  const { documentos, corridas, pedidos } = actividad;
+  const { documentos, causaDeLosDocumentos, corridas, pedidos } = actividad;
   const suyo = documentos?.documentos.find((d) => d.agente === agente) ?? null;
   const deUnCliente = Boolean(sesion?.cuentas) && esElPanelDeUnCliente(sesion.cuentas);
   const trabajo = <TrabajoDelAgente agente={agente} sesion={sesion} actividad={actividad} />;
   if (!suyo) {
-    if (documentos === null && corridas === null) return trabajo;
+    // Sin saber si hay documento, al cliente no se le dice «Todavía no corrió»: lo suyo puede estar hecho.
+    if (documentos === null && deUnCliente && !causaDeLosDocumentos) return <p className="aj-ayuda">Cargando…</p>;
     return (
       <>
+        {documentos === null && causaDeLosDocumentos ? (
+          <div className="fd-aviso mal" role="alert">
+            {causaDeLosDocumentos}
+          </div>
+        ) : null}
         {deUnCliente && documentos?.naceDeUnaCompra === false ? (
           <div className="mcp-documento-espera">Esta cuenta no nació de una compra: aquí no hay documentos hechos para ella.</div>
         ) : null}
@@ -188,11 +200,13 @@ function ParaEstaCuenta({ agente, sesion, cliente, actividad }) {
   }
   // El cliente final casi nunca le vende a otros: sin nada que mostrar, una lista vacía sólo estorba.
   const hizoAlgo = (corridas ?? []).some((c) => c.agente === agente) || pedidos.some((p) => p.agente === agente);
+  // Con algo que avisar, no se esconde: es el único lugar donde se dice que su agente está fallando.
+  const hayQueAvisar = actividad.situaciones.get(agente) === 'con_errores' || actividad.causa !== null;
   const deQuien = cliente?.nombre ?? (sesion.cuentas.limitado ? (sesion.cuentas.visibles[0]?.nombre ?? '') : (sesion.organizacion?.nombre ?? ''));
   return (
     <>
       <DocumentoDelAgente agente={agente} estado={suyo} deOtro={cliente !== null || sesion.mirandoOtraOrganizacion === true} deQuien={deQuien} />
-      {!deUnCliente || hizoAlgo ? (
+      {!deUnCliente || hizoAlgo || hayQueAvisar ? (
         <section className="mcp-bloque">
           <h2 className="mcp-paso-titulo">Para {cliente ? 'sus' : 'tus'} propios clientes</h2>
           {trabajo}

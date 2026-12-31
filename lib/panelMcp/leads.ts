@@ -19,6 +19,7 @@
 
 import { sql, type RawBuilder } from 'kysely';
 import { datos } from '../datos/contexto.ts';
+import { AGENTES_CON_VERSIONES, minutosDe } from './embudo.ts';
 import { CALIFICADOS, CON_TILDE, SIN_TILDE, type ClaveDeCuadrante, type Cuadrante } from '../negocio/cuadrantesDelIcp.ts';
 
 export const LEADS_POR_PAGINA = 50;
@@ -171,11 +172,14 @@ export async function leadsDelPanel(f: FiltroDeLeads, sinLasCuentas: readonly st
   };
 }
 
+/** La última que dejó documento: si la siguiente falló, el que hay sigue ahí. Sin ninguna, la última; una que se cortó cuenta como fallida. */
 function ultimaDe(agente: string): RawBuilder<unknown> {
-  return sql`(select jsonb_build_object('corridaId', x.id, 'estado', x.estado, 'conFicha', coalesce(x.salida ? 'html', false))
+  return sql`(select jsonb_build_object('corridaId', x.id,
+                                        'estado', case when x.estado = 'abierta' and x.abierta_el < now() - make_interval(mins => ${minutosDe(agente)}) then 'fallida' else x.estado end,
+                                        'conFicha', coalesce(x.salida ? 'html', false))
                 from negocio.corridas_de_agente x
                where x.org_id = p.org_id and x.cuenta_id = p.cuenta_id and x.contacto_id = p.id and x.agente = ${agente}
-               order by x.abierta_el desc, x.id limit 1)`;
+               order by (x.estado = 'lista' and coalesce(x.salida ? 'html', false)) desc, x.abierta_el desc, x.id limit 1)`;
 }
 
 async function conteosDe(f: FiltroDeLeads, sinLasCuentas: readonly string[], zonas: string, zona: string): Promise<ConteosDeLeads> {
@@ -201,7 +205,7 @@ export type PasoDelLead = { el: Date } & (
   | { tipo: 'calificacion'; cuadrante: Cuadrante | null; aMasTardar: boolean }
   /** `el` es cuándo la reservó; `para`, la hora de la cita. */
   | { tipo: 'cita'; para: Date; cancelada: boolean }
-  | { tipo: 'corrida'; id: string; agente: string; estado: string; error: string | null; version: string | null; conFicha: boolean; contactoId: string; vigente: boolean }
+  | { tipo: 'corrida'; id: string; agente: string; estado: string; error: string | null; version: string | null; conFicha: boolean; contactoId: string; vigente: boolean; admiteVersion: boolean }
   | { tipo: 'llamada' }
   | { tipo: 'pago' }
   | { tipo: 'welcome'; que: 'enviado' | 'agendado' }
@@ -236,16 +240,17 @@ export async function historiaDelLead(id: string, sinLasCuentas: readonly string
       from negocio.citas c where ${suyo('c')} and c.inicio_el is not null`.execute(datos());
   for (const c of citas.rows) pasos.push({ tipo: 'cita', ...c });
 
-  const corridas = await sql<{ el: Date; id: string; agente: string; estado: string; error: string | null; version: string | null; con_ficha: boolean; vigente: boolean }>`
+  const corridas = await sql<{ el: Date; id: string; agente: string; estado: string; error: string | null; version: string | null; con_ficha: boolean; vigente: boolean; admite_version: boolean }>`
     select c.abierta_el as el, c.id, c.agente, c.estado, case when c.estado = 'lista' then null else left(c.ultimo_error, 300) end as error,
            c.version_del_agente as version, coalesce(c.salida ? 'html', false) as con_ficha,
-           coalesce((r.procedencia -> (c.salida ->> 'columna') ->> 'corrida_id') = c.id::text, false) as vigente
+           coalesce((r.procedencia -> (c.salida ->> 'columna') ->> 'corrida_id') = c.id::text, false) as vigente,
+           c.agente = any(${Object.keys(AGENTES_CON_VERSIONES)}::text[]) and c.sujeto_clave = 'contacto:' || c.contacto_id as admite_version
       from negocio.corridas_de_agente c
       join catalogo.agentes a on a.clave = c.agente and a.vigente
       left join negocio.respuestas_de_los_agentes r on r.org_id = c.org_id and r.cuenta_id = c.cuenta_id and r.contacto_id = c.contacto_id
      where ${suyo('c')}`.execute(datos());
   for (const c of corridas.rows) {
-    pasos.push({ tipo: 'corrida', el: c.el, id: c.id, agente: c.agente, estado: c.estado, error: c.error, version: c.version, conFicha: c.con_ficha, contactoId: id, vigente: c.vigente });
+    pasos.push({ tipo: 'corrida', el: c.el, id: c.id, agente: c.agente, estado: c.estado, error: c.error, version: c.version, conFicha: c.con_ficha, contactoId: id, vigente: c.vigente, admiteVersion: c.vigente && c.admite_version === true });
   }
 
   const llamadas = await sql<{ el: Date }>`

@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { CUADRANTES } from '../../lib/negocio/cuadrantesDelIcp.ts';
+import { minutosDe } from '../../lib/panelMcp/embudo.ts';
 import { NOMBRE_DEL_AGENTE, diaYHora, fecha, motivo } from './actividadComun.js';
 import Calificacion from './Calificacion.jsx';
 import VentanaDeLaFicha from './VentanaDeLaFicha.jsx';
@@ -113,6 +114,7 @@ export default function FichaDelLead({ id, alVolver }) {
         <VentanaDeLaFicha
           camino={`/api/panel-mcp/corridas/${viendo.id}/ficha`}
           corrida={viendo}
+          enCurso={(h?.pasos ?? []).some((p) => p.tipo === 'corrida' && p.agente === viendo.agente && p.estado === 'abierta' && Date.now() - Date.parse(p.el) < minutosDe(p.agente) * 60_000)}
           alPedir={leer}
           titulo={`${NOMBRE_DEL_AGENTE.get(viendo.agente) ?? viendo.agente} · ${h?.lead.nombre ?? 'sin nombre'}`}
           subtitulo={fecha(viendo.el)}

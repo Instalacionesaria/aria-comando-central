@@ -22,6 +22,10 @@ test('una respuesta que llega tarde se descarta', () => {
   assert.match(pantalla, /if \(mio !== turno\.current\) return;/);
 });
 
+test('«Mostrar más» es del filtro con que se pidió la lista', () => {
+  assert.match(pantalla, /datos\.siguiente && datos\.de === filtro \?/);
+});
+
 test('buscar y «Sin clasificar» miran a todos', () => {
   assert.match(pantalla, /cita: texto \? 'todos' : f\.cita/);
   assert.match(pantalla, /e\.target\.value === 'sin_clasificar' \? 'todos' : f\.cita/);

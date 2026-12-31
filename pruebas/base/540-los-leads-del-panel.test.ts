@@ -225,3 +225,30 @@ test('el lead de otra empresa, el de un comprador y uno que no existe son el mis
   assert.equal((await verHistoria(t.cliente, l.ana!)).status, 404);
   assert.equal((await verHistoria(t.recortada, l.ana!)).status, 403);
 });
+
+// Al final: suman leads, y las de arriba los cuentan.
+test('un reintento que falló o se cortó no tapa el documento que hay', async () => {
+  const caro = await lead('reagenda', 'Caro Reagenda', { cuadrante: 'valida' });
+  const ficha = await corrida(caro, 'sales_assistant', 'lista', '2 days');
+  await corrida(caro, 'sales_assistant', 'fallida', '1 hour', 'x');
+  // Sin documento: abierta desde hace dos horas. Nadie la va a cerrar.
+  await corrida(caro, 'sales_coach', 'abierta', '2 hours');
+  const x = (await pedir(t.empresa, { cita: 'todos', texto: 'caro reagenda' })).leads[0]!;
+  assert.deepEqual([x.ficha?.corridaId, x.ficha?.conFicha, x.analisis?.estado], [ficha, true, 'fallida']);
+});
+
+test('desde la historia se sabe a qué documento se le puede pedir otra versión', async () => {
+  const dani = await lead('version', 'Dani Compró');
+  for (const [agente, columna, sujeto] of [['research', 'research_market_research', `contacto:${dani}`], ['estratega', 'estratega_oferta', `contacto:${dani}:estratega_2`]] as const) {
+    const id = await corrida(dani, agente, 'lista');
+    await admin.query(`update negocio.corridas_de_agente set sujeto_clave = $2, salida = jsonb_build_object('html', '<p>f</p>', 'columna', $3::text) where id = $1`, [id, sujeto, columna]);
+    await admin.query(
+      `insert into negocio.respuestas_de_los_agentes (org_id, cuenta_id, contacto_id, ${columna}, procedencia) values ($1, $2, $3, '<p>f</p>', jsonb_build_object($4::text, jsonb_build_object('corrida_id', $5::text)))
+       on conflict (org_id, cuenta_id, contacto_id) do update set ${columna} = excluded.${columna}, procedencia = negocio.respuestas_de_los_agentes.procedencia || excluded.procedencia`,
+      [a.org, a.cuenta, dani, columna, id],
+    );
+  }
+  const h = (await leerRespuesta<HistoriaDelLead>(await verHistoria(t.empresa, dani))).cuerpo;
+  const de = Object.fromEntries(h.pasos.flatMap((p) => (p.tipo === 'corrida' ? [[p.agente, [p.vigente, p.admiteVersion]]] : [])));
+  assert.deepEqual(de, { research: [true, true], estratega: [true, false] });
+});
