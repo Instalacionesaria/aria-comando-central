@@ -45,6 +45,8 @@ let usuarioId = '';
 
 let hechas: string[] = [];
 let caida = false;
+/** Sólo falla al quitar una etiqueta. */
+let noQuita = false;
 /** Las que tiene cada contacto: GoHighLevel sólo dispara cuando se AGREGA una. */
 const puestas = new Map<string, Set<string>>();
 let disparadas: string[] = [];
@@ -53,7 +55,7 @@ async function ghlFalsa(url: string | URL | Request, init?: RequestInit): Promis
   if (!u.startsWith(GHL)) throw new Error(`fetch inesperado: ${u}`);
   const json = (c: unknown, e = 200) => new Response(JSON.stringify(c), { status: e, headers: { 'content-type': 'application/json' } });
   if (!u.endsWith('/tags')) return init?.method === 'PUT' ? json({ contact: {} }) : json({ message: 'no existe' }, 404);
-  if (caida) return json({ message: 'caída' }, 500);
+  if (caida || (noQuita && init!.method === 'DELETE')) return json({ message: 'caída' }, 500);
   const { tags } = JSON.parse(String(init!.body)) as { tags: string[] };
   hechas.push(`${init!.method === 'DELETE' ? '-' : '+'}${tags.join(',')}`);
   const quien = u.split('/').at(-2)!;
@@ -350,14 +352,17 @@ test('lo de la demostración no cuenta como su estrategia: pagó, y el Estratega
   assert.equal((await disparo('estratega', l, { clave_de_idempotencia: `estratega:${l.ghl}:2020-01-01` })).reutilizada, false);
 });
 
+const respuestasDelWelcome = () =>
+  Object.fromEntries(
+    preguntasDe('negocios').filter((p) => p.obligatoria).map((p) => [p.clave, p.opciones ? (p.tipo === 'multiple' ? [p.opciones[0]] : p.opciones[0]) : p.tipo === 'numero' ? '10' : p.tipo === 'email' ? 'x@ejemplo.test' : p.tipo === 'telefono' ? '+51999888777' : 'Una respuesta']),
+  );
+
 test('si se pidió otra versión antes de que llenara su Welcome, enviarlo igual arranca su Research', async () => {
   const l = await conLosDos();
   await version(l, 'research');
   await terminar('research', (await disparo('research', l)).corrida_id, 'v2');
   disparadas = [];
-  const respuestas = Object.fromEntries(
-    preguntasDe('negocios').filter((p) => p.obligatoria).map((p) => [p.clave, p.opciones ? (p.tipo === 'multiple' ? [p.opciones[0]] : p.opciones[0]) : p.tipo === 'numero' ? '10' : p.tipo === 'email' ? 'x@ejemplo.test' : p.tipo === 'telefono' ? '+51999888777' : 'Una respuesta']),
-  );
+  const respuestas = respuestasDelWelcome();
   const destino = { orgId: suya.org, cuentaId: suya.cuenta, contactoId: l.id };
   assert.equal((await enviarElOnboarding(destino, respuestas)).tipo, 'enviado');
   assert.deepEqual(disparadas, ['research-iniciar'], 'la etiqueta ya estaba puesta y no disparó nada');
@@ -376,6 +381,18 @@ test('si se pidió otra versión antes de que llenara su Welcome, enviarlo igual
   await version(l, 'research', 'De los de antes');
   await admin.query(`update negocio.onboardings set en_ghl = '{"resultado":"escrito","etiqueta":"puesta"}', enviado_el = now() where contacto_id = $1`, [l.id]);
   assert.equal((await disparo('research', l)).pedido?.nota, 'De los de antes');
+});
+
+test('si GoHighLevel no deja quitar la etiqueta, el primer Welcome la pone igual: su Research arranca', async () => {
+  const l = await unLead();
+  disparadas = [];
+  noQuita = true;
+  try {
+    assert.equal((await enviarElOnboarding({ orgId: suya.org, cuentaId: suya.cuenta, contactoId: l.id }, respuestasDelWelcome())).tipo, 'enviado');
+  } finally {
+    noQuita = false;
+  }
+  assert.deepEqual(disparadas, ['research-iniciar']);
 });
 
 test('no se descarta uno que ya disparó: el agente correría igual, y sin la nota', async () => {

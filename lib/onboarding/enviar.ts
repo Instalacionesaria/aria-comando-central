@@ -309,12 +309,13 @@ export interface EscritoresDeGhl {
 
 /**
  * La etiqueta se quita antes de ponerla: GoHighLevel sólo avisa cuando se AGREGA. Pudo quedar puesta de otra versión del Research
- * pedida antes de que el cliente llenara su Welcome (160), y entonces su Research no arrancaría nunca y sin aviso. Si no se pudo
- * quitar, no se pone: queda como fallo, y «Reintentar» lo resuelve.
+ * pedida antes de que el cliente llenara su Welcome (160), y entonces su Research no arrancaría nunca y sin aviso.
+ *
+ * Si no se pudo quitar, se pone IGUAL: casi nunca estaba puesta, y dejar de ponerla frenaría a un cliente que hoy arranca.
  */
 const etiquetarDeNuevo: typeof ponerEtiquetas = async (...a) => {
-  const quitada = await quitarEtiquetas(...a);
-  return quitada.tipo === 'fallo' ? quitada : ponerEtiquetas(...a);
+  if ((await quitarEtiquetas(...a)).tipo === 'fallo') await quitarEtiquetas(...a);
+  return ponerEtiquetas(...a);
 };
 const LOS_DE_GHL: EscritoresDeGhl = { escribir: escribirCamposDelContacto, etiquetar: etiquetarDeNuevo };
 
