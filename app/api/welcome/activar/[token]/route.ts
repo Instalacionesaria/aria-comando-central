@@ -54,7 +54,7 @@ export async function POST(peticion: Request, ctx: ContextoDelToken): Promise<Re
 
   const texto = await peticion.text();
   if (Buffer.byteLength(texto, 'utf8') > TOPE_DEL_CUERPO) return rechazo('cuerpo_demasiado_grande');
-  let cuerpo: { correo?: unknown; contrasena?: unknown; repetida?: unknown } | null;
+  let cuerpo: { correo?: unknown; contrasena?: unknown; repetida?: unknown; tema?: unknown } | null;
   try {
     cuerpo = JSON.parse(texto) as typeof cuerpo;
   } catch {
@@ -63,7 +63,7 @@ export async function POST(peticion: Request, ctx: ContextoDelToken): Promise<Re
 
   const r = await activar(
     token,
-    { correo: cuerpo?.correo, contrasena: cuerpo?.contrasena, repetida: cuerpo?.repetida },
+    { correo: cuerpo?.correo, contrasena: cuerpo?.contrasena, repetida: cuerpo?.repetida, tema: cuerpo?.tema },
     { ip: direccionDeOrigen(peticion), userAgent: peticion.headers.get('user-agent') },
   );
   switch (r.tipo) {

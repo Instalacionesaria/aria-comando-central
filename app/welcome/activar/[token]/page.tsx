@@ -3,6 +3,7 @@
 // lead es; la página no muestra nada hasta que la API lo valida, y al activar la sesión la abre la API.
 
 import ActivarWelcome from '@/components/welcome/ActivarWelcome';
+import '../bienvenida.css';
 
 export const metadata = { title: 'Welcome', robots: { index: false, follow: false } };
 

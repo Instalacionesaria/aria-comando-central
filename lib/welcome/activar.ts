@@ -73,6 +73,7 @@ import { problemaDeLaNueva } from '../autenticacion/politica.ts';
 import { hashDeToken, type EstadoSesion } from '../autorizacion/sesion.ts';
 import { leerElToken, type DestinoDelOnboarding } from '../onboarding/token.ts';
 import { vigente } from '../onboarding/enviar.ts';
+import type { Tema } from '../../app/tema.ts';
 import { leerPrerrelleno } from '../onboarding/prerellenoDelLead.ts';
 
 /**
@@ -263,16 +264,18 @@ const SLUG_TOMADO: readonly string[] = ['cuentas_org_id_slug_key', 'organizacion
  *
  * @param correoPedido el correo que escribió el comprador. Sólo cuenta si el lead no tiene uno: si lo tiene, el usuario
  *   nace con el del lead (el Brief lo confirmó en la llamada) y lo que llegue del navegador se ignora.
+ * @param tema el que eligió con el botón de la bienvenida. Sin elegir no llega, y vale el de siempre.
  */
 export async function activar(
   token: string,
-  entrada: { correo: unknown; contrasena: unknown; repetida: unknown },
+  entrada: { correo: unknown; contrasena: unknown; repetida: unknown; tema?: unknown },
   origen: { ip: string | null; userAgent: string | null },
 ): Promise<ResultadoDeLaActivacion> {
   const { contrasena, repetida } = entrada;
   if (typeof contrasena !== 'string' || typeof repetida !== 'string') {
     return { tipo: 'contrasena_invalida', motivo: 'Escribe tu contraseña dos veces.' };
   }
+  const tema = entrada.tema === 'claro' || entrada.tema === 'oscuro' ? entrada.tema : null;
   const problema = problemaDeLaNueva(contrasena, repetida);
   if (problema) return { tipo: 'contrasena_invalida', motivo: problema };
   if (contrasena.length > MAXIMO_DE_LA_CONTRASENA) {
@@ -288,7 +291,7 @@ export async function activar(
   // entre la lectura y la escritura (la transacción entera se deshizo, así que se vuelve a elegir).
   for (let intento = 0; ; intento += 1) {
     try {
-      return await unaActivacion(lead, correo, contrasena, origen);
+      return await unaActivacion(lead, correo, contrasena, tema, origen);
     } catch (e) {
       const restriccion = unicidadRota(e);
       if (restriccion !== null && UN_LEAD_UNA_VEZ.includes(restriccion)) return { tipo: 'ya_activado' };
@@ -303,6 +306,7 @@ async function unaActivacion(
   lead: Lead,
   correo: string,
   contrasena: string,
+  tema: Tema | null,
   origen: { ip: string | null; userAgent: string | null },
 ): Promise<ResultadoDeLaActivacion> {
   const { d } = lead;
@@ -365,6 +369,7 @@ async function unaActivacion(
         debe_cambiar_password: false,
         limitado_a_cuentas: !lead.leComproAAria,
         creado_por: null,
+        ...(tema ? { tema } : {}),
       })
       .returning('id')
       .executeTakeFirstOrThrow();

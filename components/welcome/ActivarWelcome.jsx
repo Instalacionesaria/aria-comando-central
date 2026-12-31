@@ -3,7 +3,8 @@
 /* La activación del Welcome de un comprador (tanda G del nivel 2, 2026-12-18): la página pública
  * `app.ariaia.com/welcome/activar/[token]`, el enlace que el Brief pone en la ficha de cliente 1.
  *
- *   · nuevo: «Hola [nombre], [empresa] te dio acceso». Pide el correo (sólo si el lead no tenía uno: si lo tenía, se
+ *   · nuevo: primero la bienvenida (`Bienvenida.jsx`, 2026-12-30); «Empezar ahora» pasa, sin cambiar de página, a crear el
+ *     acceso: «Hola [nombre], [empresa] te dio acceso». Pide el correo (sólo si el lead no tenía uno: si lo tenía, se
  *     muestra y no se edita) y la contraseña dos veces. «Activar» crea su cuenta y abre la sesión: el servidor responde
  *     el destino (`/welcome`) y la página va ahí;
  *   · ya activado: «Entrar», a la entrada con la vuelta a `/welcome`;
@@ -15,9 +16,12 @@
  *
  * Usa el armazón del onboarding de F1 (`.ob-lienzo`, `.ob-pagina`, `.ob-tarjeta`) y los campos y botones del panel. */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { MINIMO_PASSWORD, problemaDeLaNueva } from '../../lib/autenticacion/politica.ts';
+import { VIDEO_DE_LA_BIENVENIDA } from '../../lib/welcome/bienvenida.ts';
+import { elegido } from '../../app/tema.ts';
+import Bienvenida from './Bienvenida.jsx';
 
 /* Los dos destinos, literales: la página no navega a nada que venga de la URL ni del servidor (prueba 12). */
 const WELCOME = '/welcome';
@@ -74,6 +78,8 @@ export default function ActivarWelcome({ token }) {
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [conSesion, setConSesion] = useState(false);
+  const [empezo, setEmpezo] = useState(false);
+  const titulo = useRef(null);
   const camino = `/api/welcome/activar/${encodeURIComponent(token)}`;
 
   useEffect(() => {
@@ -92,6 +98,11 @@ export default function ActivarWelcome({ token }) {
     };
   }, [camino]);
 
+  // La pantalla cambió entera sin recargar: el foco va a su título, para quien la escucha o usa el teclado.
+  useEffect(() => {
+    if (empezo) titulo.current?.focus();
+  }, [empezo]);
+
   const activar = useCallback(
     async (e) => {
       e.preventDefault();
@@ -105,7 +116,7 @@ export default function ActivarWelcome({ token }) {
       setEnviando(true);
       const r = await pedir(camino, {
         metodo: 'POST',
-        cuerpo: { correo: cargado?.correo ? undefined : correo.trim(), contrasena, repetida },
+        cuerpo: { correo: cargado?.correo ? undefined : correo.trim(), contrasena, repetida, tema: elegido() ?? undefined },
       });
       if (r.tipo === 'datos' && r.datos?.activado) {
         // La sesión ya está abierta (la cookie vino con la respuesta). Si su estado pide algo antes (el segundo factor),
@@ -223,13 +234,17 @@ export default function ActivarWelcome({ token }) {
     );
   }
 
+  if (!empezo) {
+    return <Bienvenida nombre={cargado.nombre} alEmpezar={() => setEmpezo(true)} video={VIDEO_DE_LA_BIENVENIDA} />;
+  }
+
   const nombre = cargado.nombre ? `Hola ${cargado.nombre}` : 'Hola';
   const empresa = cargado.empresa || 'Tu proveedor';
   return (
     <Lienzo>
       <header className="ob-cabeza">
         <p className="ob-ceja">WELCOME</p>
-        <h1 className="ob-titulo">
+        <h1 className="ob-titulo" ref={titulo} tabIndex={-1}>
           {nombre}, {empresa} te dio acceso
         </h1>
         <p className="aj-ayuda">Elige tu contraseña para entrar a tu Welcome. La usarás cada vez que vuelvas.</p>

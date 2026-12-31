@@ -267,6 +267,18 @@ test('un lead sin correo lo escribe; un correo que ya es de otra persona no crea
   assert.equal(u?.nombre, 'Comprador dos 529');
 });
 
+test('el tema que eligió en la bienvenida nace con su usuario; sin elegir, o con un valor raro, queda el de siempre', async () => {
+  const temaDe = async (clave: string, extra: Record<string, unknown>): Promise<string | undefined> => {
+    const correo = `tema-${clave}-${PASADO}@ejemplo.test`;
+    const r = await pedirActivar(tokenDe(await unLead(`tema${clave}`, correo)), { contrasena: CLAVE, repetida: CLAVE, ...extra });
+    assert.equal((await cuerpoDe(r)).activado, true, await r.clone().text());
+    return (await unaFila<{ tema: string }>(admin, `select tema from identidad.usuarios where org_id = $1 and email = $2`, [org, correo]))?.tema;
+  };
+  assert.equal(await temaDe('claro', { tema: 'claro' }), 'claro');
+  assert.equal(await temaDe('nada', {}), 'oscuro');
+  assert.equal(await temaDe('raro', { tema: "claro'; --" }), 'oscuro');
+});
+
 test('los rechazos repetidos de un mismo lead frenan el siguiente intento (429), sin crear nada', async () => {
   const lead = await unLead('tres', null);
   const token = tokenDe(lead);

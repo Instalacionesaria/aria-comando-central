@@ -14,7 +14,9 @@
  * `localStorage` guarda una copia, que sirve para una sola cosa: pintar el primer cuadro (`GUION_DE_ARRANQUE`, en el
  * `<head>`). Cuando llega la sesión manda la base, aunque contradiga a la copia (`components/BotonDeTema.jsx`).
  *
- * Las pantallas sin sesión (`/entrar`) sólo tienen la copia: se ven como la última vez en ese navegador.
+ * Las pantallas sin sesión (`/entrar`) sólo tienen la copia: se ven como la última vez en ese navegador. La bienvenida del
+ * Welcome (`/welcome/activar/…`) es la única que, sin nada elegido, abre en CLARO (2026-12-30). No guarda esa copia: el
+ * panel de quien no tocó el botón sigue abriendo en el tema por omisión.
  *
  * ── TODO ACCESO A `localStorage` VA EN `try` ────────────────────────────────
  *
@@ -63,6 +65,17 @@ export function recordar(tema: Tema): void {
   }
 }
 
+/** Lo que se eligió en ESTE navegador, o `null` si nadie eligió (o el navegador no deja leer). */
+export function elegido(): Tema | null {
+  try {
+    const v = window.localStorage.getItem(CLAVE_TEMA);
+    return v === 'claro' || v === 'oscuro' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Corre en el `<head>`, antes de que se pinte nada. Suelto y sin transpilar, por eso va con `var`. */
-export const GUION_DE_ARRANQUE = `(function(){try{if(window.localStorage.getItem('${CLAVE_TEMA}')!=='claro')return;
+export const GUION_DE_ARRANQUE = `(function(){try{var g=null;try{g=window.localStorage.getItem('${CLAVE_TEMA}');}catch(e){}
+if(g!=='claro'&&(g==='oscuro'||window.location.pathname.indexOf('/welcome/activar/')!==0))return;
 var r=document.documentElement;r.dataset.tema='claro';r.dataset.theme='light';r.style.colorScheme='light';}catch(e){}})()`;

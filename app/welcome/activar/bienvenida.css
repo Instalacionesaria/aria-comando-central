@@ -1,0 +1,106 @@
+/* La bienvenida del Welcome (`components/welcome/Bienvenida.jsx`). Los colores salen de la marca (`data-marca="v2"`): acá no
+   se escribe ninguno. Las letras, de las variables que carga `app/layout.js`. */
+
+.bv {
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+.bv-barra,
+.bv-pagina {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 40px;
+}
+.bv-barra { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+.bv-barra .bv-logo { height: 18px; }
+.bv-barra .nb-tema { width: 44px; height: 44px; margin-right: -8px; }
+.bv-pagina { padding-bottom: 56px; }
+
+.bv-inicio { padding: 40px 0 72px; }
+.bv-texto { display: flex; flex-direction: column; align-items: flex-start; max-width: 860px; }
+.bv-mascota { margin-bottom: 26px; }
+.bv-ceja {
+  margin: 0;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.bv-titular {
+  margin: 14px 0 0;
+  font-size: clamp(32px, 5vw, 58px);
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  font-weight: 200;
+  text-wrap: balance;
+}
+.bv-titular span { display: block; }
+.bv-titular strong { font-weight: 500; }
+.bv-bajada { margin: 20px 0 0; max-width: 52ch; font-size: 18px; line-height: 1.5; color: var(--ink-2); }
+.bv-bajada span { display: inline-block; }
+.bv-accion { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin-top: 30px; }
+.bv-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.bv-boton span { transition: transform .15s ease; }
+.bv-boton:hover span { transform: translateX(3px); }
+.bv-boton:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.bv-tiempo { margin: 0; font-size: 14px; color: var(--ink-3); }
+
+/* Con video: el titular a la izquierda y la caja, unos dos tercios del ancho, a la derecha. */
+.bv-inicio.con-video { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 48px; align-items: center; }
+.con-video .bv-titular { font-size: clamp(30px, 2.9vw, 40px); }
+.con-video .bv-bajada { font-size: 16px; }
+.bv-video { margin: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg-alt); overflow: hidden; }
+.bv-video video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.bv-video figcaption { padding: 14px 18px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.bv-video .bv-ceja { margin-right: 8px; }
+
+.bv-entregables { padding-top: 48px; border-top: 1px solid var(--line); }
+.bv-entregables h2 { margin: 0 0 24px; font-size: 24px; font-weight: 500; letter-spacing: -0.02em; }
+.bv-entregables ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.bv-entregables li { padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-alt); }
+.bv-numero { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 12px; color: var(--accent); }
+.bv-entregables h3 { margin: 14px 0 6px; font-size: 17px; font-weight: 500; }
+.bv-entregables li p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.bv-pie { margin: 32px 0 0; font-size: 14px; color: var(--ink-3); }
+
+@media (max-width: 960px) {
+  .bv-inicio.con-video { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .con-video .bv-titular { font-size: clamp(32px, 5vw, 48px); }
+  .bv-entregables ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .bv-barra, .bv-pagina { padding-left: 20px; padding-right: 20px; }
+  .bv-barra { height: 60px; }
+  .bv-inicio { padding: 12px 0 44px; }
+  .bv-mascota { margin-bottom: 18px; }
+  .bv-bajada { margin-top: 16px; font-size: 16px; }
+  .bv-accion { width: 100%; margin-top: 22px; }
+  .bv-boton { width: 100%; }
+  .bv-entregables { padding-top: 32px; }
+  .bv-entregables ol { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .bv-entregables li { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bv-boton span { transition: none; }
+}

@@ -47,6 +47,19 @@ test('el guion pone el claro antes del primer cuadro, y nunca lanza', () => {
   assert.match(sinComentarios(leer('app/layout.js')), /<head>[\s\S]*GUION_DE_ARRANQUE[\s\S]*<\/head>/);
 });
 
+test('la bienvenida del Welcome abre en claro, salvo que en ese navegador se haya elegido oscuro', () => {
+  const correr = (pathname: string, guardado: string | null | Error) => {
+    const raiz = { dataset: {} as Record<string, string>, style: {} as Record<string, string> };
+    const getItem = () => { if (guardado instanceof Error) throw guardado; return guardado; };
+    vm.runInNewContext(GUION_DE_ARRANQUE, { window: { localStorage: { getItem }, location: { pathname } }, document: { documentElement: raiz } });
+    return raiz.dataset.tema ?? 'oscuro';
+  };
+  assert.equal(correr('/welcome/activar/x', null), 'claro');
+  assert.equal(correr('/welcome/activar/x', new Error('bloqueado')), 'claro');
+  assert.equal(correr('/welcome/activar/x', 'oscuro'), 'oscuro');
+  for (const otra of ['/mcp', '/welcome', '/entrar', '/otra/welcome/activar/x']) assert.equal(correr(otra, null), 'oscuro', otra);
+});
+
 test('la preferencia se guarda y vuelve con la sesión', () => {
   const boton = sinComentarios(leer('components/BotonDeTema.jsx'));
   assert.match(boton, /pedir\('\/api\/auth\/tema', \{ metodo: 'PUT', cuerpo: \{ tema: nuevo \} \}\)/);
