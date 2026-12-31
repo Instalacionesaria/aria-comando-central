@@ -26,6 +26,8 @@ export function usarActividad({ agentes, clientes, mirando }) {
   const [onboardings, setOnboardings] = useState(null);
   const [deN8n, setDeN8n] = useState([]);
   const [causaDeLosOnboardings, setCausaDeLosOnboardings] = useState(null);
+  const [pendientes, setPendientes] = useState(null);
+  const [causaDeLosPendientes, setCausaDeLosPendientes] = useState(null);
 
   const leer = useCallback(async () => {
     const r = await pedir('/api/panel-mcp/corridas');
@@ -52,6 +54,15 @@ export function usarActividad({ agentes, clientes, mirando }) {
     } else setCausaDeLosOnboardings(motivo(r));
   }, []);
 
+  // Aparte de los enviados: si una lista falla, la otra se sigue usando.
+  const leerPendientes = useCallback(async () => {
+    const r = await pedir('/api/panel-mcp/onboardings/pendientes');
+    if (r.tipo === 'datos') {
+      setPendientes(r.datos.pendientes ?? []);
+      setCausaDeLosPendientes(null);
+    } else setCausaDeLosPendientes(motivo(r));
+  }, []);
+
   // `mirando`: la sección abierta. Al pasar de un agente a otro se relee, como antes al volver a la pestaña.
   useEffect(() => {
     if (!agentes) return;
@@ -59,12 +70,17 @@ export function usarActividad({ agentes, clientes, mirando }) {
     void leerSituaciones();
   }, [agentes, leer, leerSituaciones, mirando]);
   useEffect(() => {
-    if (clientes) void leerOnboardings();
-  }, [clientes, leerOnboardings]);
+    if (!clientes) return;
+    void leerOnboardings();
+    void leerPendientes();
+  }, [clientes, leerOnboardings, leerPendientes]);
+
+  // Reabrir a alguien lo suma a los que faltan.
+  const releerClientes = useCallback(() => Promise.all([leerOnboardings(), leerPendientes()]), [leerOnboardings, leerPendientes]);
 
   // Mientras trabaja un agente al que se le puede pedir algo, la lista se relee sola: lo que entrega sale sin recargar.
   const trabajando = pedidos.length > 0 || (corridas ?? []).some((c) => c.estado === 'abierta' && conPedidos(c.agente));
   usarReloj(agentes && trabajando ? 'actividad-de-los-agentes' : null, leer, CADA_CUANTO_SE_RELEE_MS);
 
-  return { corridas, totales, pedidos, causa, situaciones, leer, onboardings, deN8n, causaDeLosOnboardings, leerOnboardings };
+  return { corridas, totales, pedidos, causa, situaciones, leer, onboardings, deN8n, causaDeLosOnboardings, pendientes, causaDeLosPendientes, releerClientes };
 }

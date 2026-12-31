@@ -548,6 +548,8 @@ export const ARCHIVOS_AUTORIZADOS: readonly string[] = [
   'lib/welcome/vinculo.ts',
   // Los clientes de la empresa en el panel (2026-12-23): lee el vínculo de compra de las cuentas que la sesión ya ve.
   'lib/panelMcp/clientes.ts',
+  // Quién compró y no llenó su Welcome (2026-12-31): lee qué leads de la empresa de la sesión ya activaron su acceso.
+  'lib/panelMcp/pendientesDelWelcome.ts',
   // Cargar la integración de la cuenta de un cliente (2026-12-23): su token, su subcuenta y su Fathom, en
   // `cuentas_credenciales` y `cuentas`. Sólo la cuenta que la ruta comprobó entre las del panel de la sesión, con la
   // organización en cada `where`; la subcuenta, sólo si su token la abre en GoHighLevel (o si es ARIA).

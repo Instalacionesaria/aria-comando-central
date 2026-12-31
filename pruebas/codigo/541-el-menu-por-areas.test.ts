@@ -35,8 +35,8 @@ const soloWelcome = sesion({ secciones: [{ clave: 'welcome' }], tieneWelcome: tr
 
 const claves = (s: SesionDelMenu) => menuDelPanel(s).map((a) => `${a.clave}: ${a.elementos.map((e) => e.clave).join(' ')}`);
 const ajustes = (s: SesionDelMenu) => ajustesDelPanel(s).map((e) => e.clave);
-const TODAS = ['estrategia: brief research estratega', 'sistemas: leadflow appflow', 'marketing: funnel_builder copywriter', 'ventas: sales_assistant sales_coach form-cliente', 'escala: onboarding'];
-const SIN_ESCALA = ['estrategia: brief research estratega', 'sistemas: leadflow appflow', 'marketing: funnel_builder copywriter', 'ventas: sales_assistant sales_coach'];
+const TODAS = ['estrategia: brief research estratega', 'sistemas: leadflow appflow', 'marketing: funnel_builder copywriter', 'ventas: leads sales_assistant sales_coach form-cliente', 'escala: clientes onboarding'];
+const SIN_ESCALA = ['estrategia: brief research estratega', 'sistemas: leadflow appflow', 'marketing: funnel_builder copywriter', 'ventas: leads sales_assistant sales_coach'];
 
 test('cada nivel ve sus áreas y sus ajustes', () => {
   for (const s of [aria, ariaEnUna, agencia, agenciaQueCompro]) assert.deepEqual(claves(s), TODAS);
@@ -100,7 +100,7 @@ test('lo que no existe o no le toca no abre nada, y el inicio nunca sale del pan
   assert.equal(ir(cliente, '#escala/onboarding'), null);
   assert.equal(ir(recortada, '#actividad'), null);
   const inicio = (s: SesionDelMenu) => direccionDe(destinoInicial(menuDelPanel(s), ajustesDelPanel(s)));
-  assert.deepEqual([aria, agencia, agenciaQueCompro, cliente, enUnCliente, recortada].map(inicio), [...Array(5).fill('#estrategia/brief'), '#ajustes/conexiones']);
+  assert.deepEqual([aria, agencia, agenciaQueCompro, cliente, enUnCliente, recortada].map(inicio), [...Array(3).fill('#ventas/leads'), ...Array(2).fill('#estrategia/brief'), '#ajustes/conexiones']);
 });
 
 test('dentro de la cuenta de otro se dice «su» y no «tu»', () => {

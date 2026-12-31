@@ -267,6 +267,83 @@
 .mcp-flujo-nota { padding-top: 22px; border-top: 1px solid var(--line); }
 .mcp-flujo-nota b { font-weight: 600; color: var(--txt); }
 
+/* Ventas › Leads: buscador, filtros y tabla (`Leads.jsx`). */
+.mcp-leads { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mcp-leads[hidden] { display: none; }
+.mcp-leads-buscar { display: flex; flex-wrap: wrap; gap: 10px; }
+.mcp-leads-buscar input, .mcp-leads-buscar select {
+  height: 46px;
+  min-width: 0;
+  padding: 0 14px;
+  border: 1px solid var(--line-control);
+  border-radius: 10px;
+  background: var(--bg-papel);
+  color: var(--txt);
+  font: inherit;
+  font-size: 14px;
+}
+.mcp-leads-buscar input { flex: 1 1 260px; }
+.mcp-leads-buscar select { flex: 0 1 auto; }
+.mcp-leads-buscar :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mcp-leads-filtros { margin-top: 0; }
+.mcp-pastilla[aria-pressed='true'] { border-color: var(--txt); background: var(--txt); color: var(--bg); }
+.mcp-leads-vacio { margin: 0; padding: 28px 18px; border: 1px dashed var(--line-control); border-radius: 12px; font-size: 14px; color: var(--txt-dim); }
+.mcp-leads-pie { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 13px; color: var(--txt-dim); }
+.mcp-tabla { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; list-style: none; }
+.mcp-tabla > li { display: grid; grid-template-columns: minmax(0, 1.5fr) 112px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 14px; min-height: 52px; padding: 7px 18px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--txt-dim); }
+.mcp-tabla > li:first-child { border-top: 0; }
+.mcp-tabla > .mcp-tabla-cabeza { min-height: 40px; font-size: 12.5px; }
+.mcp-tabla-lead { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12px; }
+.mcp-tabla-lead button, .mcp-cliente-nombre { padding: 4px 0; border: 0; background: none; color: var(--txt); font: inherit; font-size: 14px; font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.mcp-tabla-lead button:hover, .mcp-cliente-nombre:hover:not(:disabled) { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.mcp-tabla-documentos { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.mcp-tabla-documento { padding: 4px 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; }
+.mcp-tabla-documento:hover { text-decoration: underline; text-underline-offset: 3px; }
+.mcp-tabla button:focus-visible, .mcp-cliente-nombre:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.mcp-no-pudo { color: var(--warn); }
+.mcp-tabla-cita { color: var(--txt); }
+
+/* La calificación: cuanto mejor, más llena. */
+.mcp-calificacion { display: inline-block; padding: 3px 10px; border: 1px solid transparent; border-radius: var(--radius-pill); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.mcp-calificacion.lleno { background: var(--accent); color: var(--sobre-acento); }
+.mcp-calificacion.suave { background: var(--accent-dim); color: var(--accent); }
+.mcp-calificacion.borde { border-color: var(--warn); color: var(--warn); }
+.mcp-calificacion.apagado { background: var(--bg-float); color: var(--txt-dim); }
+.mcp-calificacion.nada { padding-left: 0; color: var(--txt-dim); }
+
+/* Un lead por dentro (`FichaDelLead.jsx`). */
+.mcp-lead { display: flex; flex-direction: column; align-items: stretch; gap: 22px; max-width: 760px; }
+.mcp-lead > .mcp-volver { align-self: flex-start; }
+.mcp-lead-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.mcp-lead-cabeza h2 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: var(--txt); outline: 0; }
+.mcp-lead-cabeza p { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--txt-dim); overflow-wrap: anywhere; }
+.mcp-lead h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--txt); }
+.mcp-lead .mcp-flujo-pasos li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+.mcp-lead-paso { display: flex; flex: 1 1 240px; flex-direction: column; gap: 2px; min-width: 0; font-size: 12.5px; color: var(--txt-dim); }
+.mcp-lead-paso b { font-size: 14px; font-weight: 500; color: var(--txt); }
+.mcp-lead-respuestas { display: flex; flex-direction: column; margin: 0; }
+.mcp-lead-respuestas div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 4px 18px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.mcp-lead-respuestas dt { color: var(--txt-dim); }
+.mcp-lead-respuestas dd { margin: 0; color: var(--txt); overflow-wrap: anywhere; white-space: pre-line; }
+
+/* Escala › Clientes: cada uno con lo que tiene listo. */
+.mcp-clientes-lista, .mcp-clientes-lista ul { margin: 0; padding: 0; list-style: none; }
+.mcp-clientes-lista { border: 1px solid var(--line); border-radius: 12px; }
+.mcp-clientes-lista > li + li { border-top: 1px solid var(--line); }
+.mcp-cliente-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 56px; padding: 10px 18px; }
+.mcp-cliente-nombre { flex: 1 1 180px; min-width: 0; }
+.mcp-cliente-nombre:disabled { cursor: default; opacity: 0.6; }
+.mcp-clientes-lista > li > ul > li { margin-left: 18px; border-top: 1px solid var(--line); }
+.mcp-clientes-lista > li > ul .mcp-cliente-nombre { font-weight: 500; }
+.mcp-cliente-sin { font-size: 12.5px; color: var(--txt-dim); }
+.mcp-clientes-lista .mcp-avance-del-cliente { display: flex; flex-wrap: wrap; gap: 6px; }
+.mcp-avance-del-cliente li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); font-size: 12px; color: var(--txt-dim); }
+.mcp-avance-del-cliente li.falta { border-style: dashed; }
+.mcp-avance-del-cliente li.listo { border-color: transparent; background: rgb(var(--c-ok) / 0.12); color: var(--ok); }
+.mcp-avance-del-cliente li.trabajando { border-color: transparent; background: rgb(var(--c-dev) / 0.12); color: var(--dev); }
+.mcp-avance-del-cliente li.fallo { border-color: transparent; background: rgb(var(--c-warn) / 0.12); color: var(--warn); }
+.mcp-enlace-a-mano { width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line-control); border-radius: 8px; background: var(--bg-papel); color: var(--txt); font-family: var(--font-mono); font-size: 12px; }
+
 /* Una sección: sus pasos, uno debajo del otro. `hidden` la saca de la vista sin desmontarla. */
 .mcp-seccion { display: flex; flex-direction: column; gap: 28px; }
 .mcp-seccion[hidden] { display: none; }
@@ -482,6 +559,15 @@
   .mcp-elementos { display: none; position: absolute; inset: calc(100% - 4px) 16px auto; padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-flota); }
   .mcp-columna.abierta .mcp-elementos { display: flex; }
 
+  /* Un lead es una tarjeta: el nombre y su calificación arriba, la cita y los documentos debajo. */
+  .mcp-tabla > .mcp-tabla-cabeza { display: none; }
+  .mcp-tabla > li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 14px; }
+  .mcp-tabla > li:nth-child(2) { border-top: 0; }
+  .mcp-tabla-cita { grid-column: 1; grid-row: 2; font-size: 13px; color: var(--txt-dim); }
+  .mcp-tabla-documentos { grid-column: 1 / -1; grid-row: 3; }
+  .mcp-tabla-lead button, .mcp-tabla-documento, .mcp-cliente-nombre { min-height: 40px; }
+  .mcp-leads-buscar input, .mcp-leads-buscar select { flex: 1 1 100%; font-size: 16px; }
+  .mcp-lead-respuestas div { grid-template-columns: minmax(0, 1fr); }
   .mcp-main { padding: 20px 16px calc(96px + env(safe-area-inset-bottom)); }
   .mcp-titulo { font-size: 24px; }
   .mcp-paso-cuerpo { padding-left: 0; }

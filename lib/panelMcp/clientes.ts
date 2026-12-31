@@ -13,6 +13,7 @@ import { sql } from 'kysely';
 import { conIdentidad } from '../datos/capa.ts';
 import { conOrganizacion, datos } from '../datos/contexto.ts';
 import type { Contexto } from '../autorizacion/sesion.ts';
+import { avanceDeLosCompradores, type PasoDelCliente } from './avanceDelCliente.ts';
 
 /** `sin_welcome`: una cuenta que no nació de una compra. */
 export type EstadoDelWelcome = 'sin_welcome' | 'sin_empezar' | 'en_curso' | 'enviado' | 'reabierto';
@@ -25,6 +26,8 @@ export interface ClienteDelPanel {
   activadoEl: Date | null;
   welcome: EstadoDelWelcome;
   enviadoEl: Date | null;
+  /** Qué tiene listo (2026-12-31). `null` si no nació de una compra: nadie trabajó para él. */
+  avance: PasoDelCliente[] | null;
 }
 
 /** Cómo va un Welcome activado: sin empezar, a medias, enviado o reabierto. */
@@ -80,6 +83,7 @@ export async function clientesDelPanel(contexto: Pick<Contexto, 'orgEfectiva' | 
         );
   const delLead = new Map(onboardings.map((o) => [o.contacto_id, o]));
   const deLaCuenta = new Map(vinculos.map((v) => [v.cuenta_id, v]));
+  const avances = await avanceDeLosCompradores(contexto.orgEfectiva, vinculos.map((v) => v.contacto_id));
   return cuentas.map((c) => {
     const v = deLaCuenta.get(c.id);
     const o = v ? delLead.get(v.contacto_id) : undefined;
@@ -90,6 +94,49 @@ export async function clientesDelPanel(contexto: Pick<Contexto, 'orgEfectiva' | 
       activadoEl: v?.activado_el ?? null,
       welcome: v ? comoVa(o) : 'sin_welcome',
       enviadoEl: o?.enviado_el ?? null,
+      avance: v ? (avances.get(v.contacto_id) ?? null) : null,
     };
   });
+}
+
+/** Una empresa en Escala › Clientes de ARIA, con sus propios clientes. */
+export interface EmpresaDelPanel {
+  orgId: string;
+  nombre: string;
+  activa: boolean;
+  /** `null`: la creó ARIA a mano, no nació de una compra. */
+  avance: PasoDelCliente[] | null;
+  clientes: { cuentaId: string; nombre: string; pausado: boolean; avance: PasoDelCliente[] | null }[];
+}
+
+/**
+ * Todas las empresas con su avance y el de sus clientes. Cruza organizaciones, así que **quien la llama tiene que haber exigido
+ * `organizaciones.listar`**, que sólo tiene el rol de plataforma. No va en `/api/admin/organizaciones`: de ahí sale el
+ * selector de empresa, que no puede volverse lento por esto.
+ */
+export async function empresasDelPanel(): Promise<EmpresaDelPanel[]> {
+  const { orgs, cuentas, compras, compradores } = await conIdentidad(async (db) => ({
+    orgs: await db.selectFrom('organizaciones').select(['id', 'nombre', 'activa']).where('es_principal', '=', false).orderBy('nombre').orderBy('id').execute(),
+    cuentas: await db.selectFrom('cuentas').select(['org_id', 'id', 'nombre', 'estado']).where('es_por_omision', '=', false).where('estado', '<>', 'baja').orderBy('nombre').orderBy('id').execute(),
+    // Si volvió a comprar, la última.
+    compras: await db.selectFrom('empresas_compradoras').select(['org_id', 'org_vendedora_id', 'contacto_id']).orderBy('activado_el').orderBy('contacto_id').execute(),
+    compradores: await db.selectFrom('compradores').select(['org_id', 'cuenta_id', 'contacto_id']).execute(),
+  }));
+  // Una lectura por empresa que vendió algo: cada una abre su propio ámbito.
+  const porVendedora = new Map<string, string[]>();
+  for (const [org, contacto] of [...compras.map((c) => [c.org_vendedora_id, c.contacto_id] as const), ...compradores.map((c) => [c.org_id, c.contacto_id] as const)]) {
+    porVendedora.set(org, [...(porVendedora.get(org) ?? []), contacto]);
+  }
+  const avances = new Map<string, PasoDelCliente[]>();
+  for (const [org, contactos] of porVendedora) for (const [id, pasos] of await avanceDeLosCompradores(org, contactos)) avances.set(id, pasos);
+  const compraDe = new Map(compras.map((c) => [c.org_id, c.contacto_id]));
+  const compradorDe = new Map(compradores.map((c) => [c.cuenta_id, c.contacto_id]));
+  const de = (contacto: string | undefined) => (contacto ? (avances.get(contacto) ?? null) : null);
+  return orgs.map((o) => ({
+    orgId: o.id,
+    nombre: o.nombre,
+    activa: o.activa,
+    avance: de(compraDe.get(o.id)),
+    clientes: cuentas.filter((c) => c.org_id === o.id).map((c) => ({ cuentaId: c.id, nombre: c.nombre, pausado: c.estado === 'pausada', avance: de(compradorDe.get(c.id)) })),
+  }));
 }

@@ -6,6 +6,14 @@ export type TipoDePedido = 'siguiente' | 'cambios' | 'anuncios_nuevos';
 /** Desde cuándo una corrida abierta se da por perdida: estos agentes escriben en minutos. */
 export const MINUTOS_DE_UNA_CORRIDA = 30;
 
+/** Los que tardan más: el Research investiga de verdad, y el Estratega escribe doce secciones. Estimados (2026-12-30). */
+const MINUTOS_DE: Readonly<Record<string, number>> = { research: 90, estratega: 45 };
+
+/** Desde cuándo se da por perdida una corrida abierta de ese agente. */
+export function minutosDe(agente: string): number {
+  return Object.hasOwn(MINUTOS_DE, agente) ? MINUTOS_DE[agente]! : MINUTOS_DE_UNA_CORRIDA;
+}
+
 export interface AgenteConPedidos {
   /** Su columna en `negocio.respuestas_de_los_agentes`. */
   columna: string;

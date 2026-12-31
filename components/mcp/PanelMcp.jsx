@@ -6,6 +6,7 @@
  * `Armazon.jsx`. Este archivo reparte: lee el `#`, monta la sección que toca y le pasa sus datos.
  *
  *   · Un agente → `TrabajoDelAgente`: lo que hizo con cada lead. Antes era la pestaña «Actividad».
+ *   · Ventas › Leads → `Leads`, y Escala › Clientes → `Clientes`.
  *   · Leadflow y Appflow → `ComoFunciona`.
  *   · Escala › Form de onboarding → `FormDeOnboarding`: los que enviaron los clientes, y las preguntas.
  *   · Ajustes → Conexiones (`PasosDeConexion`), Instrucciones, Empresas y Personas, como estaban.
@@ -26,6 +27,8 @@ import Pastillas from './Pastillas.jsx';
 import TrabajoDelAgente from './TrabajoDelAgente.jsx';
 import ComoFunciona from './ComoFunciona.jsx';
 import FormDeOnboarding from './FormDeOnboarding.jsx';
+import Leads from './Leads.jsx';
+import Clientes from './Clientes.jsx';
 import PasosDeConexion from './PasosDeConexion.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
 import Personas from './Personas.jsx';
@@ -122,7 +125,7 @@ function Panel({ sesion }) {
             if (!visitadas.current.has(clave)) return null;
             return (
               <div className="mcp-seccion" key={clave} hidden={clave !== abierta}>
-                <Seccion elemento={e} sesion={sesion} cliente={cliente} destino={destino} actividad={actividad} alAvisar={alAvisar} />
+                <Seccion elemento={e} visible={clave === abierta} sesion={sesion} cliente={cliente} destino={destino} actividad={actividad} alAvisar={alAvisar} />
               </div>
             );
           }),
@@ -132,7 +135,7 @@ function Panel({ sesion }) {
   );
 }
 
-function Seccion({ elemento, sesion, cliente, destino, actividad, alAvisar }) {
+function Seccion({ elemento, visible, sesion, cliente, destino, actividad, alAvisar }) {
   if (elemento.agente) {
     return (
       <>
@@ -145,6 +148,10 @@ function Seccion({ elemento, sesion, cliente, destino, actividad, alAvisar }) {
     case 'leadflow':
     case 'appflow':
       return <ComoFunciona cual={elemento.clave} deOtro={cliente !== null} />;
+    case 'leads':
+      return <Leads sesion={sesion} visible={visible} />;
+    case 'clientes':
+      return <Clientes sesion={sesion} visible={visible} />;
     case 'onboarding':
       return <FormDeOnboarding sesion={sesion} pestana={destino.pestana ?? 'clientes'} conPreguntas={elemento.pestanas.some((p) => p.clave === 'preguntas')} actividad={actividad} />;
     case 'instrucciones':

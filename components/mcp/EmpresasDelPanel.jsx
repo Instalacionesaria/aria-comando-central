@@ -34,8 +34,8 @@ export function slugDe(nombre) {
     .replace(/-+$/g, '');
 }
 
-/** Pasa la sesión a la empresa y vuelve a cargar el panel en la sección pedida. */
-async function entrarA(orgId, seccion) {
+/** Pasa la sesión a la empresa y vuelve a cargar el panel en la sección pedida; con `''`, en la inicial. */
+export async function entrarA(orgId, seccion) {
   const r = await pedir('/api/auth/sesion', { metodo: 'PATCH', cuerpo: { orgId } });
   if (r.tipo !== 'datos') return motivo(r);
   window.location.hash = seccion;

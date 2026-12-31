@@ -15,7 +15,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import type { Contexto, CuentaDeLaSesion } from '../autorizacion/sesion.ts';
-import { administraLasSuyas, cuentasDelPanel } from '../foco.ts';
+import { administraLasSuyas, cuentasDelPanel, esElPanelDeUnCliente } from '../foco.ts';
 
 type Sesion = Pick<Contexto, 'cuentas' | 'permisos'>;
 
@@ -37,4 +37,10 @@ export function puedeEditarLaCuenta(contexto: Sesion, cuenta: { esPorOmision: bo
 /** ¿Ve la actividad de los agentes? La base igual le muestra sólo las cuentas de su ámbito. */
 export function veLaActividad(contexto: Pick<Contexto, 'cuentas'>): boolean {
   return !contexto.cuentas.limitado || administraLasSuyas(contexto.cuentas);
+}
+
+/** Las cuentas que el panel de una empresa deja afuera: las de sus compradores, que tienen el suyo. Dentro de uno, ninguna: el
+ *  ámbito ya es sólo el de él. */
+export function cuentasDeSusCompradores(contexto: Pick<Contexto, 'cuentas'>): string[] {
+  return esElPanelDeUnCliente(contexto.cuentas) ? [] : contexto.cuentas.visibles.filter((c) => c.esDeComprador).map((c) => c.id);
 }

@@ -130,7 +130,7 @@ function ColumnaDelArea({ area, elemento, donde }) {
                 <MascotaDelAgente area={area.clave} conversa={e.figura === 'conversa'} />
               ) : (
                 <span className="mcp-elemento-icono">
-                  <IconoDelMenu cual="formulario" />
+                  <IconoDelMenu cual={e.figura ?? 'formulario'} />
                 </span>
               )}
               <span className="mcp-elemento-texto">

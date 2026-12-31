@@ -22,7 +22,7 @@ import { administraLasSuyas, clienteQueSeMira, esElPanelDeUnCliente, type Cuenta
 export type ClaveDeArea = 'estrategia' | 'sistemas' | 'marketing' | 'ventas' | 'escala' | 'ajustes';
 
 /** Cómo se dibuja: la mascota de un agente, la que conversa (con auricular) o un ícono. */
-export type FiguraDelMenu = 'agente' | 'conversa' | 'formulario' | null;
+export type FiguraDelMenu = 'agente' | 'conversa' | 'formulario' | 'lista' | 'personas' | null;
 
 export interface ElementoDelMenu {
   clave: string;
@@ -112,6 +112,8 @@ export function menuDelPanel(sesion: SesionDelMenu | null | undefined): AreaDelM
       nombre: 'Ventas',
       bajada: 'De quién llegó a quién pagó.',
       elementos: [
+        // No es un agente: la calificación la pone un flujo de GoHighLevel.
+        { clave: 'leads', nombre: 'Leads', bajada: t('Quién te llegó', 'Quién le llegó'), figura: 'lista' },
         { clave: 'sales_assistant', nombre: 'Sales Assistant', bajada: 'Prepara cada llamada', figura: 'agente', agente: 'sales_assistant' },
         { clave: 'sales_coach', nombre: 'Sales Coach', bajada: 'Revisa cada llamada', figura: 'agente', agente: 'sales_coach' },
       ],
@@ -125,6 +127,7 @@ export function menuDelPanel(sesion: SesionDelMenu | null | undefined): AreaDelM
       nombre: 'Escala',
       bajada: 'Tus clientes y cómo empiezan.',
       elementos: [
+        { clave: 'clientes', nombre: 'Clientes', bajada: 'Qué tiene listo cada uno', figura: 'personas' },
         {
           clave: 'onboarding',
           nombre: 'Form de onboarding',
@@ -192,7 +195,9 @@ export function direccionDe(d: { area: ClaveDeArea; elemento: string; pestana?: 
   return `#${d.area}/${d.elemento}${d.pestana ? `/${d.pestana}` : ''}`;
 }
 
-/** Dónde se abre el panel sin nada pedido: siempre adentro de `/mcp`. */
+/** Dónde se abre el panel sin nada pedido, siempre adentro de `/mcp`: en los leads quien vende (tiene Escala); en la cuenta de
+ *  un cliente, en su Brief. */
 export function destinoInicial(areas: readonly AreaDelMenu[], ajustes: readonly ElementoDelMenu[]): Destino {
-  return destinoDelHash('#estrategia/brief', areas, ajustes) ?? { area: 'ajustes', elemento: 'conexiones', pestana: null };
+  const primero = areas.some((a) => a.clave === 'escala') ? '#ventas/leads' : '#estrategia/brief';
+  return destinoDelHash(primero, areas, ajustes) ?? { area: 'ajustes', elemento: 'conexiones', pestana: null };
 }
