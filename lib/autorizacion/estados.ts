@@ -143,6 +143,21 @@ export const AUN_NO_EXISTEN: readonly Ruta[] = [
   // sentidos: una ruta que YA existe tiene que salir de acá.
 ];
 
+/**
+ * Lo que puede hacer, además de su Welcome, quien compró y todavía no lo envió (159, paso 3c del portero): su contraseña, su
+ * segundo factor y el modo claro u oscuro. Ver y cerrar su sesión no pasan por el portero.
+ *
+ * `PATCH /api/auth/cliente` NO está, a propósito: enfocar a un cliente deja a la empresa sin su propio Welcome
+ * (`lib/welcome/vinculo.ts`), y con él se iría la única salida.
+ */
+export const RUTAS_CON_EL_WELCOME_PENDIENTE: readonly Ruta[] = [
+  'POST /api/auth/sesion',
+  'POST /api/auth/2fo/verificar',
+  'POST /api/auth/2fo/configurar',
+  'POST /api/auth/2fo/confirmar',
+  'PUT /api/auth/tema',
+];
+
 /** ¿Esta ruta está habilitada para este estado de sesión? */
 export function estadoHabilita(estado: string, ruta: string): boolean {
   const permitidas = ESTADOS[estado];

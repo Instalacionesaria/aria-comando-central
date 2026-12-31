@@ -209,6 +209,8 @@ export async function GET(peticion: Request): Promise<Response> {
     /** El Welcome del comprador (tanda G): la barra lo muestra debajo de «ARIA MCP» sólo con esto. Sale del vínculo de
      *  la sesión, la MISMA lectura que usa `/api/welcome`, así que la entrada no se ofrece a quien recibiría un 404. */
     tieneWelcome: conWelcome,
+    /** Compró y no terminó su Welcome (159): la pantalla lo lleva ahí. El portero ya le cierra lo demás. */
+    welcomePendiente: contexto.welcomePendiente,
   });
 }
 

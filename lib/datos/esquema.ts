@@ -2325,6 +2325,8 @@ export interface TablaCompradores {
   cuenta_vendedora_id: string;
   contacto_id: string;
   activado_el: Generated<Date>;
+  /** Todavía no envió su Welcome: su panel sigue cerrado (159). */
+  panel_cerrado: Generated<boolean>;
 }
 
 /** La empresa de nivel 2 que le compró a ARIA y el lead del que salió (152). Sólo identidad. */
@@ -2334,6 +2336,8 @@ export interface TablaEmpresasCompradoras {
   cuenta_vendedora_id: string;
   contacto_id: string;
   activado_el: Generated<Date>;
+  /** Todavía no envió su Welcome: su panel sigue cerrado (159). */
+  panel_cerrado: Generated<boolean>;
 }
 
 /** A qué clientes entra una persona limitada (080). */

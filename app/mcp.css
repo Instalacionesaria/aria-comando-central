@@ -481,6 +481,17 @@
 .mcp-tipo { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: var(--txt); }
 .mcp-tipo > span { display: flex; flex-direction: column; gap: 2px; }
 
+/* Sin menú (`/welcome` antes de terminarlo): una franja arriba con el logotipo y la cuenta, y el formulario a lo ancho. */
+.mcp-app.sin-menu { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "nav" "main"; }
+.mcp-app.sin-menu > .mcp-nav { flex-direction: row; align-items: center; gap: 16px; padding: 8px 20px; border-right: 0; border-bottom: 1px solid var(--line); background: var(--bg-papel); overflow: visible; scrollbar-gutter: auto; }
+.mcp-app.sin-menu .mcp-cuentas { display: none; }
+.mcp-app.sin-menu .nav-foot { margin: 0 0 0 auto; padding: 0; }
+.mcp-app.sin-menu .nb-pie { padding: 0; border: 0; }
+.mcp-app.sin-menu .menu-wrap.arriba .menu-pop { top: calc(100% + 7px); bottom: auto; left: auto; right: 0; width: min(280px, calc(100vw - 24px)); }
+.ob-tarjeta.ob-abre-panel { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.ob-tarjeta.ob-abre-panel p { flex: 1 1 280px; margin: 0; font-size: 14px; line-height: 1.55; color: var(--txt); }
+.ob-abre-panel a.fd-btn { text-decoration: none; }
+
 /* Pantalla mediana: la columna pasa arriba del contenido, en una fila. */
 @media (min-width: 761px) and (max-width: 1099px) {
   .mcp-app.con-columna {

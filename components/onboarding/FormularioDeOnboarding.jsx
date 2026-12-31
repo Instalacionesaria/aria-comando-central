@@ -69,7 +69,7 @@ function textoDeLaRespuesta(p, valor, moneda) {
   return p.tipo === 'numero' && moneda && /\{moneda\}/.test(p.etiqueta) ? `${valor} ${moneda}` : valor;
 }
 
-export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la empresa' }) {
+export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la empresa', abrePanel = false }) {
   const [cargado, setCargado] = useState(null);
   const [respuestas, setRespuestas] = useState({});
   const [pendientes, setPendientes] = useState(() => new Set());
@@ -300,6 +300,15 @@ export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la 
           </div>
         </header>
         <AgendaDeLaKickoff direccion={cargado.agenda ?? null} agendado={cargado.agendado === true} />
+        {abrePanel ? (
+          // Recién enviado: su panel ya está abierto (159). Un enlace con carga completa: la sesión de esta página es la de antes.
+          <div className="ob-tarjeta ob-abre-panel">
+            <p>Tu panel ya está abierto. Ahí aparece todo lo que construimos con tus respuestas, a medida que está listo.</p>
+            <a className="fd-btn" href="/mcp">
+              Abrir mi panel
+            </a>
+          </div>
+        ) : null}
         <RespuestasEnviadas pasos={pasos} respuestas={cargado.respuestas ?? {}} />
       </div>
     );

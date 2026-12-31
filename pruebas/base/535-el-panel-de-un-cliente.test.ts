@@ -173,6 +173,9 @@ before(async () => {
   tokens.cliente = (r.headers.get('set-cookie') ?? '').slice(COOKIE_SESION.length + 1).split(';')[0]!;
   comprador = (await unaFila<{ cuenta_id: string }>(admin, `select cuenta_id from identidad.compradores where contacto_id = $1`, [lead]))!.cuenta_id;
 
+  // Ya envió su Welcome: acá se prueba su panel abierto. Que nazca cerrado es de la 544.
+  await admin.query(`update identidad.compradores set panel_cerrado = false where contacto_id = $1`, [lead]);
+
   tokens.empresa = await sesionDe(await persona(a.org, 'administrador', []));
   tokens.deLaCuentaDeLaEmpresa = await sesionDe(await persona(a.org, 'usuario', [a.cuenta]));
   const principal = await unaFila<{ id: string }>(admin, `select id from identidad.organizaciones where es_principal`);

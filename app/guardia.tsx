@@ -67,6 +67,7 @@ interface Sesion {
   puedeCrearEmpresas?: boolean;
   puedeEditarEmpresas?: boolean;
   tieneWelcome?: boolean;
+  welcomePendiente?: boolean;
 }
 
 type Situacion = 'preguntando' | 'adentro' | 'sin_respuesta';
@@ -152,7 +153,14 @@ export default function Guardia({ children }: { children: React.ReactNode }) {
         puedeEditarEmpresas: r.datos.puedeEditarEmpresas ?? false,
         // `false` ante la duda: sin saberlo, la barra no ofrece el Welcome.
         tieneWelcome: r.datos.tieneWelcome ?? false,
+        welcomePendiente: r.datos.welcomePendiente ?? false,
       });
+      // Compró y no terminó su Welcome (159): cualquier otra página del panel lo lleva ahí. El servidor ya le cierra las rutas;
+      // esto es para que vea su formulario y no un panel vacío. Un literal, y navegación completa.
+      if (r.datos.welcomePendiente === true && window.location.pathname !== '/welcome') {
+        window.location.replace('/welcome');
+        return;
+      }
       setSituacion('adentro');
       return;
     }

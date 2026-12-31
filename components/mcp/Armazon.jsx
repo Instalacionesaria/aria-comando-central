@@ -38,6 +38,8 @@ export default function Armazon({ sesion, destino, aviso = false, titulo, clase 
   const ajustes = ajustesDelPanel(sesion);
   const enlaces = usarEnlaces(sesion, ajustes.length > 0);
   const area = areas.find((a) => a.clave === destino?.area) ?? null;
+  // Todavía no terminó su Welcome (159): arriba, el logotipo y su cuenta; nada que abrir.
+  const sinMenu = areas.length === 0 && ajustes.length === 0;
   const donde = destino ? direccionDe(destino) : '';
 
   // Otra sección empieza desde arriba.
@@ -47,7 +49,7 @@ export default function Armazon({ sesion, destino, aviso = false, titulo, clase 
   }, [donde]);
 
   return (
-    <div className={area ? 'mcp-app con-columna' : 'mcp-app'}>
+    <div className={area ? 'mcp-app con-columna' : sinMenu ? 'mcp-app sin-menu' : 'mcp-app'}>
       <nav className="nav mcp-nav" aria-label="Principal">
         <div className="nb-cabeza">
           <img className="nb-logo" src="/brand/assets/logos/aria-wordmark-dark.svg" alt="ARIA" />

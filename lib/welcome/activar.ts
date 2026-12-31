@@ -388,12 +388,12 @@ async function unaActivacion(
         .execute();
     }
 
-    // 4 · El vínculo con el lead. Único por contacto.
-    if (lead.leComproAAria) await vincularLaEmpresa(db, suyo.orgId, d);
+    // 4 · El vínculo con el lead. Único por contacto. Con el panel cerrado: se abre al ENVIAR su Welcome (159).
+    if (lead.leComproAAria) await vincularLaEmpresa(db, suyo.orgId, d, true);
     else {
       await db
         .insertInto('compradores')
-        .values({ org_id: d.orgId, cuenta_id: suyo.cuentaId, cuenta_vendedora_id: d.cuentaId, contacto_id: d.contactoId })
+        .values({ org_id: d.orgId, cuenta_id: suyo.cuentaId, cuenta_vendedora_id: d.cuentaId, contacto_id: d.contactoId, panel_cerrado: true })
         .execute();
     }
 
@@ -465,11 +465,19 @@ async function suEmpresa(db: Trx, lead: Lead, nombre: string): Promise<{ orgId: 
   return { orgId: org.id, cuentaId: cuenta.id };
 }
 
-async function vincularLaEmpresa(db: Trx, orgId: string, d: DestinoDelOnboarding): Promise<void> {
+async function vincularLaEmpresa(db: Trx, orgId: string, d: DestinoDelOnboarding, panelCerrado: boolean): Promise<void> {
   await db
     .insertInto('empresas_compradoras')
-    .values({ org_id: orgId, org_vendedora_id: d.orgId, cuenta_vendedora_id: d.cuentaId, contacto_id: d.contactoId })
+    .values({ org_id: orgId, org_vendedora_id: d.orgId, cuenta_vendedora_id: d.cuentaId, contacto_id: d.contactoId, panel_cerrado: panelCerrado })
     .execute();
+}
+
+/** Abre el panel de quien envió este Welcome (159). Sin fila cerrada no hace nada: se puede repetir. */
+export async function abrirElPanel(d: DestinoDelOnboarding): Promise<void> {
+  await conIdentidad(async (db) => {
+    await db.updateTable('compradores').set({ panel_cerrado: false }).where('org_id', '=', d.orgId).where('contacto_id', '=', d.contactoId).where('panel_cerrado', '=', true).execute();
+    await db.updateTable('empresas_compradoras').set({ panel_cerrado: false }).where('org_vendedora_id', '=', d.orgId).where('contacto_id', '=', d.contactoId).where('panel_cerrado', '=', true).execute();
+  });
 }
 
 export type ResultadoDeVincular =
@@ -490,6 +498,8 @@ export interface SesionQueVincula {
   orgEfectiva: string;
   cuentas: { limitado: boolean };
   permisos: ReadonlySet<string>;
+  /** Si todavía no envió ninguno (159): sumar otro no le abre el panel, y a quien ya lo usa no se le cierra. */
+  welcomePendiente: boolean;
 }
 
 /**
@@ -534,7 +544,7 @@ export async function vincularConSesion(token: string, sesion: SesionQueVincula)
           .execute();
         await db
           .insertInto('compradores')
-          .values({ org_id: d.orgId, cuenta_id: cuenta.id, cuenta_vendedora_id: d.cuentaId, contacto_id: d.contactoId })
+          .values({ org_id: d.orgId, cuenta_id: cuenta.id, cuenta_vendedora_id: d.cuentaId, contacto_id: d.contactoId, panel_cerrado: sesion.welcomePendiente })
           .execute();
         // Las pestañas de un comprador, por si activó el primero cuando sólo se daba el Welcome, o lo dieron de alta a mano.
         await db
@@ -592,7 +602,7 @@ async function vincularSuEmpresa(lead: Lead, sesion: SesionQueVincula): Promise<
       if (!u) return { tipo: 'no_permitido' };
       const suyo = limpio(u.email);
       if (lead.correo && (!suyo || suyo.toLowerCase() !== lead.correo.toLowerCase())) return { tipo: 'otro_correo' };
-      await vincularLaEmpresa(db, org, d);
+      await vincularLaEmpresa(db, org, d, sesion.welcomePendiente);
       // Fuera de cualquier cliente: `/welcome` abre el de la empresa.
       await db.updateTable('sesiones').set({ cuenta_activa: null }).where('id', '=', sesion.sesionId).execute();
       await auditarAdministracion(db, {

@@ -50,6 +50,7 @@ import {
   SIN_SESION_REQUERIDA,
   estadoHabilita,
   type Ruta,
+  RUTAS_CON_EL_WELCOME_PENDIENTE,
 } from './estados.ts';
 import { rechazo } from './respuesta.ts';
 import { COOKIE_SESION, resolverSesion, type Contexto } from './sesion.ts';
@@ -240,6 +241,15 @@ export async function exigir(
       }
       return rechazo(motivo);
     }
+  }
+
+  /* ── Paso 3c · Quien compró usa el panel recién al terminar su Welcome (159) ──
+   *
+   * Hasta que lo envíe sólo pasan su Welcome y las rutas de su propia sesión. Va ANTES del Paso 4 por lo mismo que el 3b: las
+   * abiertas a cualquier sesión tampoco son suyas todavía. No se audita: no es alguien que pidió lo que no debía, es la
+   * pantalla que lo lleva a su formulario. */
+  if (contexto.welcomePendiente && pantalla !== 'welcome' && !(RUTAS_CON_EL_WELCOME_PENDIENTE as readonly string[]).includes(ruta)) {
+    return rechazo('welcome_pendiente');
   }
 
   // Paso 4 · Las operaciones abiertas a cualquiera con sesión.

@@ -124,6 +124,8 @@ export interface Contexto {
   esRolDePlataforma: boolean;
   /** ¿Está mirando una organización que no es la suya? Lo necesita el cartel permanente. */
   mirandoOtraOrganizacion: boolean;
+  /** Compró y todavía no envió su Welcome (159): hasta entonces sólo entra a `/welcome` (paso 3c del portero). */
+  welcomePendiente: boolean;
   /**
    * Los clientes de `orgEfectiva` que ve esta persona (el nivel 3: las cuentas), y el que tiene enfocado.
    *
@@ -172,6 +174,16 @@ export interface CuentasDeLaSesion {
 export function hashDeToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
+
+/**
+ * ¿Todavía se puede abrir el Welcome de esta compra? La misma condición que `vigente()` (`lib/onboarding/enviar.ts`): la cuenta
+ * que le vendió y su empresa siguen activas. Sin mirarla, el comprador de una cuenta en pausa quedaría encerrado: sin panel, y
+ * con un Welcome que responde 404. Si el lead se borra, la fila del vínculo se va con él. Los dos nombres son literales del código.
+ */
+const SE_PUEDE_ABRIR = (compra: 'e' | 'cp', vendedora: 'org_vendedora_id' | 'org_id') => sql`exists (
+  select 1 from identidad.cuentas v join identidad.organizaciones vo on vo.id = v.org_id
+   where v.org_id = ${sql.ref(`${compra}.${vendedora}`)} and v.id = ${sql.ref(`${compra}.cuenta_vendedora_id`)}
+     and v.estado = 'activa' and v.es_por_omision and vo.activa)`;
 
 /**
  * Resuelve la sesión de una petición. Devuelve el contexto, o **nulo** si no hay sesión.
@@ -324,6 +336,11 @@ export async function resolverSesion(token: string | undefined): Promise<Context
       .selectFrom('organizaciones')
       .where('id', '=', orgEfectiva)
       .select(['id', 'nombre', 'activa', 'zona_horaria', 'es_principal'])
+      // La empresa que le compró a ARIA (159): si le queda un Welcome por enviar, y si alguno ya la habilitó.
+      .select([
+        sql<boolean>`exists (select 1 from identidad.empresas_compradoras e where e.org_id = organizaciones.id and e.panel_cerrado and ${SE_PUEDE_ABRIR('e', 'org_vendedora_id')})`.as('le_falta'),
+        sql<boolean>`exists (select 1 from identidad.empresas_compradoras e where e.org_id = organizaciones.id and not e.panel_cerrado)`.as('ya_abrio'),
+      ])
       .executeTakeFirst();
 
     // Que `orgEfectiva` no exista es imposible por clave foránea, pero si pasara, devolver
@@ -342,8 +359,7 @@ export async function resolverSesion(token: string | undefined): Promise<Context
      * afirmado en la persona, no la presencia de filas). El enfocado vale sólo si está entre los visibles: una
      * `cuenta_activa` de otra organización, escrita por cualquier vía, se ignora. */
     const limitado = fila.limitado;
-    const visibles: CuentaDeLaSesion[] = (
-      await db
+    const filasDeCuentas = await db
         .selectFrom('cuentas as c')
         .where('c.org_id', '=', orgEfectiva)
         .where('c.estado', '<>', 'baja')
@@ -356,11 +372,12 @@ export async function resolverSesion(token: string | undefined): Promise<Context
             .exists(eb.selectFrom('compradores as cp').select('cp.cuenta_id').whereRef('cp.org_id', '=', 'c.org_id').whereRef('cp.cuenta_id', '=', 'c.id'))
             .as('es_de_comprador'),
         )
+        .select(sql<boolean>`exists (select 1 from identidad.compradores cp where cp.org_id = c.org_id and cp.cuenta_id = c.id and cp.panel_cerrado and ${SE_PUEDE_ABRIR('cp', 'org_id')})`.as('panel_cerrado'))
         .orderBy('c.es_por_omision', 'desc')
         .orderBy('c.alta_el')
         .orderBy('c.id')
-        .execute()
-    ).map((c) => ({
+        .execute();
+    const visibles: CuentaDeLaSesion[] = filasDeCuentas.map((c) => ({
       id: c.id,
       nombre: c.nombre,
       zonaHoraria: c.zona_horaria,
@@ -371,6 +388,15 @@ export async function resolverSesion(token: string | undefined): Promise<Context
     }));
     const activa =
       fila.cuenta_activa !== null && visibles.some((c) => c.id === fila.cuenta_activa) ? fila.cuenta_activa : null;
+
+    /* ── EL WELCOME PENDIENTE (159) ────────────────────────────────────────────
+     *
+     * UNA SOLA COMPRA ABIERTA DEJA PASAR. Quien compró dos veces sólo puede enviar el último Welcome (`/welcome` abre ése), así
+     * que exigirlos todos lo dejaría afuera para siempre. Y una compra cuyo Welcome ya no se puede abrir no cuenta
+     * (`SE_PUEDE_ABRIR`). Quien mira otra organización, o entra a un cliente, no es el comprador: nunca. */
+    const welcomePendiente = limitado
+      ? filasDeCuentas.length > 0 && filasDeCuentas.every((c) => c.panel_cerrado)
+      : orgEfectiva === fila.org_propia && org.le_falta && !org.ya_abrio;
 
     await renovar(db, fila.sesion_id, fila.estado, fila.expira_el);
 
@@ -407,6 +433,7 @@ export async function resolverSesion(token: string | undefined): Promise<Context
         : alcance,
       esRolDePlataforma,
       mirandoOtraOrganizacion: orgEfectiva !== fila.org_propia,
+      welcomePendiente,
       cuentas: { limitado, visibles, activa },
     };
   });

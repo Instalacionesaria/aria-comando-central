@@ -53,6 +53,8 @@ export const RECHAZOS = {
   // primero se arregla dándole otra pantalla (que es una decisión de producto, en `lib/autorizacion/cliente.ts`), el
   // segundo asignándole una cuenta en Ajustes › Usuarios.
   fuera_de_su_cuenta: 403,
+  // Paso 3c · compró y todavía no envió su Welcome (159). Código propio: se arregla terminándolo, no pidiendo un permiso.
+  welcome_pendiente: 403,
   sin_cuentas: 403,
   // El nivel 3 · la subcuenta del CRM ya es de otro cliente: es única en toda la plataforma. 409 y sin decir de quién.
   subcuenta_en_uso: 409,

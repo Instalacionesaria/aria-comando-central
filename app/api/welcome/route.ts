@@ -22,7 +22,7 @@ import { exigir } from '../../../lib/autorizacion/portero.ts';
 import { ok, rechazo } from '../../../lib/autorizacion/respuesta.ts';
 import { abrirElOnboarding, enviarElOnboarding, guardarElBorrador } from '../../../lib/onboarding/enviar.ts';
 import { vinculoDeLaSesion, welcomeDelClienteQueSeMira } from '../../../lib/welcome/vinculo.ts';
-import { vincularConSesion } from '../../../lib/welcome/activar.ts';
+import { abrirElPanel, vincularConSesion } from '../../../lib/welcome/activar.ts';
 
 /** A qué pantalla pertenece esta operación. Es un `export`, no un comentario. */
 export const PANTALLA = 'welcome';
@@ -56,6 +56,9 @@ export async function GET(peticion: Request): Promise<Response> {
   if (!d) return rechazo('no_encontrado');
   const abierto = await abrirElOnboarding(d);
   if (!abierto) return rechazo('no_encontrado');
+  // Lo envió y su panel sigue cerrado (el envío se cortó entre una base y la otra): se abre acá. La página pide esto apenas
+  // termina de enviar, así que casi nunca se nota.
+  if (propio && contexto.welcomePendiente && abierto.enviado) await abrirElPanel(propio);
   return ok(propio ? abierto : { ...abierto, mirando: true });
 }
 
@@ -88,6 +91,12 @@ export async function POST(peticion: Request): Promise<Response> {
   // Un 200 y no un 422: lo que falta es una respuesta para la persona, no un rechazo, y `pedir(` sólo trae el cuerpo
   // de las respuestas que salen bien.
   if (r.tipo === 'invalido') return ok({ enviado: false, errores: r.errores });
+  // Desde acá usa su panel (159). Si esto falla, sus respuestas ya están guardadas: lo abre el GET de arriba.
+  try {
+    await abrirElPanel(d);
+  } catch {
+    /* Ver el GET. */
+  }
   // Al comprador no se le dice si GHL falló: sus respuestas quedaron guardadas, y eso lo ve el equipo en el panel.
   return ok({ enviado: true });
 }

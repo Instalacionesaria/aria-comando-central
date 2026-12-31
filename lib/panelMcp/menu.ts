@@ -9,7 +9,7 @@
 //   · ARIA y la administración de una empresa: las cinco áreas;
 //   · el cliente final, y quien entró a su cuenta: sin Escala ni Form cliente, y en Ajustes sólo Conexiones;
 //   · una persona limitada a la cuenta de la empresa: sólo Conexiones;
-//   · quien sólo tiene su Welcome: nada (su página es `/welcome`).
+//   · quien sólo tiene su Welcome, o compró y todavía no lo envió (159): nada. Su página es `/welcome`.
 //
 // LA DIRECCIÓN va en el `#` (`/mcp#estrategia/brief`), así cada elemento es un enlace común desde cualquier página y volver
 // atrás funciona. Las de antes (`#conexiones`, `#actividad`…) se traducen: están en correos y en marcadores.
@@ -56,6 +56,7 @@ export interface SesionDelMenu {
   cuentas?: { limitado: boolean; activa: string | null; visibles: readonly CuentaEnElPanel[] };
   mirandoOtraOrganizacion?: boolean;
   tieneWelcome?: boolean;
+  welcomePendiente?: boolean;
   puedeAdministrarElMcp?: boolean;
   puedeCambiarDeEmpresa?: boolean;
   puedeCrearEmpresas?: boolean;
@@ -74,7 +75,7 @@ export function veActividad(sesion: SesionDelMenu | null | undefined): boolean {
 }
 
 export function menuDelPanel(sesion: SesionDelMenu | null | undefined): AreaDelMenu[] {
-  if (!sesion?.cuentas || soloTieneElWelcome(sesion) || !veActividad(sesion)) return [];
+  if (!sesion?.cuentas || sesion.welcomePendiente === true || soloTieneElWelcome(sesion) || !veActividad(sesion)) return [];
   const deUnCliente = esElPanelDeUnCliente(sesion.cuentas);
   // Dentro de la cuenta de otro se habla de él.
   const t = (propio: string, ajeno: string): string => (clienteQueSeMira(sesion.cuentas!) ? ajeno : propio);
@@ -143,7 +144,7 @@ export function menuDelPanel(sesion: SesionDelMenu | null | undefined): AreaDelM
 }
 
 export function ajustesDelPanel(sesion: SesionDelMenu | null | undefined): ElementoDelMenu[] {
-  if (!sesion || soloTieneElWelcome(sesion)) return [];
+  if (!sesion || sesion.welcomePendiente === true || soloTieneElWelcome(sesion)) return [];
   const lista: ElementoDelMenu[] = [
     { clave: 'conexiones', nombre: 'Conexiones e integraciones', bajada: 'Sigue los pasos en orden para que tus agentes de GoHighLevel trabajen con ARIA.', figura: null },
   ];

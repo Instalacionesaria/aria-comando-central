@@ -62,6 +62,10 @@ test('quien sólo tiene su Welcome no recibe menú ni ajustes', () => {
   assert.deepEqual([claves(soloWelcome), ajustes(soloWelcome)], [[], []]);
 });
 
+test('quien compró y no envió su Welcome no ve nada del panel hasta enviarlo', () => {
+  for (const s of [cliente, agenciaQueCompro]) assert.deepEqual([claves({ ...s, welcomePendiente: true }), ajustes({ ...s, welcomePendiente: true })], [[], []]);
+});
+
 test('cada agente del cascarón tiene su sección, con su nombre, y la ve quien ve la actividad', () => {
   const agentes = menuDelPanel(aria).flatMap((a) => a.elementos).filter((e) => e.agente);
   assert.deepEqual(agentes.map((e) => e.agente).sort(), AGENTES_DEL_CASCARON.map((a) => a.clave).sort());

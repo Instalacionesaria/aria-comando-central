@@ -239,14 +239,18 @@ test('la empresa ve las cuentas de sus compradores marcadas: «¿Está todo list
   assert.equal(deCompradores, 2, 'la empresa A activó dos compradores (a1 y a2) y no salen marcados');
 });
 
-test('el comprador ve su Welcome y el panel de su cuenta; los onboardings de la empresa, no', async () => {
+test('el comprador ve su Welcome y, recién al enviarlo, el panel de su cuenta; los onboardings de la empresa, no', async () => {
   const s = await leerRespuesta<Record<string, any>>(await sesionRuta(pedirComo('/api/auth/sesion', sesiones.a1)));
   assert.equal(s.cuerpo.tieneWelcome, true);
   assert.deepEqual((s.cuerpo.secciones as { clave: string }[]).map((x) => x.clave).sort(), ['mcp', 'welcome'], 'el comprador ve más que su panel y su Welcome');
   assert.equal(s.cuerpo.cuentas.limitado, true);
   // Desde el 2026-12-23 tiene el panel de una empresa sobre su cuenta (la 535); los onboardings son de quien le vendió.
   assert.equal((await onboardingsRuta(pedirComo('/api/panel-mcp/onboardings', sesiones.a1))).status, 403);
+  // Y desde el 2026-12-31 se le abre al terminar el Welcome (159; el recorrido entero, en la 544).
+  assert.equal((await agentesRuta(pedirComo('/api/panel-mcp/agentes', sesiones.a1))).status, 403);
+  await admin.query(`update identidad.compradores set panel_cerrado = false where org_id = $1`, [empresas.a.org]);
   assert.equal((await agentesRuta(pedirComo('/api/panel-mcp/agentes', sesiones.a1))).status, 200);
+  assert.equal((await onboardingsRuta(pedirComo('/api/panel-mcp/onboardings', sesiones.a1))).status, 403);
 });
 
 test('nadie ve ni escribe el Welcome ajeno: el destino sale del vínculo, no del cuerpo', async () => {

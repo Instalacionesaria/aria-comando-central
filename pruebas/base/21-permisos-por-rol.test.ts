@@ -144,9 +144,10 @@ const ESPERADO: Record<string, Partial<Record<'app_inquilino' | 'app_identidad',
     app_identidad: { tabla: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
   },
   // El comprador y su cuenta de nivel 3 (`145`): lo escribe la activación y lo lee la sesión, sólo identidad. Se
-  // inserta y se lee; no se edita ni se borra desde la aplicación (lo borra la cascada del contacto o de la cuenta).
+  // inserta y se lee; no se edita ni se borra desde la aplicación (lo borra la cascada del contacto o de la cuenta). Salvo
+  // `panel_cerrado` (`159`), que se suelta al enviar el Welcome.
   compradores: {
-    app_identidad: { tabla: ['SELECT', 'INSERT'] },
+    app_identidad: { tabla: ['SELECT', 'INSERT'], columnas: { UPDATE: ['panel_cerrado'] } },
   },
 };
 
