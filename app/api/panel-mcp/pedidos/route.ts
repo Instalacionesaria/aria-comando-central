@@ -1,6 +1,7 @@
 // Pedirle algo al Funnel Builder o al Copywriter desde Actividad (2026-12-28): cambios en una pieza, anuncios nuevos, o
 // volver a arrancar (o descartar) un pedido que no llegó a terminar. Lo hace quien ve la actividad: ARIA, la empresa y, en su panel, el
-// cliente final sobre lo suyo. El trabajo es de `pedir` (`lib/mcp/pedidos.ts`), con el ámbito de la sesión.
+// cliente final sobre los leads de su cuenta. Y otra versión del Research o de la Estrategia (2026-12-31): el lead que es un
+// comprador vive en la cuenta de quien le vendió, así que el comprador no la puede pedir sobre lo que le hicieron a él. El trabajo es de `pedir` (`lib/mcp/pedidos.ts`), con el ámbito de la sesión.
 
 import { exigir } from '../../../../lib/autorizacion/portero.ts';
 import { ambitoDe } from '../../../../lib/autorizacion/ambito.ts';
@@ -15,7 +16,7 @@ export const PANTALLA = 'mcp';
 export const maxDuration = 120;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TIPOS = ['cambios', 'anuncios_nuevos', 'reintentar', 'descartar'] as const;
+const TIPOS = ['cambios', 'anuncios_nuevos', 'version', 'reintentar', 'descartar'] as const;
 const LARGO_DE_LA_NOTA = 2_000;
 
 export async function POST(peticion: Request): Promise<Response> {
@@ -43,6 +44,9 @@ export async function POST(peticion: Request): Promise<Response> {
   });
   if (r.tipo === 'no_existe') return rechazo('no_encontrado');
   if (r.tipo === 'invalido') return rechazo('peticion_invalida', r.detalle);
+  if (r.tipo === 'trabajando' && r.quien) {
+    return ok({ pedido: false, texto: `${r.quien === 'research' ? 'Research' : 'Estratega'} está trabajando en este cliente, y los dos no se rehacen a la vez. Espera a que termine y vuelve a pedirlo.` });
+  }
   if (r.tipo === 'trabajando') return ok({ pedido: false, texto: 'El agente está trabajando en este cliente. Espera a que termine y vuelve a pedirlo.' });
   if (r.tipo === 'en_camino') return ok({ pedido: false, texto: 'Ya hay un pedido esperando a que el agente arranque. Cuando termine, manda éste.' });
   if (r.tipo === 'descartado') return ok({ pedido: false, descartado: true, texto: 'Descartado.' });

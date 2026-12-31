@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { usarReloj } from '../../lib/reloj.ts';
-import { conPedidos } from '../../lib/panelMcp/embudo.ts';
+import { conPedidos, conVersiones } from '../../lib/panelMcp/embudo.ts';
 import { motivo } from './actividadComun.js';
 
 /** Cada cuánto se relee la lista mientras hay un pedido en curso. */
@@ -89,7 +89,7 @@ export function usarActividad({ agentes, clientes, mirando }) {
   // Mientras trabaja un agente al que se le puede pedir algo, la lista se relee sola: lo que entrega sale sin recargar.
   // «Aparece aquí cuando esté listo» tiene que ser cierto sin recargar: lo mismo con un documento de esta cuenta.
   const enCurso = (documentos?.documentos ?? []).some((d) => d.estado === 'trabajando' || d.otraVersion === 'trabajando');
-  const trabajando = enCurso || pedidos.length > 0 || (corridas ?? []).some((c) => c.estado === 'abierta' && conPedidos(c.agente));
+  const trabajando = enCurso || pedidos.length > 0 || (corridas ?? []).some((c) => c.estado === 'abierta' && (conPedidos(c.agente) || conVersiones(c.agente)));
   const releer = useCallback(() => Promise.all([leer(), leerDocumentos()]), [leer, leerDocumentos]);
   usarReloj(agentes && trabajando ? 'actividad-de-los-agentes' : null, releer, CADA_CUANTO_SE_RELEE_MS);
 

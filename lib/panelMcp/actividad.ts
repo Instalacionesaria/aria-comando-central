@@ -11,7 +11,7 @@
 import { sql } from 'kysely';
 import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { ORIGEN_DE_LA_EMPRESA } from '../fathom/guardar.ts';
-import { MINUTOS_DE_UNA_CORRIDA } from './embudo.ts';
+import { AGENTES_CON_VERSIONES, MINUTOS_DE, MINUTOS_DE_UNA_CORRIDA } from './embudo.ts';
 import { cabezaDe, conPestanas, pestanasDe, type Pestana, type Seccion } from './pestanas.ts';
 
 /** Una corrida como la ve el panel: sin la entrada ni la salida, que pueden ser grandes. */
@@ -30,6 +30,8 @@ export interface CorridaDelPanel {
   contactoId: string | null;
   /** Si lo que guardó es lo vigente de su agente para ese lead: sobre eso se piden cambios. */
   vigente: boolean;
+  /** Si se le puede pedir otra versión: la vigente de un agente que las hace, y hecha para un cliente (no la de research.ariaia.com). */
+  admiteVersion: boolean;
 }
 
 /** Por agente: con un tope para todos, el que más corre tapaba a los demás (el Estratega salía con 1 corrida de 8). */
@@ -54,12 +56,14 @@ export async function corridasDelPanel(sinLasCuentas: readonly string[] = []): P
       con_ficha: boolean;
       contacto_id: string | null;
       vigente: boolean;
+      admite_version: boolean;
     }>`
       select c.id, c.cuenta_id, c.agente, c.estado, k.nombre as lead, c.abierta_el, c.terminada_el,
              case when c.estado = 'lista' then null else left(c.ultimo_error, 300) end as error,
              c.version_del_agente as version,
              coalesce(c.salida ? 'html', false) as con_ficha, c.contacto_id,
-             coalesce((r.procedencia -> (c.salida ->> 'columna') ->> 'corrida_id') = c.id::text, false) as vigente
+             coalesce((r.procedencia -> (c.salida ->> 'columna') ->> 'corrida_id') = c.id::text, false) as vigente,
+             a.clave = any(${Object.keys(AGENTES_CON_VERSIONES)}::text[]) and c.sujeto_clave = 'contacto:' || c.contacto_id as admite_version
         from catalogo.agentes a
         cross join lateral (
           select * from negocio.corridas_de_agente x
@@ -83,6 +87,7 @@ export async function corridasDelPanel(sinLasCuentas: readonly string[] = []): P
       conFicha: f.con_ficha,
       contactoId: f.contacto_id,
       vigente: f.vigente,
+      admiteVersion: f.vigente && f.admite_version === true,
     }));
   }
 }
@@ -113,7 +118,11 @@ export async function fichaDeLaCorrida(corridaId: string): Promise<{ html: strin
   return { html: f.html, secciones: f.secciones ?? [], cabeza: pestanas.length > 0 ? cabezaDe(f.html) : '', pestanas };
 }
 
-/** Un pedido al Funnel Builder o al Copywriter que no terminó (155): el agente no arrancó, o su corrida falló. */
+/** Desde cuándo se da por perdida la corrida `x` del agente `y`, en SQL (`minutosDe`). */
+const VENCE = (corrida: string, agente: string) =>
+  sql`${sql.ref(corrida)} + make_interval(mins => coalesce((${JSON.stringify(MINUTOS_DE)}::jsonb ->> ${sql.ref(agente)})::int, ${MINUTOS_DE_UNA_CORRIDA}))`;
+
+/** Un pedido de una persona, o el arranque del Funnel Builder o del Copywriter, que no terminó (155, 160): el agente no arrancó, o su corrida falló. */
 export interface PedidoSinTerminar {
   id: string;
   cuentaId: string;
@@ -136,7 +145,7 @@ export async function pedidosSinTerminar(sinLasCuentas: readonly string[] = []):
              -- La reemplazó otra (por ejemplo, del chat): si ésa terminó o sigue en curso, no hay nada pendiente.
              exists (select 1 from negocio.corridas_de_agente x where x.org_id = p.org_id and x.cuenta_id = p.cuenta_id and x.contacto_id = p.contacto_id
                         and x.agente = p.agente and x.abierta_el > c.abierta_el
-                        and (x.estado = 'lista' or (x.estado = 'abierta' and x.abierta_el > now() - make_interval(mins => ${MINUTOS_DE_UNA_CORRIDA})))) as siguio
+                        and (x.estado = 'lista' or (x.estado = 'abierta' and ${VENCE('x.abierta_el', 'p.agente')} > now()))) as siguio
         from negocio.pedidos_a_los_agentes p
         join negocio.contactos k on k.org_id = p.org_id and k.id = p.contacto_id
         left join negocio.corridas_de_agente c on c.org_id = p.org_id and c.id = p.corrida_id
@@ -145,7 +154,7 @@ export async function pedidosSinTerminar(sinLasCuentas: readonly string[] = []):
      where u.corrida is null or u.corrida in ('fallida', 'cancelada')
         or (u.corrida = 'reemplazada' and not u.siguio)
         -- Se cortó sin avisar: nadie cierra una corrida vieja.
-        or (u.corrida = 'abierta' and u.abierta_el < now() - make_interval(mins => ${MINUTOS_DE_UNA_CORRIDA}))
+        or (u.corrida = 'abierta' and ${VENCE('u.abierta_el', 'u.agente')} < now())
      order by u.pedido_el desc, u.id
      limit ${TOPE_DE_CORRIDAS}`.execute(datos());
   return rows.map((f) => ({

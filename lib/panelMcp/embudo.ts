@@ -1,13 +1,13 @@
-// El Funnel Builder y el Copywriter (2026-12-28): qué guardan y qué se les puede pedir. Módulo puro, sin imports: lo usan
-// el servidor (`lib/mcp/pedidos.ts`), el panel en el navegador y las pruebas.
+// El Funnel Builder y el Copywriter (2026-12-28), y otra versión del Research y del Estratega (2026-12-31): qué guardan y qué
+// se les puede pedir. Módulo puro, sin imports: lo usan el servidor (`lib/mcp/pedidos.ts`), el panel en el navegador y las pruebas.
 
-export type TipoDePedido = 'siguiente' | 'cambios' | 'anuncios_nuevos';
+export type TipoDePedido = 'siguiente' | 'cambios' | 'anuncios_nuevos' | 'version';
 
 /** Desde cuándo una corrida abierta se da por perdida: estos agentes escriben en minutos. */
 export const MINUTOS_DE_UNA_CORRIDA = 30;
 
 /** Los que tardan más: el Research investiga de verdad, y el Estratega escribe doce secciones. Estimados (2026-12-30). */
-const MINUTOS_DE: Readonly<Record<string, number>> = { research: 90, estratega: 45 };
+export const MINUTOS_DE: Readonly<Record<string, number>> = { research: 90, estratega: 45 };
 
 /** Desde cuándo se da por perdida una corrida abierta de ese agente. */
 export function minutosDe(agente: string): number {
@@ -48,6 +48,28 @@ export const AGENTES_CON_PEDIDOS: Readonly<Record<string, AgenteConPedidos>> = {
 
 export function conPedidos(agente: string): AgenteConPedidos | null {
   return Object.hasOwn(AGENTES_CON_PEDIDOS, agente) ? AGENTES_CON_PEDIDOS[agente]! : null;
+}
+
+export interface AgenteConVersiones {
+  /** Su columna en `negocio.respuestas_de_los_agentes`. */
+  columna: string;
+  /** La etiqueta de GoHighLevel que lo arranca. */
+  etiqueta: string;
+}
+
+/**
+ * A los que se les pide el documento ENTERO otra vez, con una nota (160).
+ *
+ * Aparte de `AGENTES_CON_PEDIDOS`, a propósito: aquélla es la cadena que arranca la PLATAFORMA. Con ellos dos ahí, el Estratega
+ * arrancaría dos veces (ya lo arranca el Research) y sus disparos de siempre perderían la clave que mandan.
+ */
+export const AGENTES_CON_VERSIONES: Readonly<Record<string, AgenteConVersiones>> = {
+  research: { columna: 'research_market_research', etiqueta: 'research-iniciar' },
+  estratega: { columna: 'estratega_oferta', etiqueta: 'estratega-iniciar' },
+};
+
+export function conVersiones(agente: string): AgenteConVersiones | null {
+  return Object.hasOwn(AGENTES_CON_VERSIONES, agente) ? AGENTES_CON_VERSIONES[agente]! : null;
 }
 
 const RONDA = /^anuncios_([1-9][0-9]?)$/;

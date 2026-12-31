@@ -93,7 +93,7 @@ export async function POST(peticion: Request): Promise<Response> {
         }
       }
       /* El Funnel Builder y el Copywriter (155): la clave de su corrida sale del pedido que los arrancó, y el texto que se copia
-         llega escapado (`lib/mcp/pedidos.ts`). */
+         llega escapado (`lib/mcp/pedidos.ts`). La de otra versión del Research o del Estratega (160), también. */
       let pedidoId: string | null = null;
       if (nombre === 'abrir_corrida') {
         try {
@@ -159,7 +159,7 @@ export async function POST(peticion: Request): Promise<Response> {
       }
       if (nombre === 'abrir_corrida' && typeof args.agente === 'string' && typeof corridaAbierta === 'string') {
         try {
-          const suyo = await alAbrir(inquilino, args.agente, corridaAbierta, pedidoId);
+          const suyo = await alAbrir(inquilino, args.agente, corridaAbierta, pedidoId, r.ok && (r.valor as { reutilizada?: unknown }).reutilizada === true);
           if (suyo && r.ok) r = { ok: true, valor: { ...(r.valor as Record<string, unknown>), ...suyo } };
         } catch (e) {
           console.error('[mcp] no se pudo tomar el pedido del agente', e);

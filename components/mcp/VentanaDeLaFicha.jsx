@@ -8,8 +8,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { imprimirFicha } from '../../lib/panelMcp/imprimirFicha.ts';
+import { conVersiones } from '../../lib/panelMcp/embudo.ts';
 import { documentoDe, nombreDeLaPestana } from '../../lib/panelMcp/pestanas.ts';
 import { motivo } from './actividadComun.js';
+import OtraVersion from './OtraVersion.jsx';
 import Pedidos from './Pedidos.jsx';
 import Ventana from '../Ventana.jsx';
 import { usarTema } from './usarTema.js';
@@ -18,8 +20,9 @@ import { usarTema } from './usarTema.js';
 const COMPLETO = 'completo';
 
 /* Una ficha guardada (la de una corrida, o la ficha 2 de un onboarding), en una ventana. `camino` lo arma quien la abre,
-   con un id que vino del servidor. `corrida`: la suya, para copiar sus textos y pedir cambios (`Pedidos.jsx`). */
-export default function VentanaDeLaFicha({ camino, titulo, subtitulo, nombreDelArchivo = titulo, corrida = null, alPedir, alCerrar }) {
+   con un id que vino del servidor. `corrida`: la suya, para copiar sus textos y pedir cambios (`Pedidos.jsx`), u otra versión
+   (`OtraVersion.jsx`); `enCurso`, si ese agente ya está trabajando para ese lead. */
+export default function VentanaDeLaFicha({ camino, titulo, subtitulo, nombreDelArchivo = titulo, corrida = null, enCurso = false, alPedir, alCerrar }) {
   const [html, setHtml] = useState(null);
   const [secciones, setSecciones] = useState([]);
   const [partido, setPartido] = useState({ cabeza: '', pestanas: [] });
@@ -81,6 +84,7 @@ export default function VentanaDeLaFicha({ camino, titulo, subtitulo, nombreDelA
                 {avisoDelPdf}
               </div>
             ) : null}
+            {corrida && conVersiones(corrida.agente) ? <OtraVersion corrida={corrida} enCurso={enCurso} alPedir={alPedir} /> : null}
             {corrida ? <Pedidos corrida={corrida} html={html} secciones={secciones} alPedir={alPedir} /> : null}
             {pestanas.length > 0 ? (
               <div className="mcp-pastillas mcp-ficha-pestanas" role="group" aria-label="Partes del documento">

@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
-import { conPedidos, piezasDe } from '../../lib/panelMcp/embudo.ts';
+import { conPedidos, conVersiones, piezasDe } from '../../lib/panelMcp/embudo.ts';
 import LoQueSeCopia from './LoQueSeCopia.jsx';
 
 /** Un poco más que el `maxDuration` de la ruta (120 s), que escribe en GHL con reintentos. */
@@ -25,7 +25,12 @@ export async function mandarPedido(cuerpo) {
   if (r.tipo !== 'datos') return { tipo: 'mal', texto: motivo(r) };
   if (!r.datos.pedido) return { tipo: 'falta', texto: r.datos.texto };
   return r.datos.etiqueta
-    ? { tipo: 'bien', texto: 'Pedido. El agente ya arranca: en unos minutos sale su corrida nueva en esta sección.' }
+    ? {
+        tipo: 'bien',
+        texto: conVersiones(cuerpo.agente)
+          ? 'Pedido. El agente ya arranca, y tarda más que los demás. Mientras tanto, aquí sigue la versión actual; la nueva sale sola en esta sección.'
+          : 'Pedido. El agente ya arranca: en unos minutos sale su corrida nueva en esta sección.',
+      }
     : { tipo: 'mal', texto: 'El pedido quedó guardado, pero GoHighLevel no aceptó la etiqueta. Revisa el token de la cuenta y pulsa «Reintentar» en la sección del agente.' };
 }
 
@@ -138,7 +143,7 @@ const QUE_PASO = {
   esperando: 'La etiqueta está puesta, pero el agente todavía no arrancó. Si pasan más de 5 minutos, revisa que esté creado y activo en GoHighLevel.',
   fallo: 'El agente arrancó y no terminó.',
 };
-const QUE_SE_PIDIO = { siguiente: 'Primera entrega', cambios: 'Cambios', anuncios_nuevos: 'Anuncios nuevos' };
+const QUE_SE_PIDIO = { siguiente: 'Primera entrega', cambios: 'Cambios', anuncios_nuevos: 'Anuncios nuevos', version: 'Otra versión' };
 
 /** Los pedidos de un agente que no terminaron, con «Reintentar» y «Descartar». Queda montada aunque se mire otra estación:
  *  reintentar tarda, y su aviso no se pierde. `cuentaDe`: el nombre de la cuenta, si el panel muestra varias. */

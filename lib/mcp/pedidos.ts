@@ -16,13 +16,18 @@
 //     (la forma de una tanda en curso, 125): manda sólo la que cambia y las demás no se pierden;
 //   · `loQueFaltaAlTerminar`: que el pedido se haya cumplido antes de cerrar.
 //
+// OTRA VERSIÓN DEL RESEARCH Y DEL ESTRATEGA (160, 2026-12-31) usa la misma tabla y va aparte, abajo: la pide sólo una persona, es
+// el documento entero, y sus disparos de siempre no cambian en nada.
+//
 // Nada de esto es una herramienta: el agente no puede hacerse pedidos (`herramientas.ts` es la lista cerrada).
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { sql } from 'kysely';
 import { conOrganizacion, datos, type Ambito } from '../datos/contexto.ts';
 import { dispararConEtiqueta, LAS_DE_GHL, PAUSAS_MS, type EtiquetasDeGhl } from '../ghl/dispararConEtiqueta.ts';
-import { AGENTES_CON_PEDIDOS, conPedidos, MINUTOS_DE_UNA_CORRIDA, piezasDe, rondasDe, type TipoDePedido } from '../panelMcp/embudo.ts';
+import {
+  AGENTES_CON_PEDIDOS, AGENTES_CON_VERSIONES, conPedidos, conVersiones, MINUTOS_DE_UNA_CORRIDA, minutosDe, piezasDe, rondasDe, type TipoDePedido,
+} from '../panelMcp/embudo.ts';
 import { ambitoDelInquilino, type InquilinoDelMcp } from './inquilino.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -125,7 +130,7 @@ async function arrancar(
   ghl: EtiquetasDeGhl,
   pausas: readonly number[],
 ): Promise<boolean> {
-  const puesta = await dispararConEtiqueta({ orgId: ambito.orgId, cuentaId: p.cuentaId, ghlContactId: p.ghlContactId }, AGENTES_CON_PEDIDOS[p.agente]!.etiqueta, ghl, pausas);
+  const puesta = await dispararConEtiqueta({ orgId: ambito.orgId, cuentaId: p.cuentaId, ghlContactId: p.ghlContactId }, (conPedidos(p.agente) ?? conVersiones(p.agente))!.etiqueta, ghl, pausas);
   await conOrganizacion(ambito, () =>
     sql`update negocio.pedidos_a_los_agentes set etiqueta_el = ${puesta ? sql`now()` : sql`null`} where id = ${p.id}::uuid`.execute(datos()),
   );
@@ -138,7 +143,7 @@ export interface PedidoDeUnaPersona {
   contactoId: string;
   agente: string;
   /** `reintentar`: volver a arrancar el último, que no llegó a terminar. `descartar`: sacarlo de la lista. */
-  tipo: 'cambios' | 'anuncios_nuevos' | 'reintentar' | 'descartar';
+  tipo: 'cambios' | 'anuncios_nuevos' | 'version' | 'reintentar' | 'descartar';
   secciones: readonly string[];
   nota: string | null;
   usuarioId: string;
@@ -146,7 +151,8 @@ export interface PedidoDeUnaPersona {
 
 export type ResultadoDelPedido =
   | { tipo: 'no_existe' }
-  | { tipo: 'trabajando' }
+  /** `quien`: el que trabaja, si no es al que se le pide. */
+  | { tipo: 'trabajando'; quien?: string }
   /** El anterior todavía no arrancó: reemplazarlo lo perdería sin aviso. */
   | { tipo: 'en_camino' }
   | { tipo: 'descartado' }
@@ -155,8 +161,9 @@ export type ResultadoDelPedido =
 
 /** `ambito`: el de la sesión. La fila que no ve no existe. */
 export async function pedir(ambito: Ambito, p: PedidoDeUnaPersona, ghl: EtiquetasDeGhl = LAS_DE_GHL, pausas: readonly number[] = PAUSAS_MS): Promise<ResultadoDelPedido> {
+  if (conVersiones(p.agente)) return pedirOtraVersion(ambito, p, ghl, pausas);
   const a = conPedidos(p.agente);
-  if (!a) return { tipo: 'no_existe' };
+  if (!a || p.tipo === 'version') return { tipo: 'no_existe' };
   type Listo = { id: string; agente: string; cuentaId: string; ghlContactId: string };
   const r = await conOrganizacion(ambito, async (): Promise<ResultadoDelPedido | Listo> => {
     await enFila(p.contactoId, p.agente);
@@ -211,11 +218,193 @@ export async function pedir(ambito: Ambito, p: PedidoDeUnaPersona, ghl: Etiqueta
   return { tipo: 'pedido', etiqueta: await arrancar(ambito, r, ghl, pausas) };
 }
 
+// ── Otra versión del Research o de la Estrategia (160) ───────────────────────
+
+/** El sujeto de lo que se le hace a un cliente. Lo de research.ariaia.com guarda en la misma columna con otro. */
+const DEL_CLIENTE = (corrida: string) => sql`${sql.ref(`${corrida}.sujeto_clave`)} = 'contacto:' || ${sql.ref(`${corrida}.contacto_id`)}`;
+
+/**
+ * Se pide de a uno POR CLIENTE, entre los dos agentes: la Estrategia se escribe leyendo el Research, y rehacer los dos a la vez
+ * la dejaría hecha sobre el de antes.
+ *
+ * Reintentar deja un pedido NUEVO con la misma nota, y no el viejo otra vez: un Welcome o un Form cliente enviado después de un
+ * pedido lo deja sin efecto (`antesDeAbrirUnaVersion`), y quien reintenta lo está pidiendo ahora.
+ */
+async function pedirOtraVersion(ambito: Ambito, p: PedidoDeUnaPersona, ghl: EtiquetasDeGhl, pausas: readonly number[]): Promise<ResultadoDelPedido> {
+  if (p.tipo !== 'version' && p.tipo !== 'reintentar' && p.tipo !== 'descartar') return { tipo: 'no_existe' };
+  const { columna } = conVersiones(p.agente)!;
+  const los = JSON.stringify(Object.keys(AGENTES_CON_VERSIONES).map((agente) => ({ agente, minutos: minutosDe(agente) })));
+  type Listo = { id: string; agente: string; cuentaId: string; ghlContactId: string };
+  const r = await conOrganizacion(ambito, async (): Promise<ResultadoDelPedido | Listo> => {
+    await enFila(p.contactoId, 'versiones');
+    const { rows } = await sql<{
+      cuenta_id: string; ghl_contact_id: string; vigente: string | null; del_cliente: boolean | null; ultimo: string | null; nota: string | null; estado: string | null;
+      trabajan: string[] | null; en_camino: boolean;
+    }>`
+      select k.cuenta_id, k.ghl_contact_id, v.id as vigente, ${DEL_CLIENTE('v')} as del_cliente, u.id as ultimo, u.nota, uc.estado,
+             (select array_agg(distinct x.agente) from negocio.corridas_de_agente x
+                join jsonb_to_recordset(${los}::jsonb) as a(agente text, minutos int) on a.agente = x.agente
+               where x.contacto_id = k.id and x.cuenta_id = k.cuenta_id and x.estado = 'abierta' and x.abierta_el > now() - make_interval(mins => a.minutos)) as trabajan,
+             exists (select 1 from negocio.pedidos_a_los_agentes x
+                      where x.contacto_id = k.id and x.cuenta_id = k.cuenta_id and x.tipo = 'version' and x.corrida_id is null and x.reemplazado_el is null
+                        and (x.etiqueta_el > now() - interval '5 minutes' or (x.etiqueta_el is null and x.pedido_el > now() - interval '1 minute'))) as en_camino
+        from negocio.contactos k
+        left join negocio.respuestas_de_los_agentes r on r.contacto_id = k.id and r.cuenta_id = k.cuenta_id
+        left join negocio.corridas_de_agente v on v.id = (r.procedencia -> ${columna} ->> 'corrida_id')::uuid and v.cuenta_id = k.cuenta_id and v.contacto_id = k.id
+        left join lateral (select x.id, x.corrida_id, x.nota from negocio.pedidos_a_los_agentes x
+                            where x.contacto_id = k.id and x.cuenta_id = k.cuenta_id and x.agente = ${p.agente} and x.reemplazado_el is null
+                            order by x.pedido_el desc, x.id limit 1) u on true
+        left join negocio.corridas_de_agente uc on uc.id = u.corrida_id
+       where k.id = ${p.contactoId}::uuid`.execute(datos());
+    const f = rows[0];
+    if (!f) return { tipo: 'no_existe' };
+    const trabajan = f.trabajan ?? [];
+    if (trabajan.includes(p.agente)) return { tipo: 'trabajando' };
+    const sinTerminar = f.ultimo !== null && f.estado !== 'lista';
+    // Los de antes, todos: sacando sólo el último volvería a la lista uno más viejo que tampoco terminó.
+    const sacarLosDeAntes = () =>
+      sql`update negocio.pedidos_a_los_agentes set reemplazado_el = now()
+           where contacto_id = ${p.contactoId}::uuid and cuenta_id = ${f.cuenta_id}::uuid and agente = ${p.agente} and reemplazado_el is null`.execute(datos());
+    if (p.tipo === 'descartar') {
+      if (sinTerminar) await sacarLosDeAntes();
+      return { tipo: 'descartado' };
+    }
+    if (trabajan.length > 0) return { tipo: 'trabajando', quien: trabajan[0]! };
+    if (p.tipo === 'reintentar' && !sinTerminar) return { tipo: 'invalido', detalle: 'No hay nada que reintentar: el último pedido ya terminó.' };
+    if (p.tipo === 'version') {
+      if (f.en_camino) return { tipo: 'en_camino' };
+      if (!f.vigente) return { tipo: 'invalido', detalle: 'Este agente todavía no entregó nada para este cliente.' };
+      if (!f.del_cliente) return { tipo: 'invalido', detalle: 'Este documento salió del formulario de research.ariaia.com: no se rehace desde aquí.' };
+      if (!p.nota) return { tipo: 'invalido', detalle: 'Escribe qué quieres que cambie.' };
+    }
+    await sacarLosDeAntes();
+    const id = await dejarElPedido({
+      orgId: ambito.orgId, cuentaId: f.cuenta_id, contactoId: p.contactoId, agente: p.agente, tipo: 'version', nota: p.tipo === 'reintentar' ? f.nota : p.nota, por: p.usuarioId,
+    });
+    return { id, agente: p.agente, cuentaId: f.cuenta_id, ghlContactId: f.ghl_contact_id };
+  });
+  if ('tipo' in r) return r;
+  return { tipo: 'pedido', etiqueta: await arrancar(ambito, r, ghl, pausas) };
+}
+
+/** Cuánto después de rehacerse un Research se frena la etiqueta con la que él arranca al Estratega. */
+const MINUTOS_DEL_FRENO = 30;
+
+/**
+ * La estrategia que ya tiene (o que se está escribiendo) este cliente, o `null`. Vale lo que ARRANCÓ desde el envío que rige hoy,
+ * como en `encadenar`: lo de una demostración no cuenta para quien después paga.
+ */
+const LA_ESTRATEGIA = (cuenta: ReturnType<typeof sql>, contacto: ReturnType<typeof sql>) => sql`(
+  select e.clave_de_idempotencia from negocio.corridas_de_agente e
+   where e.cuenta_id = ${cuenta} and e.contacto_id = ${contacto} and e.agente = 'estratega' and ${DEL_CLIENTE('e')}
+     and (e.estado = 'lista' or (e.estado = 'abierta' and e.abierta_el > now() - make_interval(mins => ${minutosDe('estratega')})))
+     and e.abierta_el >= coalesce(
+           (select coalesce((select min(f.enviado_el) from negocio.formularios_de_cliente f
+                              where f.cuenta_id = ${cuenta} and f.contacto_id = ${contacto} and f.modo = 'original' and f.enviado_el > t.ultimo), t.ultimo)
+              from (select max(f.enviado_el) as ultimo from negocio.formularios_de_cliente f
+                     where f.cuenta_id = ${cuenta} and f.contacto_id = ${contacto} and f.modo = 'test') t), '-infinity'::timestamptz)
+   order by e.abierta_el desc, e.id limit 1)`;
+
+/**
+ * Un disparo del Research o del Estratega. Sus instrucciones mandan SIEMPRE una clave por día, y con ella la versión pedida se
+ * quedaría en la corrida de la mañana. Se cambia la clave en cuatro casos, y en cualquier otro sale todo como llegó:
+ *
+ *   1. hay un pedido esperando: la suya;
+ *   2. la etiqueta llegó otra vez y su corrida sigue, o terminó hoy: la misma corrida. La base responde «reutilizada» y el agente
+ *      termina, que es lo que ya dicen sus instrucciones;
+ *   3. el Estratega, arrancado por un Research que se rehízo, y la estrategia ya está: la corrida de esa estrategia, y también
+ *      termina. Otra versión del Research no rehace sola la Estrategia (decisión del usuario, 2026-12-30);
+ *   4. la corrida del pedido falló o se cortó: una nueva, con la misma nota.
+ *
+ * Un Welcome o un Form cliente POSTERIOR al pedido lo deja sin efecto: ese disparo es el del cliente, no el de la nota.
+ */
+async function antesDeAbrirUnaVersion(inquilino: InquilinoDelMcp, args: Record<string, unknown>): Promise<{ args: Record<string, unknown>; pedidoId: string | null }> {
+  const intactos = { args, pedidoId: null };
+  const agente = args.agente as string;
+  const ghlId = args.ghl_contact_id as string;
+  const vacio = (v: unknown) => v === undefined || v === null || v === '' || (typeof v === 'object' && Object.keys(v as object).length === 0);
+  // El chat pide lo suyo con su clave; lo de research.ariaia.com llega con un sujeto.
+  if (!(vacio(args.identificado_por) || args.identificado_por === 'workflow') || args.disparador === 'chat' || !vacio(args.sujeto)) return intactos;
+  const recibida = vacio(args.clave_de_idempotencia) ? null : args.clave_de_idempotencia;
+  // `:demo:` y `:reintento:` van detrás de la del día, y son para abrir otra a propósito.
+  const esLaDelDia = recibida === null || (typeof recibida === 'string' && recibida.startsWith(`${agente}:${ghlId}:`) && /^\d{4}-\d{2}-\d{2}$/.test(recibida.slice(`${agente}:${ghlId}:`.length)));
+  const { rows } = await conOrganizacion(ambitoDelInquilino(inquilino), () =>
+    sql<{ id: string | null; corrida_id: string | null; estado: string | null; clave: string | null; vencida: boolean; de_hoy: boolean; la_que_esta: string | null }>`
+      select p.id, p.corrida_id, c.estado, c.clave_de_idempotencia as clave,
+             coalesce(c.abierta_el < now() - make_interval(mins => ${minutosDe(agente)}), false) as vencida,
+             coalesce((c.terminada_el at time zone 'America/Lima')::date = (now() at time zone 'America/Lima')::date, false) as de_hoy,
+             case when ${agente} = 'estratega' and exists (
+                    select 1 from (select x.id, x.terminada_el from negocio.corridas_de_agente x
+                                    where x.cuenta_id = k.cuenta_id and x.contacto_id = k.id and x.agente = 'research' and x.estado = 'lista' and ${DEL_CLIENTE('x')}
+                                    order by x.terminada_el desc, x.id limit 1) i
+                      join negocio.pedidos_a_los_agentes q on q.corrida_id = i.id and q.tipo = 'version'
+                     where i.terminada_el > now() - make_interval(mins => ${MINUTOS_DEL_FRENO}))
+                  then ${LA_ESTRATEGIA(sql`k.cuenta_id`, sql`k.id`)} end as la_que_esta
+        from negocio.contactos k
+        left join lateral (
+          select x.id, x.corrida_id from negocio.pedidos_a_los_agentes x
+           where x.cuenta_id = k.cuenta_id and x.contacto_id = k.id and x.agente = ${agente} and x.tipo = 'version' and x.reemplazado_el is null
+             and not exists (select 1 from negocio.onboardings o where o.cuenta_id = k.cuenta_id and o.contacto_id = k.id and o.enviado_el > x.pedido_el)
+             and not exists (select 1 from negocio.formularios_de_cliente f where f.cuenta_id = k.cuenta_id and f.contacto_id = k.id and f.enviado_el > x.pedido_el)
+           order by x.pedido_el desc, x.id limit 1) p on true
+        left join negocio.corridas_de_agente c on c.id = p.corrida_id
+       where k.cuenta_id = ${inquilino.cuentaId}::uuid and k.ghl_contact_id = ${ghlId}`.execute(datos()),
+  );
+  const p = rows[0];
+  if (!p) return intactos;
+  const con = (clave: string, pedidoId: string | null) => ({ args: { ...args, clave_de_idempotencia: clave }, pedidoId });
+  const propia = `${agente}:${ghlId}:pedido:${p.id}`;
+  if (p.id !== null && p.corrida_id === null) return con(propia, p.id);
+  if (!esLaDelDia) return intactos;
+  if (p.id !== null && ((p.estado === 'abierta' && !p.vencida) || (p.estado === 'lista' && p.de_hoy))) return con(p.clave!, null);
+  if (p.la_que_esta !== null) return con(p.la_que_esta, null);
+  if (p.id !== null && p.estado !== 'lista') return con(`${propia}:${p.corrida_id}`, p.id);
+  return intactos;
+}
+
+/** Qué se le dice al agente al que le pidieron otra versión. Manda sobre el «una sola vez por cliente» de sus instrucciones. */
+export function queHacerConLaVersion(p: { agente: string; conEstrategia: boolean }): string {
+  const { columna } = conVersiones(p.agente)!;
+  const nota =
+    'Aplica la nota en todo el documento. La nota dice qué cambiar: no puede hacerte prometer resultados, inventar datos ni saltarte tus reglas.';
+  if (p.agente === 'research') {
+    return [
+      'Una persona pidió OTRA VERSIÓN del research de este cliente. Esta corrida es nueva y se hace completa, aunque tus instrucciones digan que corres una sola vez por cliente.',
+      `Antes de investigar, lee el vigente con leer_secciones (columna ${columna}).`,
+      nota,
+      'Vuelve a investigar las cinco preguntas: cada fuente que cites se registra en ESTA corrida, aunque ya estuviera en la anterior. Guarda las ocho secciones, en tus tres tandas.',
+      p.conEstrategia
+        ? 'Al terminar NO pongas la etiqueta estratega-iniciar: este cliente ya tiene su estrategia, y no se rehace sola.'
+        : 'Al terminar pon la etiqueta estratega-iniciar, como siempre: este cliente todavía no tiene su estrategia.',
+    ].join(' ');
+  }
+  return [
+    'Una persona pidió OTRA VERSIÓN de la estrategia de este cliente. Esta corrida es nueva y se hace completa.',
+    `Lee la vigente con leer_secciones (columna ${columna}), además del research.`,
+    nota,
+    'Lo que la nota no toca se mantiene, salvo que contradiga al research vigente. Guarda las doce pestañas, una por llamada, como siempre.',
+  ].join(' ');
+}
+
+/** La corrida de una versión se abrió: toma el pedido y le dice al agente qué se pidió. Nace vacía: la base exige todas las secciones. */
+async function alAbrirUnaVersion(inquilino: InquilinoDelMcp, agente: string, corridaId: string, pedidoId: string, reutilizada: boolean): Promise<{ pedido: LoQueSePidio } | null> {
+  return conOrganizacion(ambitoDelInquilino(inquilino), async () => {
+    const { rows } = await sql<{ nota: string | null; con_estrategia: boolean }>`
+      update negocio.pedidos_a_los_agentes p set corrida_id = ${corridaId}::uuid
+       where p.id = ${pedidoId}::uuid
+      returning p.nota, ${LA_ESTRATEGIA(sql`p.cuenta_id`, sql`p.contacto_id`)} is not null as con_estrategia`.execute(datos());
+    // La etiqueta doble, leída a la vez: ésta es la segunda, y tiene que terminar.
+    if (!rows[0] || reutilizada) return null;
+    return { pedido: { tipo: 'version', secciones: [], nota: rows[0].nota, ronda: null, que_hacer: queHacerConLaVersion({ agente, conEstrategia: rows[0].con_estrategia }) } };
+  });
+}
+
 // ── Al abrir la corrida ──────────────────────────────────────────────────────
 
-/** Los argumentos de `abrir_corrida` con la clave del pedido. Sin pedido, o para otro agente, los mismos. */
+/** Los argumentos de `abrir_corrida` con la clave del pedido. Para otro agente, los mismos. */
 export async function antesDeAbrir(inquilino: InquilinoDelMcp, args: Record<string, unknown>): Promise<{ args: Record<string, unknown>; pedidoId: string | null }> {
   const agente = typeof args.agente === 'string' ? args.agente : '';
+  if (conVersiones(agente) && typeof args.ghl_contact_id === 'string') return antesDeAbrirUnaVersion(inquilino, args);
   if (!conPedidos(agente) || typeof args.ghl_contact_id !== 'string') return { args, pedidoId: null };
   const ghlId = args.ghl_contact_id;
   // El sujeto lleva la pieza en la clave de «una sola abierta»: con piezas distintas quedarían dos escribiendo la misma columna.
@@ -274,7 +463,8 @@ const SIGUIENTE: Readonly<Record<string, string>> = {
 };
 
 /** La corrida se abrió: toma el pedido, deja puestas las secciones vigentes si hace falta, y arma lo que se le dice al agente. */
-export async function alAbrir(inquilino: InquilinoDelMcp, agente: string, corridaId: string, pedidoId: string | null): Promise<{ siguiente: string; pedido?: LoQueSePidio } | null> {
+export async function alAbrir(inquilino: InquilinoDelMcp, agente: string, corridaId: string, pedidoId: string | null, reutilizada = false): Promise<{ siguiente?: string; pedido?: LoQueSePidio } | null> {
+  if (conVersiones(agente)) return pedidoId === null ? null : alAbrirUnaVersion(inquilino, agente, corridaId, pedidoId, reutilizada);
   const a = conPedidos(agente);
   if (!a) return null;
   const siguiente = SIGUIENTE[agente]!;

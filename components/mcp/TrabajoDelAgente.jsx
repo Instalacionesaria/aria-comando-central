@@ -8,6 +8,7 @@
 
 import { useState } from 'react';
 import { cuentasDelPanel } from '../../lib/foco.ts';
+import { minutosDe } from '../../lib/panelMcp/embudo.ts';
 import { NOMBRE_DEL_AGENTE, fecha } from './actividadComun.js';
 import { PedidosSinTerminar } from './Pedidos.jsx';
 import VentanaDeLaFicha from './VentanaDeLaFicha.jsx';
@@ -50,6 +51,10 @@ export default function TrabajoDelAgente({ agente, sesion, actividad }) {
   const nombre = NOMBRE_DEL_AGENTE.get(agente) ?? agente;
   const suyas = (corridas ?? []).filter((c) => c.agente === agente);
   const cuenta = totales.get(agente) ?? { total: suyas.length, fallidas: 0 };
+  /** Si ya trabaja, o está por arrancar, para ese lead. Una corrida abierta que pasó su tiempo se cortó: no cuenta. */
+  const enCursoPara = (contactoId) =>
+    pedidos.some((p) => p.agente === agente && p.contactoId === contactoId && p.estado === 'esperando') ||
+    suyas.some((c) => c.contactoId === contactoId && c.estado === 'abierta' && Date.now() - Date.parse(c.abiertaEl) < minutosDe(agente) * 60_000);
   const situacion = SITUACION[situaciones.get(agente)] ?? null;
 
   return (
@@ -117,6 +122,7 @@ export default function TrabajoDelAgente({ agente, sesion, actividad }) {
           camino={`/api/panel-mcp/corridas/${viendo.id}/ficha`}
           // La de la lista, que se relee: si mientras tanto salió una versión nueva, ésta deja de ser la vigente.
           corrida={(corridas ?? []).find((c) => c.id === viendo.id) ?? viendo}
+          enCurso={enCursoPara(viendo.contactoId)}
           alPedir={leer}
           titulo={`${nombre} · ${viendo.lead ?? 'sin lead'}`}
           subtitulo={fecha(viendo.abiertaEl)}
