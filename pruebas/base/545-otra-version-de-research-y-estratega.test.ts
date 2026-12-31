@@ -10,7 +10,9 @@
 //   · que la nueva tape a la vigente antes de terminar, o que una que falló la borre;
 //   · que se rehagan los dos a la vez — mutación: un candado por agente;
 //   · que el comprador pida sobre lo que le hicieron a él, u otra empresa sobre un lead ajeno;
-//   · que un Research de 40 minutos salga como caído.
+//   · que un Research de 40 minutos salga como caído;
+//   · que el Welcome de quien paga después no arranque nada, porque la etiqueta quedó puesta de la versión — mutación: no quitarla;
+//   · que descartar un pedido que ya disparó lo deje correr sin la nota.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import test, { after, before } from 'node:test';
@@ -23,6 +25,8 @@ import { sembrador, type EmpresaDePrueba } from '../apoyo/panelNuevo.ts';
 import { cerrarClientes } from '../../lib/datos/capa.ts';
 import { cifrar } from '../../lib/credenciales/cifrado.ts';
 import { ambitoDeUnCliente } from '../../lib/negocio/ambitoDelCliente.ts';
+import { enviarElOnboarding } from '../../lib/onboarding/enviar.ts';
+import { preguntasDe } from '../../lib/onboarding/plantillas.ts';
 import { pedir as pedirAlAgente } from '../../lib/mcp/pedidos.ts';
 import { POST as mcp } from '../../app/api/mcp/route.ts';
 import { POST as pedidosRuta } from '../../app/api/panel-mcp/pedidos/route.ts';
@@ -41,14 +45,25 @@ let usuarioId = '';
 
 let hechas: string[] = [];
 let caida = false;
+/** Las que tiene cada contacto: GoHighLevel sólo dispara cuando se AGREGA una. */
+const puestas = new Map<string, Set<string>>();
+let disparadas: string[] = [];
 async function ghlFalsa(url: string | URL | Request, init?: RequestInit): Promise<Response> {
   const u = String(url);
   if (!u.startsWith(GHL)) throw new Error(`fetch inesperado: ${u}`);
   const json = (c: unknown, e = 200) => new Response(JSON.stringify(c), { status: e, headers: { 'content-type': 'application/json' } });
-  if (!u.endsWith('/tags')) return json({ message: 'no existe' }, 404);
+  if (!u.endsWith('/tags')) return init?.method === 'PUT' ? json({ contact: {} }) : json({ message: 'no existe' }, 404);
   if (caida) return json({ message: 'caída' }, 500);
   const { tags } = JSON.parse(String(init!.body)) as { tags: string[] };
   hechas.push(`${init!.method === 'DELETE' ? '-' : '+'}${tags.join(',')}`);
+  const quien = u.split('/').at(-2)!;
+  const tiene = puestas.get(quien) ?? new Set();
+  for (const t of tags) {
+    if (init!.method === 'DELETE') tiene.delete(t);
+    else if (!tiene.has(t)) disparadas.push(t);
+    if (init!.method !== 'DELETE') tiene.add(t);
+  }
+  puestas.set(quien, tiene);
   return json({ tags });
 }
 
@@ -335,6 +350,74 @@ test('lo de la demostración no cuenta como su estrategia: pagó, y el Estratega
   assert.equal((await disparo('estratega', l, { clave_de_idempotencia: `estratega:${l.ghl}:2020-01-01` })).reutilizada, false);
 });
 
+test('si se pidió otra versión antes de que llenara su Welcome, enviarlo igual arranca su Research', async () => {
+  const l = await conLosDos();
+  await version(l, 'research');
+  await terminar('research', (await disparo('research', l)).corrida_id, 'v2');
+  disparadas = [];
+  const respuestas = Object.fromEntries(
+    preguntasDe('negocios').filter((p) => p.obligatoria).map((p) => [p.clave, p.opciones ? (p.tipo === 'multiple' ? [p.opciones[0]] : p.opciones[0]) : p.tipo === 'numero' ? '10' : p.tipo === 'email' ? 'x@ejemplo.test' : p.tipo === 'telefono' ? '+51999888777' : 'Una respuesta']),
+  );
+  const destino = { orgId: suya.org, cuentaId: suya.cuenta, contactoId: l.id };
+  assert.equal((await enviarElOnboarding(destino, respuestas)).tipo, 'enviado');
+  assert.deepEqual(disparadas, ['research-iniciar'], 'la etiqueta ya estaba puesta y no disparó nada');
+
+  // Un reenvío del Welcome reabierto no dispara, así que tampoco anula lo que se pidió antes.
+  await admin.query(`update negocio.corridas_de_agente set estado = 'cancelada', terminada_el = now() where contacto_id = $1 and estado = 'abierta'`, [l.id]);
+  await version(l, 'research', 'Con lo corregido');
+  await admin.query(`update negocio.onboardings set en_ghl_el = now() - interval '1 hour', en_ghl = en_ghl || '{"reabierto_el":"2026-01-01"}' where contacto_id = $1`, [l.id]);
+  disparadas = [];
+  assert.equal((await enviarElOnboarding(destino, respuestas)).tipo, 'enviado');
+  assert.deepEqual(disparadas, []);
+  assert.equal((await disparo('research', l)).pedido?.nota, 'Con lo corregido');
+});
+
+test('no se descarta uno que ya disparó: el agente correría igual, y sin la nota', async () => {
+  const l = await conLosDos();
+  await hace(l, '3 days');
+  await version(l, 'research');
+  const r = await pedir({ contactoId: l.id, agente: 'research', tipo: 'descartar' });
+  assert.equal(r.cuerpo.descartado, undefined);
+  assert.match(r.cuerpo.texto, /no se puede frenar/);
+  assert.equal((await disparo('research', l)).pedido?.nota, 'Enfócate en clínicas');
+  // Uno que nadie tomó, sí.
+  const n = await conLosDos();
+  await version(n, 'research');
+  await admin.query(`update negocio.pedidos_a_los_agentes set etiqueta_el = now() - interval '6 minutes', pedido_el = now() - interval '6 minutes' where contacto_id = $1 and tipo = 'version'`, [n.id]);
+  assert.equal((await pedir({ contactoId: n.id, agente: 'research', tipo: 'descartar' })).cuerpo.descartado, true);
+});
+
+test('la Estrategia falló a la mañana y se rehízo el Research: el Estratega corre, y la etiqueta doble es la misma', async () => {
+  const l = await unLead();
+  await terminar('research', (await disparo('research', l)).corrida_id, 'v1');
+  await bien('fallar_corrida', { corrida_id: (await disparo('estratega', l)).corrida_id, error: 'se cortó' });
+  await version(l, 'research');
+  await terminar('research', (await disparo('research', l)).corrida_id, 'v2');
+  const e = await disparo('estratega', l);
+  assert.equal(e.reutilizada, false, 'cayó en la que falló a la mañana y terminó sin hacer nada');
+  assert.deepEqual([(await disparo('estratega', l)).corrida_id, (await disparo('estratega', l)).reutilizada], [e.corrida_id, true]);
+});
+
+test('una nota que ya se resolvió por el chat no vuelve a aplicarse', async () => {
+  const l = await conLosDos();
+  await version(l, 'estratega', 'Una nota vieja');
+  await disparo('estratega', l);
+  const chat = await disparo('estratega', l, { identificado_por: 'correo', disparador: 'chat', clave_de_idempotencia: `estratega:${l.ghl}:chat:1` });
+  await terminar('estratega', chat.corrida_id, 'v2');
+  assert.deepEqual(await pendientes(l), []);
+  await hace(l, '3 days');
+  const e = await disparo('estratega', l);
+  assert.deepEqual([e.reutilizada, e.pedido], [false, undefined]);
+});
+
+test('reintentar uno no se cruza con el otro, que está por arrancar', async () => {
+  const l = await conLosDos();
+  await version(l, 'research');
+  await bien('fallar_corrida', { corrida_id: (await disparo('research', l)).corrida_id, error: 'x' });
+  assert.deepEqual((await version(l, 'estratega')).cuerpo, PEDIDO);
+  assert.equal((await pedir({ contactoId: l.id, agente: 'research', tipo: 'reintentar' })).cuerpo.pedido, false);
+});
+
 test('un pedido que no arrancó y es anterior al Welcome no mete su nota; reintentado después, sí', async () => {
   const l = await conLosDos();
   await version(l, 'research', 'Una nota vieja');
@@ -420,6 +503,14 @@ test('el comprador ve que se hace otra versión, y la anterior mientras tanto; u
   const c = await disparo('research', l);
   assert.deepEqual(await estado(), ['listo', 'trabajando']);
   await bien('fallar_corrida', { corrida_id: c.corrida_id, error: 'x' });
+  assert.deepEqual(await estado(), ['listo', 'fallo']);
+  await pedir({ contactoId: l.id, agente: 'research', tipo: 'descartar' });
+  assert.deepEqual(await estado(), ['listo', null]);
+  // Y una que se cortó sin avisar: queda «abierta» para siempre.
+  await version(l, 'research');
+  const cortada = await disparo('research', l);
+  await admin.query(`update negocio.corridas_de_agente set abierta_el = now() - interval '91 minutes' where id = $1`, [cortada.corrida_id]);
+  await admin.query(`update negocio.corridas_de_agente set abierta_el = abierta_el - interval '3 hours' where contacto_id = $1 and id <> $2`, [l.id, cortada.corrida_id]);
   assert.deepEqual(await estado(), ['listo', 'fallo']);
   await pedir({ contactoId: l.id, agente: 'research', tipo: 'descartar' });
   assert.deepEqual(await estado(), ['listo', null]);

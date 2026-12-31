@@ -31,7 +31,7 @@ export async function mandarPedido(cuerpo) {
           ? 'Pedido. El agente ya arranca, y tarda más que los demás. Mientras tanto, aquí sigue la versión actual; la nueva sale sola en esta sección.'
           : 'Pedido. El agente ya arranca: en unos minutos sale su corrida nueva en esta sección.',
       }
-    : { tipo: 'mal', texto: 'El pedido quedó guardado, pero GoHighLevel no aceptó la etiqueta. Revisa el token de la cuenta y pulsa «Reintentar» en la sección del agente.' };
+    : { tipo: 'mal', guardado: true, texto: 'El pedido quedó guardado, pero GoHighLevel no aceptó la etiqueta. Revisa el token de la cuenta y pulsa «Reintentar» en la sección del agente.' };
 }
 
 export default function Pedidos({ corrida, html, secciones, alPedir }) {
@@ -151,11 +151,13 @@ export function PedidosSinTerminar({ pedidos, agente, fecha, cuentaDe, alPedir }
   const [ocupado, setOcupado] = useState(null);
   // Cada aviso vale mientras el pedido siga en el estado en que quedó: si después falla, se dice eso.
   const [avisos, setAvisos] = useState({});
+  // Por lead y no por pedido: hay uno solo por lead y agente, y reintentar otra versión deja uno nuevo en su lugar.
   const hacer = async (p, tipo) => {
-    setOcupado(p.id);
+    setOcupado(p.contactoId);
     const a = await mandarPedido({ contactoId: p.contactoId, agente: p.agente, tipo });
     setOcupado(null);
-    setAvisos((x) => ({ ...x, [p.id]: { ...a, estado: a.tipo === 'bien' ? 'esperando' : p.estado } }));
+    const queda = a.tipo === 'bien' ? 'esperando' : a.guardado && conVersiones(p.agente) ? 'sin_etiqueta' : p.estado;
+    setAvisos((x) => ({ ...x, [p.contactoId]: { ...a, estado: queda } }));
     alPedir();
   };
   const suyos = pedidos.filter((p) => p.agente === agente);
@@ -163,10 +165,10 @@ export function PedidosSinTerminar({ pedidos, agente, fecha, cuentaDe, alPedir }
   return (
     <ul className="rows mcp-filas mcp-personas" aria-label="Pedidos sin terminar">
       {suyos.map((p) => {
-        const aviso = avisos[p.id]?.estado === p.estado ? avisos[p.id] : null;
+        const aviso = avisos[p.contactoId]?.estado === p.estado ? avisos[p.contactoId] : null;
         const cuenta = cuentaDe(p.cuentaId);
         return (
-          <li className="row-i mcp-fila" key={p.id}>
+          <li className="row-i mcp-fila" key={p.contactoId}>
             <span className="mcp-persona">
               <span className="rn">{p.lead ?? 'sin nombre'}</span>
               <span className="mcp-persona-datos">
@@ -183,10 +185,10 @@ export function PedidosSinTerminar({ pedidos, agente, fecha, cuentaDe, alPedir }
             </span>
             <span className="mcp-persona-acciones">
               <span className="chip warn">Sin terminar</span>
-              <button type="button" className="fd-btn sec" disabled={ocupado === p.id} onClick={() => void hacer(p, 'reintentar')}>
-                {ocupado === p.id ? 'Un momento…' : 'Reintentar'}
+              <button type="button" className="fd-btn sec" disabled={ocupado === p.contactoId} onClick={() => void hacer(p, 'reintentar')}>
+                {ocupado === p.contactoId ? 'Un momento…' : 'Reintentar'}
               </button>
-              <button type="button" className="fd-btn sec" disabled={ocupado === p.id} onClick={() => void hacer(p, 'descartar')}>
+              <button type="button" className="fd-btn sec" disabled={ocupado === p.contactoId} onClick={() => void hacer(p, 'descartar')}>
                 Descartar
               </button>
             </span>

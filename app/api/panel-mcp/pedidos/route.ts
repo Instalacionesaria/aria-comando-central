@@ -48,6 +48,7 @@ export async function POST(peticion: Request): Promise<Response> {
     return ok({ pedido: false, texto: `${r.quien === 'research' ? 'Research' : 'Estratega'} está trabajando en este cliente, y los dos no se rehacen a la vez. Espera a que termine y vuelve a pedirlo.` });
   }
   if (r.tipo === 'trabajando') return ok({ pedido: false, texto: 'El agente está trabajando en este cliente. Espera a que termine y vuelve a pedirlo.' });
+  if (r.tipo === 'en_camino' && tipo === 'descartar') return ok({ pedido: false, texto: 'El agente ya está por arrancar y no se puede frenar. Si en 5 minutos no empezó, descártalo.' });
   if (r.tipo === 'en_camino') return ok({ pedido: false, texto: 'Ya hay un pedido esperando a que el agente arranque. Cuando termine, manda éste.' });
   if (r.tipo === 'descartado') return ok({ pedido: false, descartado: true, texto: 'Descartado.' });
   return ok({ pedido: true, etiqueta: r.etiqueta });

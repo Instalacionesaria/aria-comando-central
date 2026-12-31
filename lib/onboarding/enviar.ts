@@ -59,7 +59,7 @@ import { sql } from 'kysely';
 import { conIdentidad } from '../datos/capa.ts';
 import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { resolverAccesoAGhl } from '../credenciales/resolver.ts';
-import { escribirCamposDelContacto, ponerEtiquetas } from '../ghl/cliente.ts';
+import { escribirCamposDelContacto, ponerEtiquetas, quitarEtiquetas } from '../ghl/cliente.ts';
 import { ambitoDeUnCliente } from '../negocio/ambitoDelCliente.ts';
 import type { Paso } from './formulario.ts';
 import { pasosDe, plantillaDe, plantillaGuardada, type Plantilla } from './plantillas.ts';
@@ -306,9 +306,22 @@ export interface EscritoresDeGhl {
   etiquetar: typeof ponerEtiquetas;
 }
 
+/**
+ * La etiqueta se quita antes de ponerla: GoHighLevel sólo avisa cuando se AGREGA. Pudo quedar puesta de otra versión del Research
+ * pedida antes de que el cliente llenara su Welcome (160), y entonces su Research no arrancaría nunca y sin aviso. Si no se pudo
+ * quitar, no se pone: queda como fallo, y «Reintentar» lo resuelve.
+ */
+const etiquetarDeNuevo: typeof ponerEtiquetas = async (...a) => {
+  const quitada = await quitarEtiquetas(...a);
+  return quitada.tipo === 'fallo' ? quitada : ponerEtiquetas(...a);
+};
+const LOS_DE_GHL: EscritoresDeGhl = { escribir: escribirCamposDelContacto, etiquetar: etiquetarDeNuevo };
+
 interface EnGhl {
   resultado?: string;
   etiqueta?: 'puesta' | 'ya_estaba' | 'fallo';
+  /** Cuándo se puso de verdad: un reenvío cambia `enviado_el` y no dispara nada (lo mira `lib/mcp/pedidos.ts`). */
+  etiqueta_el?: string;
   /** Un reenvío que no quedó escrito: su reintento tiene que vaciar en GHL lo que el comprador borró. */
   vaciar_pendiente?: boolean;
   /** «Reabrir» del panel: el Welcome vuelve a editable hasta el próximo envío. */
@@ -320,7 +333,7 @@ interface EnGhl {
 export async function enviarElOnboarding(
   destino: DestinoDelOnboarding,
   crudas: unknown,
-  ghl: EscritoresDeGhl = { escribir: escribirCamposDelContacto, etiquetar: ponerEtiquetas },
+  ghl: EscritoresDeGhl = LOS_DE_GHL,
   ahora: Date = new Date(),
 ): Promise<ResultadoDelEnvio> {
   const v = await vigente(destino);
@@ -480,11 +493,12 @@ async function pasoEnGhl(p: PasoEnGhl): Promise<{ resultado: 'escrito' | 'sin_ac
       // `puesta` se conserva entre envíos: es lo que dice que el Research ya se disparó.
       etiqueta: etiqueta === 'ya_estaba' ? 'puesta' : etiqueta,
       etiqueta_fallo: etiquetaFallo,
+      ...(etiqueta === 'puesta' ? { etiqueta_el: ahora.toISOString() } : antes?.etiqueta_el ? { etiqueta_el: antes.etiqueta_el } : {}),
     };
   } else {
     detalle = {
       motivo: acceso.tipo !== 'listo' ? acceso.que : 'sin_contacto_en_ghl',
-      ...(antes?.etiqueta === 'puesta' ? { etiqueta: 'puesta' } : {}),
+      ...(antes?.etiqueta === 'puesta' ? { etiqueta: 'puesta', ...(antes.etiqueta_el ? { etiqueta_el: antes.etiqueta_el } : {}) } : {}),
     };
   }
 
@@ -522,7 +536,7 @@ export async function reintentarElOnboarding(
   orgId: string,
   cuentaId: string,
   contactoId: string,
-  ghl: EscritoresDeGhl = { escribir: escribirCamposDelContacto, etiquetar: ponerEtiquetas },
+  ghl: EscritoresDeGhl = LOS_DE_GHL,
   ahora: Date = new Date(),
 ): Promise<ResultadoDelReintento> {
   const v = await vigente({ orgId, cuentaId, contactoId });

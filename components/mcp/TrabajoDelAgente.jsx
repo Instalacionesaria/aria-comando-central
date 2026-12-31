@@ -51,9 +51,10 @@ export default function TrabajoDelAgente({ agente, sesion, actividad }) {
   const nombre = NOMBRE_DEL_AGENTE.get(agente) ?? agente;
   const suyas = (corridas ?? []).filter((c) => c.agente === agente);
   const cuenta = totales.get(agente) ?? { total: suyas.length, fallidas: 0 };
-  /** Si ya trabaja, o está por arrancar, para ese lead. Una corrida abierta que pasó su tiempo se cortó: no cuenta. */
+  /** Si ya trabaja, o está por arrancar, para ese lead. No cuentan una corrida abierta que pasó su tiempo (se cortó) ni un pedido
+   *  que nadie tomó en 5 minutos: el servidor ya acepta otro (`lib/mcp/pedidos.ts`). */
   const enCursoPara = (contactoId) =>
-    pedidos.some((p) => p.agente === agente && p.contactoId === contactoId && p.estado === 'esperando') ||
+    pedidos.some((p) => p.agente === agente && p.contactoId === contactoId && p.estado === 'esperando' && Date.now() - Date.parse(p.pedidoEl) < 5 * 60_000) ||
     suyas.some((c) => c.contactoId === contactoId && c.estado === 'abierta' && Date.now() - Date.parse(c.abiertaEl) < minutosDe(agente) * 60_000);
   const situacion = SITUACION[situaciones.get(agente)] ?? null;
 

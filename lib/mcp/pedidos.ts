@@ -239,13 +239,13 @@ async function pedirOtraVersion(ambito: Ambito, p: PedidoDeUnaPersona, ghl: Etiq
     await enFila(p.contactoId, 'versiones');
     const { rows } = await sql<{
       cuenta_id: string; ghl_contact_id: string; vigente: string | null; del_cliente: boolean | null; ultimo: string | null; nota: string | null; estado: string | null;
-      trabajan: string[] | null; en_camino: boolean;
+      trabajan: string[] | null; en_camino: string[] | null;
     }>`
       select k.cuenta_id, k.ghl_contact_id, v.id as vigente, ${DEL_CLIENTE('v')} as del_cliente, u.id as ultimo, u.nota, uc.estado,
              (select array_agg(distinct x.agente) from negocio.corridas_de_agente x
                 join jsonb_to_recordset(${los}::jsonb) as a(agente text, minutos int) on a.agente = x.agente
                where x.contacto_id = k.id and x.cuenta_id = k.cuenta_id and x.estado = 'abierta' and x.abierta_el > now() - make_interval(mins => a.minutos)) as trabajan,
-             exists (select 1 from negocio.pedidos_a_los_agentes x
+             (select array_agg(distinct x.agente) from negocio.pedidos_a_los_agentes x
                       where x.contacto_id = k.id and x.cuenta_id = k.cuenta_id and x.tipo = 'version' and x.corrida_id is null and x.reemplazado_el is null
                         and (x.etiqueta_el > now() - interval '5 minutes' or (x.etiqueta_el is null and x.pedido_el > now() - interval '1 minute'))) as en_camino
         from negocio.contactos k
@@ -259,6 +259,7 @@ async function pedirOtraVersion(ambito: Ambito, p: PedidoDeUnaPersona, ghl: Etiq
     const f = rows[0];
     if (!f) return { tipo: 'no_existe' };
     const trabajan = f.trabajan ?? [];
+    const enCamino = f.en_camino ?? [];
     if (trabajan.includes(p.agente)) return { tipo: 'trabajando' };
     const sinTerminar = f.ultimo !== null && f.estado !== 'lista';
     // Los de antes, todos: sacando sólo el último volvería a la lista uno más viejo que tampoco terminó.
@@ -266,13 +267,16 @@ async function pedirOtraVersion(ambito: Ambito, p: PedidoDeUnaPersona, ghl: Etiq
       sql`update negocio.pedidos_a_los_agentes set reemplazado_el = now()
            where contacto_id = ${p.contactoId}::uuid and cuenta_id = ${f.cuenta_id}::uuid and agente = ${p.agente} and reemplazado_el is null`.execute(datos());
     if (p.tipo === 'descartar') {
+      // La etiqueta ya disparó y no se puede frenar: sin su pedido, el agente rehace el documento entero y sin la nota.
+      if (enCamino.includes(p.agente)) return { tipo: 'en_camino' };
       if (sinTerminar) await sacarLosDeAntes();
       return { tipo: 'descartado' };
     }
     if (trabajan.length > 0) return { tipo: 'trabajando', quien: trabajan[0]! };
+    // El propio que no arrancó sí se puede reintentar.
+    if (enCamino.some((a) => p.tipo === 'version' || a !== p.agente)) return { tipo: 'en_camino' };
     if (p.tipo === 'reintentar' && !sinTerminar) return { tipo: 'invalido', detalle: 'No hay nada que reintentar: el último pedido ya terminó.' };
     if (p.tipo === 'version') {
-      if (f.en_camino) return { tipo: 'en_camino' };
       if (!f.vigente) return { tipo: 'invalido', detalle: 'Este agente todavía no entregó nada para este cliente.' };
       if (!f.del_cliente) return { tipo: 'invalido', detalle: 'Este documento salió del formulario de research.ariaia.com: no se rehace desde aquí.' };
       if (!p.nota) return { tipo: 'invalido', detalle: 'Escribe qué quieres que cambie.' };
@@ -307,16 +311,19 @@ const LA_ESTRATEGIA = (cuenta: ReturnType<typeof sql>, contacto: ReturnType<type
 
 /**
  * Un disparo del Research o del Estratega. Sus instrucciones mandan SIEMPRE una clave por día, y con ella la versión pedida se
- * quedaría en la corrida de la mañana. Se cambia la clave en cuatro casos, y en cualquier otro sale todo como llegó:
+ * quedaría en la corrida de la mañana. Se cambia la clave en cinco casos, y en cualquier otro sale todo como llegó:
  *
  *   1. hay un pedido esperando: la suya;
  *   2. la etiqueta llegó otra vez y su corrida sigue, o terminó hoy: la misma corrida. La base responde «reutilizada» y el agente
  *      termina, que es lo que ya dicen sus instrucciones;
  *   3. el Estratega, arrancado por un Research que se rehízo, y la estrategia ya está: la corrida de esa estrategia, y también
  *      termina. Otra versión del Research no rehace sola la Estrategia (decisión del usuario, 2026-12-30);
- *   4. la corrida del pedido falló o se cortó: una nueva, con la misma nota.
+ *   4. la corrida del pedido falló o se cortó, y después no hubo otra: una nueva, con la misma nota;
+ *   5. el Estratega, arrancado por un Research que se rehízo, y NO hay estrategia: una clave de ese Research. Con la del día
+ *      podría caer en una que falló a la mañana, o en la de la demostración, y terminar sin hacer nada.
  *
- * Un Welcome o un Form cliente POSTERIOR al pedido lo deja sin efecto: ese disparo es el del cliente, no el de la nota.
+ * Un Welcome o un Form cliente POSTERIOR al pedido lo deja sin efecto: ese disparo es el del cliente, no el de la nota. Reenviar
+ * un Welcome reabierto no dispara nada, así que no cuenta (`etiqueta_el`, en `lib/onboarding/enviar.ts`).
  */
 async function antesDeAbrirUnaVersion(inquilino: InquilinoDelMcp, args: Record<string, unknown>): Promise<{ args: Record<string, unknown>; pedidoId: string | null }> {
   const intactos = { args, pedidoId: null };
@@ -329,25 +336,30 @@ async function antesDeAbrirUnaVersion(inquilino: InquilinoDelMcp, args: Record<s
   // `:demo:` y `:reintento:` van detrás de la del día, y son para abrir otra a propósito.
   const esLaDelDia = recibida === null || (typeof recibida === 'string' && recibida.startsWith(`${agente}:${ghlId}:`) && /^\d{4}-\d{2}-\d{2}$/.test(recibida.slice(`${agente}:${ghlId}:`.length)));
   const { rows } = await conOrganizacion(ambitoDelInquilino(inquilino), () =>
-    sql<{ id: string | null; corrida_id: string | null; estado: string | null; clave: string | null; vencida: boolean; de_hoy: boolean; la_que_esta: string | null }>`
+    sql<{ id: string | null; corrida_id: string | null; estado: string | null; clave: string | null; vencida: boolean; de_hoy: boolean; siguio: boolean; research: string | null; la_que_esta: string | null }>`
       select p.id, p.corrida_id, c.estado, c.clave_de_idempotencia as clave,
              coalesce(c.abierta_el < now() - make_interval(mins => ${minutosDe(agente)}), false) as vencida,
              coalesce((c.terminada_el at time zone 'America/Lima')::date = (now() at time zone 'America/Lima')::date, false) as de_hoy,
-             case when ${agente} = 'estratega' and exists (
-                    select 1 from (select x.id, x.terminada_el from negocio.corridas_de_agente x
-                                    where x.cuenta_id = k.cuenta_id and x.contacto_id = k.id and x.agente = 'research' and x.estado = 'lista' and ${DEL_CLIENTE('x')}
-                                    order by x.terminada_el desc, x.id limit 1) i
-                      join negocio.pedidos_a_los_agentes q on q.corrida_id = i.id and q.tipo = 'version'
-                     where i.terminada_el > now() - make_interval(mins => ${MINUTOS_DEL_FRENO}))
-                  then ${LA_ESTRATEGIA(sql`k.cuenta_id`, sql`k.id`)} end as la_que_esta
+             exists (select 1 from negocio.corridas_de_agente x
+                      where x.cuenta_id = k.cuenta_id and x.contacto_id = k.id and x.agente = ${agente} and ${DEL_CLIENTE('x')} and x.abierta_el > c.abierta_el
+                        and (x.estado = 'lista' or (x.estado = 'abierta' and x.abierta_el > now() - make_interval(mins => ${minutosDe(agente)})))) as siguio,
+             i.id as research, case when i.id is not null then ${LA_ESTRATEGIA(sql`k.cuenta_id`, sql`k.id`)} end as la_que_esta
         from negocio.contactos k
         left join lateral (
           select x.id, x.corrida_id from negocio.pedidos_a_los_agentes x
            where x.cuenta_id = k.cuenta_id and x.contacto_id = k.id and x.agente = ${agente} and x.tipo = 'version' and x.reemplazado_el is null
-             and not exists (select 1 from negocio.onboardings o where o.cuenta_id = k.cuenta_id and o.contacto_id = k.id and o.enviado_el > x.pedido_el)
+             and not exists (select 1 from negocio.onboardings o where o.cuenta_id = k.cuenta_id and o.contacto_id = k.id
+                                and coalesce((o.en_ghl ->> 'etiqueta_el')::timestamptz, o.enviado_el) > x.pedido_el)
              and not exists (select 1 from negocio.formularios_de_cliente f where f.cuenta_id = k.cuenta_id and f.contacto_id = k.id and f.enviado_el > x.pedido_el)
            order by x.pedido_el desc, x.id limit 1) p on true
         left join negocio.corridas_de_agente c on c.id = p.corrida_id
+        -- El Research que acaba de rehacerse por un pedido, si el que abre es el Estratega.
+        left join lateral (
+          select u.id from (select x.id, x.terminada_el from negocio.corridas_de_agente x
+                             where x.cuenta_id = k.cuenta_id and x.contacto_id = k.id and x.agente = 'research' and x.estado = 'lista' and ${DEL_CLIENTE('x')}
+                             order by x.terminada_el desc, x.id limit 1) u
+           where ${agente} = 'estratega' and u.terminada_el > now() - make_interval(mins => ${MINUTOS_DEL_FRENO})
+             and exists (select 1 from negocio.pedidos_a_los_agentes q where q.corrida_id = u.id and q.tipo = 'version')) i on true
        where k.cuenta_id = ${inquilino.cuentaId}::uuid and k.ghl_contact_id = ${ghlId}`.execute(datos()),
   );
   const p = rows[0];
@@ -358,7 +370,8 @@ async function antesDeAbrirUnaVersion(inquilino: InquilinoDelMcp, args: Record<s
   if (!esLaDelDia) return intactos;
   if (p.id !== null && ((p.estado === 'abierta' && !p.vencida) || (p.estado === 'lista' && p.de_hoy))) return con(p.clave!, null);
   if (p.la_que_esta !== null) return con(p.la_que_esta, null);
-  if (p.id !== null && p.estado !== 'lista') return con(`${propia}:${p.corrida_id}`, p.id);
+  if (p.id !== null && p.estado !== 'lista' && !p.siguio) return con(`${propia}:${p.corrida_id}`, p.id);
+  if (p.research !== null) return con(`${agente}:${ghlId}:research:${p.research}`, null);
   return intactos;
 }
 

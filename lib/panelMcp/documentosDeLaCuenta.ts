@@ -71,7 +71,8 @@ export async function estadosDeLosDocumentos(d: DestinoDelOnboarding): Promise<E
         left join lateral (
           select x.id, x.estado, x.abierta_el, x.estado = 'abierta' and x.abierta_el > now() - make_interval(mins => a.minutos) as sigue,
                  -- El pedido que la arrancó se descartó, o ya se pidió otra vez: no hay nada que avisar.
-                 exists (select 1 from negocio.pedidos_a_los_agentes q where q.corrida_id = x.id and q.reemplazado_el is not null) and x.estado <> 'abierta' as descartada
+                 exists (select 1 from negocio.pedidos_a_los_agentes q where q.corrida_id = x.id and q.reemplazado_el is not null)
+                   and not (x.estado = 'abierta' and x.abierta_el > now() - make_interval(mins => a.minutos)) as descartada
             from negocio.corridas_de_agente x
            where x.cuenta_id = ${d.cuentaId}::uuid and x.contacto_id = ${d.contactoId}::uuid and x.agente = a.agente
              and x.sujeto_clave = 'contacto:' || x.contacto_id

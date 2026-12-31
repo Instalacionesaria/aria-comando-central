@@ -499,7 +499,7 @@
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas: "nav col" "nav main";
   }
-  .mcp-app:not(.con-columna) { grid-template-columns: 232px minmax(0, 1fr); }
+  .mcp-app:not(.con-columna):not(.sin-menu) { grid-template-columns: 232px minmax(0, 1fr); }
   .mcp-columna { padding: 14px 20px; border-right: 0; border-bottom: 1px solid var(--line); }
   .mcp-columna-cabeza, .mcp-elemento-bajada { display: none; }
   .mcp-elementos { flex-direction: row; flex-wrap: wrap; }

@@ -20,6 +20,7 @@ begin
   end loop;
 end $$;
 
+alter table negocio.pedidos_a_los_agentes drop constraint if exists pedidos_a_los_agentes_tipo_check;
 alter table negocio.pedidos_a_los_agentes
   add constraint pedidos_a_los_agentes_tipo_check check (tipo in ('siguiente', 'cambios', 'anuncios_nuevos', 'version'));
 
