@@ -10,15 +10,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { mandarPedido } from './Pedidos.jsx';
 
 const LARGO_DE_LA_NOTA = 2_000;
+/** Los tiempos, medidos en producción el 2026-12-31: el Research, 13 minutos y hasta 28; la Estrategia, 4. */
 const DE_CADA_UNO = {
   research: {
-    tarda: 'Vuelve a investigar: puede tardar de 20 a 40 minutos.',
+    tarda: 'Vuelve a investigar: suele tardar entre 10 y 30 minutos.',
     // Rehacer uno no rehace a los que se hicieron con él (decisión del usuario, 2026-12-30).
     despues: 'La estrategia, la landing y los anuncios no cambian solos: si quieres que usen lo nuevo, pide después otra versión de cada uno.',
     ejemplo: 'Ej. Investiga sólo clínicas dentales de Lima y suma más precios de la competencia.',
   },
   estratega: {
-    tarda: 'Se escribe entera otra vez: puede tardar unos 25 minutos.',
+    tarda: 'Se escribe entera otra vez: suele tardar unos 5 minutos.',
     despues: 'La landing y los anuncios no cambian solos: si quieres que usen lo nuevo, pide después cambios en cada uno.',
     ejemplo: 'Ej. Baja el precio de entrada y cambia el nombre del mecanismo.',
   },

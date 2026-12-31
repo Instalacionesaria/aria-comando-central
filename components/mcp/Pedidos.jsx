@@ -28,7 +28,7 @@ export async function mandarPedido(cuerpo) {
     ? {
         tipo: 'bien',
         texto: conVersiones(cuerpo.agente)
-          ? 'Pedido. El agente ya arranca, y tarda más que los demás. Mientras tanto, aquí sigue la versión actual; la nueva sale sola en esta sección.'
+          ? 'Pedido. El agente ya arranca. Mientras tanto, aquí sigue la versión actual; la nueva sale sola en esta sección.'
           : 'Pedido. El agente ya arranca: en unos minutos sale su corrida nueva en esta sección.',
       }
     : { tipo: 'mal', guardado: true, texto: 'El pedido quedó guardado, pero GoHighLevel no aceptó la etiqueta. Revisa el token de la cuenta y pulsa «Reintentar» en la sección del agente.' };

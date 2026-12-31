@@ -39,7 +39,7 @@ test('lo que se le dice al agente: la nota no manda sobre sus reglas, y qué hac
 
 test('la pantalla: un cuadro sin piezas, qué no cambia solo, y nada de esto en el documento del comprador', () => {
   const cuadro = leer('components/mcp/OtraVersion.jsx');
-  for (const texto of ['¿Qué quieres que cambie?', 'Mientras tanto, aquí sigue la actual.', 'puede tardar de 20 a 40 minutos', 'La estrategia, la landing y los anuncios no cambian solos']) assert.ok(cuadro.includes(texto), texto);
+  for (const texto of ['¿Qué quieres que cambie?', 'Mientras tanto, aquí sigue la actual.', 'suele tardar entre 10 y 30 minutos', 'La estrategia, la landing y los anuncios no cambian solos']) assert.ok(cuadro.includes(texto), texto);
   assert.doesNotMatch(cuadro, /checkbox|piezasDe/);
   assert.match(leer('components/mcp/VentanaDeLaFicha.jsx'), /conVersiones\(corrida\.agente\) \? <OtraVersion /);
   assert.doesNotMatch(leer('components/mcp/DocumentoDelAgente.jsx'), /OtraVersion|Pedidos|mandarPedido/);
