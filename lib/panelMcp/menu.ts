@@ -168,19 +168,19 @@ export function ajustesDelPanel(sesion: SesionDelMenu | null | undefined): Eleme
 }
 
 /** Las direcciones de antes del rediseño. */
-const DE_ANTES = new Map([
+const DE_ANTES: readonly (readonly [string, string])[] = [
   ['conexiones', 'ajustes/conexiones'],
   ['instrucciones', 'ajustes/instrucciones'],
   ['empresas', 'ajustes/empresas'],
   ['personas', 'ajustes/personas'],
   ['preguntas', 'escala/onboarding/preguntas'],
   ['actividad', 'estrategia/brief'],
-]);
+];
 
 /** El destino de un `#`, o `null` si no existe o no le toca a esta sesión. */
 export function destinoDelHash(hash: string, areas: readonly AreaDelMenu[], ajustes: readonly ElementoDelMenu[]): Destino | null {
   const pedida = hash.replace(/^#/, '');
-  const [area, elemento, pestana] = (DE_ANTES.get(pedida) ?? pedida).split('/');
+  const [area, elemento, pestana] = (DE_ANTES.find(([vieja]) => vieja === pedida)?.[1] ?? pedida).split('/');
   const elementos = area === 'ajustes' ? ajustes : areas.find((a) => a.clave === area)?.elementos;
   const e = elementos?.find((x) => x.clave === elemento && !x.pagina);
   if (!e) return null;

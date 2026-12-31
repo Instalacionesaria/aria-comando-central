@@ -140,7 +140,7 @@ export default function MenuDeUsuario({ sesion, engranaje, alIrALaSeccion, abreC
           {nombre}
           {conAviso ? (
             <span className="mcp-menu-aviso">
-              <span className="para-lectores"> (aviso nuevo en Ajustes)</span>
+              <span className="para-lectores"> (aviso nuevo)</span>
             </span>
           ) : null}
         </span>
@@ -158,7 +158,7 @@ export default function MenuDeUsuario({ sesion, engranaje, alIrALaSeccion, abreC
           ref={engranajeRef}
           aria-haspopup="menu"
           aria-expanded={abierto}
-          title="Ajustes y cuenta"
+          title="Menú de la cuenta"
           onClick={(e) => {
             e.stopPropagation();
             setAbierto((v) => !v);
