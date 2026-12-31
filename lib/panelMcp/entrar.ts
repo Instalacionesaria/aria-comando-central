@@ -14,14 +14,14 @@ function motivo(r: Respuesta<unknown>): string {
   return 'No llegó al servidor. No se cambió nada.';
 }
 
-/** Al panel, en su primera sección. `assign` a la misma página con otro `#` no recarga, y la sesión ya cambió: se recarga. */
+/** Al panel, en su sección inicial. En la misma página se saca el `#` y se recarga: la sesión ya cambió. */
 function alPanel(): void {
   if (window.location.pathname === '/mcp') {
-    window.history.replaceState(null, '', '/mcp#conexiones');
+    window.history.replaceState(null, '', '/mcp');
     window.location.reload();
     return;
   }
-  window.location.assign('/mcp#conexiones');
+  window.location.assign('/mcp');
 }
 
 /** @param orgId la empresa del cliente, si no es la que se está mirando; si lo es, `null`. */
@@ -46,6 +46,14 @@ export async function entrarAlCliente(cuentaId: string, orgId: string | null = n
 /** Vuelve a la empresa: quita el foco y abre su panel. */
 export async function volverALaEmpresa(): Promise<string | null> {
   const r = await pedir('/api/auth/cliente', { metodo: 'PATCH', cuerpo: { cuentaId: null } });
+  if (r.tipo !== 'datos') return motivo(r);
+  alPanel();
+  return null;
+}
+
+/** Vuelve a la organización propia (ARIA, después de entrar a una empresa): quita la otra y abre su panel. */
+export async function volverALaPropia(): Promise<string | null> {
+  const r = await pedir('/api/auth/sesion', { metodo: 'PATCH', cuerpo: { orgId: null } });
   if (r.tipo !== 'datos') return motivo(r);
   alPanel();
   return null;

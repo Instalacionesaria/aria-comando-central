@@ -15,7 +15,7 @@ import { useSesion } from '../../app/sesion-contexto.tsx';
 import { pedir } from '../../lib/http/cliente.ts';
 import { esElPanelDeUnCliente } from '../../lib/foco.ts';
 import { CAMPOS, LARGO_CORTO, LARGO_DEL_PARRAFO } from '../../lib/formCliente/formulario.ts';
-import BarraDelPanel from '../mcp/BarraDelPanel.jsx';
+import Armazon from '../mcp/Armazon.jsx';
 
 /** Un poco más que el `maxDuration` de la ruta (300 s), que habla varias veces con GoHighLevel. */
 const ESPERA_MS = 305_000;
@@ -37,7 +37,7 @@ const TEXTOS = {
 function motivo(r) {
   // Un 5xx sin detalle es la plataforma que cortó la función: tampoco se sabe si llegó a poner la etiqueta.
   if (r.tipo === 'rechazado' && (r.detalle || r.estado < 500)) return r.detalle ?? `El servidor respondió ${r.estado} · ${r.codigo}.`;
-  return 'No llegó la respuesta. Antes de enviarlo otra vez, mira en Actividad si el Brief ya arrancó.';
+  return 'No llegó la respuesta. Antes de enviarlo otra vez, mira en Estrategia › Brief si ya arrancó.';
 }
 
 function fecha(valor) {
@@ -215,7 +215,7 @@ function Formulario({ modo, orgId }) {
             {enviado.compro ? (
               <span>
                 {`${enviado.nombre} ya tiene la etiqueta «compro». El Brief arranca en unos segundos${modo === 'test' ? ' y después sigue el Research' : ''}: `}
-                <a href="/mcp#actividad">míralo en Actividad</a>.
+                <a href="/mcp#estrategia/brief">míralo en Estrategia › Brief</a>.
                 {enviado.sinCampo.length > 0 ? ` Se guardó aquí, pero esta subcuenta de GoHighLevel todavía no tiene estos campos: ${enviado.sinCampo.join(', ')}.` : ''}
                 {enviado.camposFallaron ? ' GoHighLevel no aceptó los datos del pago en sus campos; quedaron guardados aquí.' : ''}
               </span>
@@ -251,6 +251,9 @@ function Formulario({ modo, orgId }) {
   );
 }
 
+/** Su lugar en el menú. */
+const DONDE = { area: 'ventas', elemento: 'form-cliente', pestana: null };
+
 export default function FormCliente() {
   const sesion = useSesion();
   const [modo, setModo] = useState('original');
@@ -270,65 +273,62 @@ export default function FormCliente() {
   }
   const modos = sesion.organizacion?.esPrincipal === true ? ['original', 'test'] : ['original'];
   return (
-    <div className="mcp-app">
-      <BarraDelPanel sesion={sesion} actual="form-cliente" />
-      <main className="mcp-main" aria-labelledby="fcTitulo">
-        <div className="mcp-contenido">
-          <header className={`mcp-cabecera${modos.length > 1 ? '' : ' sin-menu'}`}>
-            <span className="mcp-ceja">{sesion.organizacion?.nombre}</span>
-            <h1 className="mcp-titulo" id="fcTitulo">
-              Form cliente
-            </h1>
-            <p className="mcp-bajada">Cuando un lead paga, pasa a ser cliente.</p>
-            {modos.length > 1 ? (
-              <div
-                className="mcp-menu"
-                role="tablist"
-                aria-label="Tipo de formulario"
-                onKeyDown={(e) => {
-                  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-                  e.preventDefault();
-                  const otro = modo === 'original' ? 'test' : 'original';
-                  setModo(otro);
-                  e.currentTarget.querySelector(`#fcPestana-${otro}`)?.focus();
-                }}
-              >
-                {modos.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="tab"
-                    id={`fcPestana-${m}`}
-                    className={m === modo ? 'mcp-menu-pestana on' : 'mcp-menu-pestana'}
-                    aria-selected={m === modo}
-                    aria-controls={`fcPanel-${m}`}
-                    tabIndex={m === modo ? 0 : -1}
-                    onClick={() => setModo(m)}
-                  >
-                    {TEXTOS[m].nombre}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </header>
-          {modos.map((m) => (
+    <Armazon sesion={sesion} destino={DONDE} titulo="fcTitulo">
+      <div className="mcp-contenido">
+        <header className="mcp-cabecera">
+          <span className="mcp-ceja">Ventas · Form cliente</span>
+          <h1 className="mcp-titulo" id="fcTitulo">
+            Form cliente
+          </h1>
+          <p className="mcp-bajada">Cuando un lead paga, pasa a ser cliente.</p>
+          {modos.length > 1 ? (
             <div
-              key={m}
-              className="mcp-seccion"
-              id={`fcPanel-${m}`}
-              role={modos.length > 1 ? 'tabpanel' : undefined}
-              aria-labelledby={modos.length > 1 ? `fcPestana-${m}` : undefined}
-              hidden={m !== modo}
+              className="mcp-menu"
+              role="tablist"
+              aria-label="Tipo de formulario"
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                e.preventDefault();
+                const otro = modo === 'original' ? 'test' : 'original';
+                setModo(otro);
+                e.currentTarget.querySelector(`#fcPestana-${otro}`)?.focus();
+              }}
             >
-              <section className="fc-bloque">
-                <h2 className="mcp-paso-titulo">{TEXTOS[m].titulo}</h2>
-                <p className="mcp-paso-ayuda">{TEXTOS[m].ayuda}</p>
-                <Formulario modo={m} orgId={sesion.organizacion?.id} />
-              </section>
+              {modos.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  id={`fcPestana-${m}`}
+                  className={m === modo ? 'mcp-menu-pestana on' : 'mcp-menu-pestana'}
+                  aria-selected={m === modo}
+                  aria-controls={`fcPanel-${m}`}
+                  tabIndex={m === modo ? 0 : -1}
+                  onClick={() => setModo(m)}
+                >
+                  {TEXTOS[m].nombre}
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
-      </main>
-    </div>
+          ) : null}
+        </header>
+        {modos.map((m) => (
+          <div
+            key={m}
+            className="mcp-seccion"
+            id={`fcPanel-${m}`}
+            role={modos.length > 1 ? 'tabpanel' : undefined}
+            aria-labelledby={modos.length > 1 ? `fcPestana-${m}` : undefined}
+            hidden={m !== modo}
+          >
+            <section className="fc-bloque">
+              <h2 className="mcp-paso-titulo">{TEXTOS[m].titulo}</h2>
+              <p className="mcp-paso-ayuda">{TEXTOS[m].ayuda}</p>
+              <Formulario modo={m} orgId={sesion.organizacion?.id} />
+            </section>
+          </div>
+        ))}
+      </div>
+    </Armazon>
   );
 }

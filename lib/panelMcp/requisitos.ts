@@ -141,7 +141,7 @@ export async function requisitosDeLaCuenta(
         negocio.onboardingsEnviados === 0
           ? 'Ningún comprador lo llenó todavía. El enlace lo pone el Brief en la ficha de cliente.'
           : negocio.onboardingsSinGhl > 0
-            ? `${negocio.onboardingsEnviados} enviado(s); ${negocio.onboardingsSinGhl} no quedaron escritos en GoHighLevel: mira «Ficha de cliente 2» en Actividad y reinténtalos.`
+            ? `${negocio.onboardingsEnviados} enviado(s); ${negocio.onboardingsSinGhl} no quedaron escritos en GoHighLevel: míralos en Escala › Form de onboarding y reinténtalos.`
             : `${negocio.onboardingsEnviados} enviado(s), todos escritos en GoHighLevel.`,
     });
   }

@@ -6,12 +6,13 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RAIZ } from '../apoyo/fuente.ts';
 import { PERMISOS_PARA_IMPRIMIR, nombreDelPdf } from '../../lib/panelMcp/imprimirFicha.ts';
 
-const visor = readFileSync(join(RAIZ, 'components/mcp/Actividad.jsx'), 'utf8');
+// Todos los del panel: un visor nuevo con el marco mal puesto también tiene que caer.
+const visor = readdirSync(join(RAIZ, 'components/mcp')).filter((f) => f.endsWith('.jsx')).map((f) => readFileSync(join(RAIZ, 'components/mcp', f), 'utf8')).join('\n');
 
 test('ningún marco de la ficha tiene a la vez scripts y el origen', () => {
   const permisos = PERMISOS_PARA_IMPRIMIR.split(' ');

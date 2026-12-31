@@ -66,6 +66,7 @@
   --bg-fondo:      #04060a;
   --bg-cajon:      #0d1420;
   --bg-flota:      #0d1420;
+  --bg-papel:      #04060a;
 
   /* Los canales de superficie ya no copian cada uno a su fondo: cada uno vive en uno o dos
      degradados de `aios.css`, y la forma de aplanarlos sin tocar esa hoja (`NE-27`) es darle el
@@ -330,6 +331,7 @@
   --bg-fondo:      #f6f7f9;
   --bg-cajon:      #ffffff;
   --bg-flota:      #ffffff;
+  --bg-papel:      #ffffff;
 
   /* El velo de los cajones oscurece en los dos temas: acá con la tinta de la marca y no con negro puro. */
   --c-velo:     61  70  84;
@@ -441,6 +443,18 @@
 :root[data-tema='claro'] .fd-btn:not(.sec) {
   color: var(--sobre-acento);
   background: var(--accent);
+}
+
+/* Los colores de las áreas del panel (rediseño, 2026-12-30): el relleno de la mascota de cada agente, igual en los dos modos.
+   Son relleno y nada más: sobre blanco no llegan a 2:1, así que nunca van en un texto ni en un borde (prueba 543). No están
+   en el brandbook; viven acotados a la mascota, y el acento sigue siendo uno solo. */
+.mcp-mascota {
+  --area-estrategia: #8fe5d6;
+  --area-sistemas: #a9c6fb;
+  --area-marketing: #fbc692;
+  --area-ventas: #cfc0fa;
+  --area-escala: #f5b5cb;
+  --area-ojos: #04060a;
 }
 
 /* El logotipo tiene una versión por fondo. Se cambia acá y no en cada pantalla: el tema puede cambiar sin recargar. */

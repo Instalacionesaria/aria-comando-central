@@ -44,6 +44,7 @@ test('la ruta del MCP le da los datos del test al abrir la corrida y pasa al Res
 });
 
 test('la pestaña no se le muestra al cliente final ni a quien entró a mirarlo, y el Test es de la principal', () => {
-  assert.match(leer('components/mcp/BarraDelPanel.jsx'), /!esElPanelDeUnCliente\(sesion\.cuentas\)\) \{\s*lista\.push\(\{ clave: 'form-cliente'/);
+  // Quién la ve se prueba ejecutando el menú (`541`); acá, que la página no se abra aunque se escriba la dirección.
+  assert.match(leer('components/formCliente/FormCliente.jsx'), /if \(ajeno\) window\.location\.replace\('\/mcp'\);/);
   assert.match(leer('components/formCliente/FormCliente.jsx'), /esPrincipal === true \? \['original', 'test'\] : \['original'\]/);
 });

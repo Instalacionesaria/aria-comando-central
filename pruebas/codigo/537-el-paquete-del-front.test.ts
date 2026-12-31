@@ -191,12 +191,12 @@ test('sacar datos hacia afuera, por donde sea, no queda LISTO', () => {
 });
 
 test('tocar un permiso, una validación o lo que hace un botón no queda LISTO', () => {
-  noQuedaListo(de('components/mcp/PanelMcp.jsx')('if (deUnCliente) return lista;', 'if (deUnCliente) {}'), 'sacar un return');
+  noQuedaListo(de('components/mcp/ClienteEnLaBarra.jsx')('if (clientes.length === 0) return null;', 'if (clientes.length === 0) {}'), 'sacar un return');
   noQuedaListo(de('components/mcp/Personas.jsx')('vigente = false;', ''), 'sacar una asignación');
   noQuedaListo(de('components/mcp/AltaDePersona.jsx')("rol: 'usuario'", "rol: 'administrador'"), 'cambiar un rol');
   noQuedaListo(de('components/formCliente/FormCliente.jsx')('<option value="">', '<option value="x">'), 'cambiar el valor de una opción');
   noQuedaListo(de('components/formCliente/FormCliente.jsx')(' noValidate', ''), 'sacar noValidate');
-  noQuedaListo(de('components/mcp/PanelMcp.jsx')('actual="mcp"', 'actual="welcome"'), 'cambiar una propiedad');
+  noQuedaListo(de('components/mcp/PanelMcp.jsx')('destino={destino} titulo', 'destino={null} titulo'), 'cambiar una propiedad');
   noQuedaListo(de('components/mcp/PanelMcp.jsx')('<header', '<header hidden'), 'esconder algo');
   const dos = `export default function A({ x, si, no }) {
   return <div><button type="button" onClick={no}>Dejarlo</button>{x ? <button type="button" onClick={si}>Borrar</button> : null}</div>;
@@ -256,10 +256,11 @@ test('envolver un elemento vuelve bien al original, aunque tenga un comentario e
 
 test('un «;» de más, un salto después de return o un texto cruzado no quedan LISTOS', () => {
   const panel = de('components/mcp/PanelMcp.jsx');
-  noQuedaListo(panel('if (deUnCliente) return lista;', 'if (deUnCliente); return lista;'), 'if (x); return');
-  noQuedaListo(panel('if (deUnCliente) return lista;', 'if (deUnCliente) return; lista;'), 'return; lista');
-  noQuedaListo(panel(/return \(\n(\s*)<div className="mcp-app">/, 'return\n$1(<div className="mcp-app">'), 'return y salto');
-  noQuedaListo(panel("marcada ? 'mcp-menu-pestana on' : 'mcp-menu-pestana'", "marcada ? 'mcp-menu-pestana' : 'mcp-menu-pestana on'"), 'la clase al revés');
+  const clientes = de('components/mcp/ClienteEnLaBarra.jsx');
+  noQuedaListo(clientes('if (clientes.length === 0) return null;', 'if (clientes.length === 0); return null;'), 'if (x); return');
+  noQuedaListo(clientes('if (clientes.length === 0) return null;', 'if (clientes.length === 0) return; null;'), 'return; lista');
+  noQuedaListo(panel(/return \(\n(\s*)<Armazon sesion/, 'return\n$1(<Armazon sesion'), 'return y salto');
+  noQuedaListo(de('components/formCliente/FormCliente.jsx')("m === modo ? 'mcp-menu-pestana on' : 'mcp-menu-pestana'", "m === modo ? 'mcp-menu-pestana' : 'mcp-menu-pestana on'"), 'la clase al revés');
   const tipos = de('components/mcp/AltaDePersona.jsx');
   noQuedaListo(tipos(/nombre: 'Administración de la empresa'([\s\S]*?)nombre: 'Cliente final'/, "nombre: 'Cliente final'$1nombre: 'Administración de la empresa'"), 'los nombres de los roles cruzados');
   const dos = "export default function A({ ok }) {\n  return <div>{ok ? <p>Está conectado</p> : <p>Sin conexión</p>}</div>;\n}\n";

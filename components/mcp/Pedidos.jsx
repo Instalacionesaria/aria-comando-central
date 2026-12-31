@@ -16,7 +16,7 @@ const LARGO_DE_LA_NOTA = 2_000;
 
 function motivo(r) {
   if (r.tipo === 'rechazado') return r.detalle ?? `El servidor respondió ${r.estado} · ${r.codigo}.`;
-  return 'No llegó al servidor. Antes de repetirlo, mira en Actividad si el agente arrancó.';
+  return 'No llegó al servidor. Antes de repetirlo, mira en la sección del agente si ya arrancó.';
 }
 
 /** Manda un pedido y devuelve el aviso para la persona. */
@@ -25,8 +25,8 @@ export async function mandarPedido(cuerpo) {
   if (r.tipo !== 'datos') return { tipo: 'mal', texto: motivo(r) };
   if (!r.datos.pedido) return { tipo: 'falta', texto: r.datos.texto };
   return r.datos.etiqueta
-    ? { tipo: 'bien', texto: 'Pedido. El agente ya arranca: en unos minutos sale su corrida nueva en Actividad.' }
-    : { tipo: 'mal', texto: 'El pedido quedó guardado, pero GoHighLevel no aceptó la etiqueta. Revisa el token de la cuenta y pulsa «Reintentar» en Actividad.' };
+    ? { tipo: 'bien', texto: 'Pedido. El agente ya arranca: en unos minutos sale su corrida nueva en esta sección.' }
+    : { tipo: 'mal', texto: 'El pedido quedó guardado, pero GoHighLevel no aceptó la etiqueta. Revisa el token de la cuenta y pulsa «Reintentar» en la sección del agente.' };
 }
 
 function copiablesDe(html) {

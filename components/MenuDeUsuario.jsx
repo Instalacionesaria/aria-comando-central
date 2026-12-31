@@ -91,7 +91,10 @@ function iniciales(nombre) {
   return (partes[0][0] + partes[1][0]).toUpperCase();
 }
 
-export default function MenuDeUsuario({ sesion, engranaje, alIrALaSeccion }) {
+/* Para el panel de ARIA MCP (2026-12-30): con `abreConElNombre` el menú se abre tocando a la persona, sin engranaje; un destino
+   con `camino` es un enlace; `enlaces` son los accesos de afuera, que acá sólo se ven en el teléfono (`app/mcp.css`); y
+   `conAviso` pone un punto junto al nombre. */
+export default function MenuDeUsuario({ sesion, engranaje, alIrALaSeccion, abreConElNombre = false, enlaces = [], conAviso = false }) {
   const [abierto, setAbierto] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   /* La ventana del cambio de contraseña. Es estado propio y no del menú: el menú se cierra al
@@ -127,37 +130,71 @@ export default function MenuDeUsuario({ sesion, engranaje, alIrALaSeccion }) {
   /* ADMIN o USUARIO (`NE-15`), de `restringido` y de nada más. Sin sesión, USUARIO: no promete nada. */
   const rol = sesion?.restringido === false ? 'ADMIN' : 'USUARIO';
   const destinos = engranaje ?? [];
-
-  return (
-    <div className={`menu-wrap arriba nb-pie${abierto ? ' open' : ''}`} ref={caja}>
+  const laPersona = (
+    <>
       <span className="nb-avatar" aria-hidden="true">
         {iniciales(nombre)}
       </span>
       <span className="nb-persona">
-        <span className="nb-nombre">{nombre}</span>
+        <span className="nb-nombre">
+          {nombre}
+          {conAviso ? (
+            <span className="mcp-menu-aviso">
+              <span className="para-lectores"> (aviso nuevo en Ajustes)</span>
+            </span>
+          ) : null}
+        </span>
         <span className="nb-rol">{rol}</span>
       </span>
+    </>
+  );
+
+  return (
+    <div className={`menu-wrap arriba nb-pie${abierto ? ' open' : ''}`} ref={caja}>
+      {abreConElNombre ? (
+        <button
+          type="button"
+          className="nb-quien"
+          ref={engranajeRef}
+          aria-haspopup="menu"
+          aria-expanded={abierto}
+          title="Ajustes y cuenta"
+          onClick={(e) => {
+            e.stopPropagation();
+            setAbierto((v) => !v);
+          }}
+        >
+          {laPersona}
+          <span className="acct-chev" aria-hidden="true">
+            ⇅
+          </span>
+        </button>
+      ) : (
+        laPersona
+      )}
       <BotonDeTema guardado={sesion?.tema} />
       {/* El engranaje: abre el menú. Su nombre no es «Ajustes», porque
           no lleva a Ajustes: abre el menú. Y su área es de 28 px, aunque el dibujo sea de 17. */}
-      <button
-        type="button"
-        className="nb-engranaje"
-        ref={engranajeRef}
-        aria-label="Menú de la cuenta"
-        aria-haspopup="menu"
-        aria-expanded={abierto}
-        onClick={(e) => {
-          e.stopPropagation();
-          setAbierto((v) => !v);
-        }}
-      >
-        {/* Una tuerca de ocho dientes con su eje. Los rayos sueltos de antes se leían como un sol. */}
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M10.23 4.61 L10.64 1.89 L13.36 1.89 L13.77 4.61 L15.97 5.52 L18.19 3.89 L20.11 5.81 L18.48 8.03 L19.39 10.23 L22.11 10.64 L22.11 13.36 L19.39 13.77 L18.48 15.97 L20.11 18.19 L18.19 20.11 L15.97 18.48 L13.77 19.39 L13.36 22.11 L10.64 22.11 L10.23 19.39 L8.03 18.48 L5.81 20.11 L3.89 18.19 L5.52 15.97 L4.61 13.77 L1.89 13.36 L1.89 10.64 L4.61 10.23 L5.52 8.03 L3.89 5.81 L5.81 3.89 L8.03 5.52Z" />
-          <circle cx="12" cy="12" r="3.2" />
-        </svg>
-      </button>
+      {abreConElNombre ? null : (
+        <button
+          type="button"
+          className="nb-engranaje"
+          ref={engranajeRef}
+          aria-label="Menú de la cuenta"
+          aria-haspopup="menu"
+          aria-expanded={abierto}
+          onClick={(e) => {
+            e.stopPropagation();
+            setAbierto((v) => !v);
+          }}
+        >
+          {/* Una tuerca de ocho dientes con su eje. Los rayos sueltos de antes se leían como un sol. */}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10.23 4.61 L10.64 1.89 L13.36 1.89 L13.77 4.61 L15.97 5.52 L18.19 3.89 L20.11 5.81 L18.48 8.03 L19.39 10.23 L22.11 10.64 L22.11 13.36 L19.39 13.77 L18.48 15.97 L20.11 18.19 L18.19 20.11 L15.97 18.48 L13.77 19.39 L13.36 22.11 L10.64 22.11 L10.23 19.39 L8.03 18.48 L5.81 20.11 L3.89 18.19 L5.52 15.97 L4.61 13.77 L1.89 13.36 L1.89 10.64 L4.61 10.23 L5.52 8.03 L3.89 5.81 L5.81 3.89 L8.03 5.52Z" />
+            <circle cx="12" cy="12" r="3.2" />
+          </svg>
+        </button>
+      )}
 
       <div className="menu-pop" role="menu" aria-label="Menú de la cuenta">
         <div className="mp-head">
@@ -174,6 +211,16 @@ export default function MenuDeUsuario({ sesion, engranaje, alIrALaSeccion }) {
           </span>
         </div>
         <div className="mp-sep" />
+        {enlaces.length > 0 ? (
+          <div className="mp-afuera">
+            {enlaces.map((e) => (
+              <a className="mp-item" role="menuitem" key={e.clave} href={e.href} onClick={cerrar} {...(e.afuera ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+                {e.nombre}
+              </a>
+            ))}
+            <div className="mp-sep" />
+          </div>
+        ) : null}
         {/* Sólo lo que la persona TIENE, y con SU nombre: los dos salen de la navegación que armó el
             servidor. Un menú que ofrece algo que después responde 403 es la misma mentira que una
             entrada de menú sin permiso. */}
@@ -188,6 +235,13 @@ export default function MenuDeUsuario({ sesion, engranaje, alIrALaSeccion }) {
           const subtitulo = destino.soloDeLaPrincipal
             ? `Solo ${organizacion?.esPrincipal && organizacion.nombre ? organizacion.nombre : 'la organización principal'}`
             : destino.subtitulo;
+          if (destino.camino) {
+            return (
+              <a className="mp-item" role="menuitem" key={destino.seccion} href={destino.camino} onClick={cerrar}>
+                <span className="mp-n">{destino.nombre}</span>
+              </a>
+            );
+          }
           return (
             <button
               type="button"

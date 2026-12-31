@@ -5,25 +5,36 @@
  * (`.card`), los campos (`.fd-*`) y los valores (`.aj-valor`)— y sólo pone lo propio. Sin colores literales ni sombras:
  * todo con los tokens del tema. */
 
+/* Tres columnas en una pantalla ancha: la barra, lo del área elegida y el contenido (rediseño por áreas, 2026-12-30). */
 .mcp-app {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   grid-template-areas: "nav main";
   height: 100vh;
-  background: var(--bg);
+  height: 100dvh;
+  background: var(--bg-papel);
+}
+.mcp-app.con-columna {
+  grid-template-columns: 260px 270px minmax(0, 1fr);
+  grid-template-areas: "nav col main";
 }
 
 .mcp-app > .mcp-nav {
   grid-area: nav;
-  background: var(--bg);
+  background: var(--bg-hondo);
   padding: 20px 6px;
   gap: 16px;
 }
 
-.mcp-empresa { padding: 0 6px; }
-/* Aquí la píldora va DEBAJO del logotipo, pegada al borde izquierdo, y no a su derecha como en la barra del centro de
-   mando: anclado a la derecha (`armazon.css`), el desplegable se abría hacia afuera de la pantalla y se cortaba. Se
-   ancla a la izquierda y, con muchas empresas, se desliza en vez de salirse por abajo. */
+/* En qué cuenta se está: el selector de empresa (ARIA) o el nombre del dueño, y los clientes. */
+.mcp-cuentas { display: flex; flex-direction: column; gap: 10px; padding: 0 8px; min-width: 0; }
+.mcp-dueno { overflow: hidden; font-size: 13.5px; font-weight: 500; color: var(--txt); text-overflow: ellipsis; white-space: nowrap; }
+.mcp-cuentas .acct-wrap { max-width: 100%; }
+.mcp-cuentas .acct-wrap .acct { width: 100%; padding: 8px 12px; border-radius: 10px; }
+.mcp-cuentas .acct-wrap .acct-name { flex: 1 1 auto; font-family: inherit; font-size: 13px; text-align: left; }
+.mcp-cuentas .acct-wrap .acct:not(.mirando) { color: var(--txt); }
+/* Con muchas empresas, el desplegable se desliza en vez de salirse por abajo. */
 .mcp-empresa .acct-wrap .menu-pop {
   left: 0;
   right: auto;
@@ -31,11 +42,111 @@
   overflow-y: auto;
 }
 
-/* Los clientes de la empresa (el nivel 3, 2026-12-23): la misma píldora, a lo ancho, y la salida debajo. */
-.mcp-cliente { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+/* Las áreas, y con el mismo aspecto los accesos de afuera. */
+.mcp-areas { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.mcp-area {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--txt-dim);
+  text-decoration: none;
+}
+.mcp-area:hover { background: rgb(var(--c-nube) / 0.06); color: var(--txt); }
+.mcp-area[aria-current] { background: var(--bg-float); font-weight: 500; color: var(--txt); }
+.mcp-area .mcp-sale { width: 13px; height: 13px; margin-left: auto; }
+.mcp-afuera { padding-bottom: 6px; }
+.mcp-nav .nav-foot { display: flex; flex-direction: column; align-items: stretch; border-top: 0; }
+.mcp-nav .nav-foot > * { flex: 0 0 auto; width: auto; }
+.mcp-nav .nb-pie { border-top: 1px solid var(--line); }
+/* La persona abre Ajustes y su cuenta. */
+.nb-quien {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.nb-quien:hover, .menu-wrap.open .nb-quien { background: var(--bg-float); }
+.nb-quien .acct-chev { margin-left: auto; }
+.mcp-nav .nb-pie { gap: 4px; padding: 8px 6px 0; }
+.mcp-nav .nb-tema { width: 40px; height: 40px; }
+.mcp-nav a.mp-item { box-sizing: border-box; text-decoration: none; }
+/* Los accesos de afuera ya están en la barra: en su menú, sólo en el teléfono. */
+.mcp-nav .mp-afuera { display: none; }
+
+/* La columna: lo del área elegida. */
+.mcp-columna {
+  grid-area: col;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 32px 14px;
+  border-right: 1px solid var(--line);
+}
+.mcp-columna-cabeza { padding: 0 12px 18px; }
+.mcp-columna-titulo { margin: 0; font-size: 21px; font-weight: 500; letter-spacing: -0.02em; color: var(--txt); }
+.mcp-columna-bajada { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--txt-dim); }
+.mcp-columna-boton { display: none; }
+.mcp-elementos { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.mcp-elemento { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 12px; border-radius: 10px; color: var(--txt); text-decoration: none; }
+.mcp-elemento:hover { background: rgb(var(--c-nube) / 0.06); }
+.mcp-elemento[aria-current] { background: var(--accent-dim); }
+.mcp-elemento[aria-current] .mcp-elemento-nombre { font-weight: 600; }
+.mcp-elemento-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mcp-elemento-nombre { font-size: 14px; }
+.mcp-elemento-bajada { font-size: 12px; line-height: 1.35; color: var(--txt-dim); }
+.mcp-elemento-icono { display: grid; flex: 0 0 auto; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--bg-float); color: var(--txt-dim); }
+.mcp-area:focus-visible, .mcp-elemento:focus-visible, .nb-quien:focus-visible, .mcp-pastilla:focus-visible, .mcp-columna-boton:focus-visible, .mcp-su-brief:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* La mascota: un círculo del color de su área (`--area-*`, `app/temas.css`), que es relleno y nunca texto ni borde. El
+   auricular sobresale del círculo y va en el color del texto, para verse en los dos modos. */
+.mcp-mascota { display: block; flex: 0 0 auto; border-radius: 50%; }
+.mcp-mascota svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mcp-mascota .ojo { fill: var(--area-ojos); }
+.mcp-mascota .vincha { fill: none; stroke: var(--txt); stroke-linecap: round; }
+.mcp-mascota .orejera { fill: var(--txt); }
+.mcp-mascota.de-estrategia { background: var(--area-estrategia); }
+.mcp-mascota.de-sistemas { background: var(--area-sistemas); }
+.mcp-mascota.de-marketing { background: var(--area-marketing); }
+.mcp-mascota.de-ventas { background: var(--area-ventas); }
+.mcp-mascota.de-escala { background: var(--area-escala); }
+
+/* En qué cuenta ajena se está, con su salida. */
+.mcp-franja {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  max-width: 920px;
+  margin: 0 auto 24px;
+  padding: 10px 16px;
+  border: 1px solid var(--warn);
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--txt-dim);
+}
+.mcp-franja p { margin: 0; overflow-wrap: anywhere; }
+.mcp-franja b { font-weight: 600; color: var(--txt); }
+
+/* Los clientes de la empresa (el nivel 3, 2026-12-23): la misma píldora, a lo ancho. */
+.mcp-cliente { display: flex; flex-direction: column; gap: 8px; }
 .mcp-cliente .acct-wrap { max-width: 100%; }
 .mcp-volver {
   border: 0;
+  min-height: 32px;
   padding: 2px 0;
   background: none;
   font: inherit;
@@ -65,13 +176,6 @@
 .mcp-empresa-conectada { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ok); }
 .mcp-empresa-conectada::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 
-.mcp-pestanas { display: flex; flex-direction: column; gap: 4px; }
-
-.mcp-nav .mcp-pestana { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; }
-.mcp-nav .mcp-pestana[aria-current='page'] { background: var(--bg-float); color: var(--txt); }
-/* Las pestañas de las OTRAS páginas son enlaces (`BarraDelPanel.jsx`, tanda G): sin el subrayado del enlace. */
-.mcp-nav a.mcp-pestana { text-decoration: none; }
-
 .mcp-main {
   grid-area: main;
   min-width: 0;
@@ -98,39 +202,27 @@
 .mcp-titulo { font-size: 30px; font-weight: 500; letter-spacing: -0.03em; color: var(--txt); }
 .mcp-bajada { font-size: 13px; line-height: 1.55; color: var(--txt-dim); max-width: 660px; }
 
-/* El menú de secciones, debajo del título (2026-12-10): el aspecto de las pestañas de un departamento
-   (`.cd-pestanas`, `app/departamentos.css`) —en reposo el texto tenue, la abierta en `txt` y subrayada en el
-   acento—, con la línea de la cabecera debajo. Cuando no entra se parte en dos renglones: ninguna queda fuera. */
-.mcp-menu {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 26px;
-  min-width: 0;
-  margin-top: 12px;
-  border-bottom: 1px solid var(--line);
-}
-.mcp-menu-pestana {
+/* Las pestañas de una sección, como botones redondeados: enlaces (`Pastillas.jsx`) o pestañas de verdad (Form cliente). */
+.mcp-pastillas, .mcp-menu { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin-top: 12px; }
+.mcp-pastilla, .mcp-menu-pestana {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   height: 40px;
-  margin-bottom: -1px;
-  padding: 0 2px;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
   background: none;
-  color: var(--txt-faint);
+  color: var(--txt-dim);
   font: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, background 0.15s ease;
 }
-.mcp-menu-pestana:hover { color: var(--txt); }
-.mcp-menu-pestana.on { color: var(--txt); border-bottom-color: var(--accent); }
-/* El foco, por dentro: el de `temas.css` va por fuera y la línea de la fila lo cortaría. Le gana por especificidad
-   (0,4,1) a la de `temas.css`, que va después en la misma capa, como la de `.cd-pestanas`. */
-.mcp-menu button.mcp-menu-pestana[role="tab"]:focus-visible { outline-offset: -2px; }
+.mcp-pastilla:hover, .mcp-menu-pestana:hover { color: var(--txt); background: var(--bg-float); }
+.mcp-pastilla[aria-current], .mcp-menu-pestana.on { border-color: var(--txt); background: var(--txt); color: var(--bg); }
 /* Un aviso que llegó con la sección oculta: un punto en el acento junto al nombre. */
 .mcp-menu-aviso {
   display: inline-block;
@@ -140,6 +232,38 @@
   border-radius: 50%;
   background: var(--accent);
 }
+
+/* El enlace a su Form de onboarding, arriba de Estrategia › Brief. */
+.mcp-su-brief { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-raise); color: var(--txt); text-decoration: none; }
+.mcp-su-brief:hover { border-color: var(--line-strong); }
+.mcp-su-brief > span:first-child { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--txt-dim); }
+.mcp-su-brief b { font-size: 15px; font-weight: 600; color: var(--txt); }
+
+/* Un bloque con su título, sin número. */
+.mcp-bloque { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mcp-bloque[hidden] { display: none; }
+.mcp-con-aire { padding-top: 14px; }
+
+/* Lo que hizo un agente: su estado y cuántas veces corrió, arriba de la lista. */
+.mcp-trabajo-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 14px 16px; }
+.mcp-trabajo-que { font-size: 14px; font-weight: 600; color: var(--txt); }
+.mcp-trabajo-cuenta { margin-left: auto; font-size: 12.5px; color: var(--txt-dim); }
+.mcp-trabajo-ayuda { flex: 1 0 100%; margin: 0; }
+.mcp-trabajo-cabeza ~ .mcp-filas { border-top: 1px solid var(--line); }
+.mcp-trabajo-ayuda a { color: var(--accent); }
+
+/* «Cómo funciona» de Leadflow y Appflow. */
+.mcp-flujo { display: flex; flex-direction: column; gap: 28px; max-width: 660px; }
+.mcp-flujo h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--txt); }
+.mcp-flujo p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--txt-dim); }
+.mcp-flujo-pasos { margin: 0; padding: 0; list-style: none; }
+.mcp-flujo-pasos li { position: relative; padding: 0 0 22px 30px; }
+.mcp-flujo-pasos li::before { content: ''; position: absolute; top: 5px; left: 0; width: 11px; height: 11px; border: 2px solid var(--line-control); border-radius: 50%; background: var(--bg-papel); z-index: 1; }
+.mcp-flujo-pasos li::after { content: ''; position: absolute; top: 12px; bottom: -6px; left: 6.5px; width: 2px; background: var(--line); }
+.mcp-flujo-pasos li:last-child { padding-bottom: 0; }
+.mcp-flujo-pasos li:last-child::after { display: none; }
+.mcp-flujo-nota { padding-top: 22px; border-top: 1px solid var(--line); }
+.mcp-flujo-nota b { font-weight: 600; color: var(--txt); }
 
 /* Una sección: sus pasos, uno debajo del otro. `hidden` la saca de la vista sin desmontarla. */
 .mcp-seccion { display: flex; flex-direction: column; gap: 28px; }
@@ -269,34 +393,95 @@
 .mcp-tipo { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: var(--txt); }
 .mcp-tipo > span { display: flex; flex-direction: column; gap: 2px; }
 
-/* En el teléfono la barra pasa arriba, en una fila: no hay cajón que abrir, porque tiene una sola pestaña. */
+/* Pantalla mediana: la columna pasa arriba del contenido, en una fila. */
+@media (min-width: 761px) and (max-width: 1099px) {
+  .mcp-app.con-columna {
+    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "nav col" "nav main";
+  }
+  .mcp-app:not(.con-columna) { grid-template-columns: 232px minmax(0, 1fr); }
+  .mcp-columna { padding: 14px 20px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .mcp-columna-cabeza, .mcp-elemento-bajada { display: none; }
+  .mcp-elementos { flex-direction: row; flex-wrap: wrap; }
+  .mcp-elemento { min-height: 48px; gap: 10px; }
+  .mcp-main { padding: 28px 28px 48px; }
+}
+
+/* El teléfono: arriba el logotipo, la cuenta y la persona; las áreas, en una barra fija abajo; lo del área, en un
+   desplegable. Es la misma lista que en la computadora. */
 @media (max-width: 760px) {
-  .mcp-app {
+  .mcp-app, .mcp-app.con-columna {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas: "nav" "main";
   }
+  .mcp-app.con-columna { grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "nav" "col" "main"; }
   .mcp-app > .mcp-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: 8px 12px;
-    padding: 10px 12px;
+    gap: 6px 12px;
+    padding: 8px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
     overflow: visible;
+    scrollbar-gutter: auto;
   }
-  .mcp-nav .nb-rotulo { display: none; }
-  .mcp-nav .mcp-pestanas { flex: 1 1 auto; }
-  .mcp-nav .nav-foot { margin-top: 0; margin-left: auto; border-top: 0; padding-top: 0; }
-  .mcp-nav .menu-wrap.arriba .menu-pop { top: 100%; bottom: auto; }
-  .mcp-main { padding: 20px 16px 40px; }
-  .mcp-titulo { font-size: 22px; }
-  /* Como `.cd-pestanas` en el teléfono: un solo renglón que se desliza, sin barra. Sin el -1 px, porque la fila
-     recorta lo que sale de ella y el subrayado quedaría de 1 px. */
-  .mcp-menu { flex-wrap: nowrap; column-gap: 18px; overflow-x: auto; scrollbar-width: none; }
-  .mcp-menu::-webkit-scrollbar { display: none; }
-  .mcp-menu-pestana { margin-bottom: 0; }
+  .mcp-cuentas { grid-column: 1 / -1; flex-direction: row; align-items: center; padding: 0; }
+  .mcp-cuentas > * { flex: 1 1 0; min-width: 0; padding: 0; }
+  .mcp-cuentas .acct-wrap .acct { min-height: 44px; }
+  .mcp-cuentas .acct-wrap .menu-pop { width: min(280px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; }
+  .mcp-cuentas > .mcp-cliente:not(:first-child) .menu-pop { left: auto; right: 0; }
+  .mcp-nav .nav-foot { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; padding: 0; border: 0; }
+  .mcp-nav .nb-pie { padding: 0; border: 0; }
+  .mcp-nav .nb-quien { padding: 4px; }
+  .mcp-nav .nb-persona, .mcp-nav .nb-quien .acct-chev, .mcp-afuera { display: none; }
+  .mcp-nav .nb-tema { width: 44px; height: 44px; }
+  .mcp-nav .mp-afuera { display: block; }
+  .mcp-nav .mp-item { min-height: 44px; }
+  .mcp-nav a.mp-item { display: flex; align-items: center; }
+  .mcp-nav .menu-wrap.arriba .menu-pop { top: calc(100% + 7px); bottom: auto; left: auto; right: 0; width: min(280px, calc(100vw - 24px)); }
+
+  .mcp-areas {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    flex-direction: row;
+    gap: 2px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--bg-hondo);
+  }
+  .mcp-areas li { flex: 1 1 0; min-width: 0; }
+  .mcp-areas .mcp-area { flex-direction: column; justify-content: center; gap: 4px; min-height: 52px; padding: 0 2px; font-size: 11.5px; }
+
+  .mcp-columna { position: relative; z-index: 5; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  .mcp-columna-cabeza { display: none; }
+  .mcp-columna-boton {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 46px;
+    padding: 0 14px;
+    border: 1px solid var(--line-control);
+    border-radius: 10px;
+    background: var(--bg-papel);
+    color: var(--txt);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .mcp-columna-boton .para-lectores { margin: 0; }
+  .mcp-columna-boton svg { margin-left: auto; transition: transform 0.15s ease; }
+  .mcp-columna.abierta .mcp-columna-boton svg { transform: rotate(180deg); }
+  .mcp-elementos { display: none; position: absolute; inset: calc(100% - 4px) 16px auto; padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-flota); }
+  .mcp-columna.abierta .mcp-elementos { display: flex; }
+
+  .mcp-main { padding: 20px 16px calc(96px + env(safe-area-inset-bottom)); }
+  .mcp-titulo { font-size: 24px; }
   .mcp-paso-cuerpo { padding-left: 0; }
 }
 
@@ -479,39 +664,7 @@
 .mcp-avance-barra i.listo { background: var(--accent); }
 .mcp-avance-barra i.sigue { background: rgb(var(--c-warn) / 0.6); }
 
-/* ── El recorrido de los agentes (2026-12-23): una estación por agente, unidas por la línea del flujo ── */
-/* De a 4: desde que son 7 (8 con la ficha de cliente 2), en una sola fila no se leen. */
-.mcp-recorrido { list-style: none; margin: 0; padding: 18px 16px 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 12px; }
-.mcp-recorrido > li { position: relative; padding-top: 24px; }
-/* La línea va de una estación a la siguiente, por encima de las tarjetas; el punto, en el tono del agente: rojo sólo si está desconectado. */
-.mcp-recorrido > li::before { content: ''; position: absolute; top: 6px; left: 0; right: -12px; height: 2px; background: var(--line-strong); }
-.mcp-recorrido > li:last-child::before { display: none; }
-.mcp-recorrido > li::after { content: ''; position: absolute; top: 0; left: 0; width: 14px; height: 14px; border: 2px solid var(--line-control); border-radius: 50%; background: var(--bg); }
-.mcp-recorrido > li.con-ok::before { background: var(--accent); }
-.mcp-recorrido > li.con-ok::after { border-color: var(--accent); background: var(--accent); }
-.mcp-recorrido > li.con-dev::after { border-color: var(--dev); background: var(--dev); }
-.mcp-recorrido > li.con-warn::after { border-color: var(--warn); background: var(--warn); }
-.mcp-recorrido > li.con-crit::after { border-color: var(--crit); background: var(--crit); }
-.mcp-estacion {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  height: 100%;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-raise);
-  color: var(--txt);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.mcp-estacion:hover { border-color: var(--line-strong); background: var(--bg-float); }
-.mcp-estacion.on { border-color: var(--accent); background: var(--accent-dim); }
-.mcp-estacion:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.mcp-estacion-nombre { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+/* Si un agente está conectado y responde. */
 .mcp-situacion { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; }
 .mcp-situacion::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .mcp-situacion.ok { color: var(--ok); }
@@ -526,17 +679,7 @@
 /* Discreto a propósito: no se confunde con «Editar» ni «Probar», y pide confirmación. */
 .mcp-desconectar { align-self: flex-start; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--txt-dim); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .mcp-desconectar:hover { color: var(--crit); }
-/* La ficha de cliente 2 (2026-12-26): va en el recorrido, pero no es un agente. */
-.mcp-estacion.especial { border-style: dashed; border-color: var(--line-control); }
-.mcp-estacion.especial.on { border-color: var(--accent); }
-.mcp-situacion.especial { color: var(--txt-dim); }
-.mcp-situacion.especial::before { border-radius: 2px; }
 .mcp-aviso-de-la-lista { margin: 0 16px 14px; }
-.mcp-estacion-que { font-size: 12.5px; line-height: 1.4; color: var(--txt-dim); }
-.mcp-estacion-pie { margin-top: auto; padding-top: 10px; font-size: 12px; color: var(--txt-dim); }
-.mcp-corridas { border-top: 1px solid var(--line); }
-.mcp-corridas-titulo { margin: 0; padding: 14px 16px 6px; font-size: 13.5px; font-weight: 600; color: var(--txt); }
-
 /* ── Copiar y pedir, en la ficha del Funnel Builder y del Copywriter (2026-12-28) ── */
 .mcp-pedidos { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .mcp-pedidos .aj-ayuda { margin: 0; }
@@ -577,16 +720,10 @@
   text-overflow: ellipsis;
 }
 
-@media (max-width: 1200px) { .mcp-recorrido { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-left: 12px; }
-  .mcp-recorrido > li { padding: 0 0 0 28px; }
-  .mcp-recorrido > li::before { top: 20px; bottom: -30px; left: 6px; right: auto; width: 2px; height: auto; }
-  .mcp-recorrido > li::after { top: 18px; }
-  .mcp-estacion-pie { padding-top: 4px; }
-}
 @media (max-width: 760px) {
   .mcp-paso.plegable > .mcp-paso-cuerpo { padding: 0 12px 14px; }
   .mcp-paso-boton { flex-wrap: wrap; padding: 12px; gap: 8px 10px; }
   .mcp-paso-nombre { flex-basis: 60%; }
   .mcp-paso-boton .chip { order: 1; margin-left: 36px; }
 }
-@media (prefers-reduced-motion: reduce) { .mcp-paso.plegable, .mcp-paso-flecha, .mcp-avance-barra i, .mcp-estacion { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mcp-paso.plegable, .mcp-paso-flecha, .mcp-avance-barra i, .mcp-pastilla, .mcp-columna-boton svg { transition: none; } }

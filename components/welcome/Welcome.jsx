@@ -1,7 +1,7 @@
 'use client';
 
 /* El Welcome del comprador (tanda G del nivel 2, 2026-12-18): la página `/welcome`, dentro del armazón del panel. A la
- * izquierda la barra compartida (`BarraDelPanel.jsx`), con «Welcome» marcada; a la derecha el formulario de las 51
+ * izquierda el menú del panel (`Armazon.jsx`), con Estrategia › Brief marcado; a la derecha el formulario de las 51
  * preguntas (`FormularioDeOnboarding.jsx`), que pide todo a `/api/welcome`.
  *
  * Es la del cliente final y, desde el 2026-12-26, la de la empresa que le compró a ARIA (la abre quien la administra).
@@ -12,8 +12,11 @@
 import { useEffect } from 'react';
 import { useSesion } from '../../app/sesion-contexto.tsx';
 import { clienteQueSeMira } from '../../lib/foco.ts';
-import BarraDelPanel from '../mcp/BarraDelPanel.jsx';
+import Armazon from '../mcp/Armazon.jsx';
 import FormularioDeOnboarding from '../onboarding/FormularioDeOnboarding.jsx';
+
+/** Su lugar en el menú. */
+const DONDE = { area: 'estrategia', elemento: 'brief', pestana: null };
 
 export default function Welcome() {
   const sesion = useSesion();
@@ -36,11 +39,8 @@ export default function Welcome() {
     );
   }
   return (
-    <div className="mcp-app">
-      <BarraDelPanel sesion={sesion} actual="welcome" />
-      <main className="mcp-main ob-en-panel" aria-labelledby="obTitulo">
-        <FormularioDeOnboarding cliente={cliente?.nombre ?? empresa ?? null} reabreEn={empresa ? 'ARIA' : 'la empresa'} />
-      </main>
-    </div>
+    <Armazon sesion={sesion} destino={DONDE} titulo="obTitulo" clase="ob-en-panel">
+      <FormularioDeOnboarding cliente={cliente?.nombre ?? empresa ?? null} reabreEn={empresa ? 'ARIA' : 'la empresa'} />
+    </Armazon>
   );
 }

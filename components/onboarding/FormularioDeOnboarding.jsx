@@ -274,7 +274,7 @@ export default function FormularioDeOnboarding({ cliente = null, reabreEn = 'la 
           </h1>
           <div className={`fd-aviso ${cargado.soloLectura ? 'bien' : 'falta'}`} role="status">
             {cargado.soloLectura
-              ? `Ya lo envió${cargado.agendado ? ' y agendó su llamada de inicio' : ''}. Esto es lo que respondió; si hay que corregir algo, vuelve a ${reabreEn} y reábrelo en Actividad › Ficha de cliente 2.`
+              ? `Ya lo envió${cargado.agendado ? ' y agendó su llamada de inicio' : ''}. Esto es lo que respondió; si hay que corregir algo, vuelve a ${reabreEn} y reábrelo en Escala › Form de onboarding.`
               : cargado.enviado
                 ? 'Lo reabriste y todavía no lo volvió a enviar. Esto es lo que lleva: sólo tu cliente puede cambiarlo.'
                 : 'Todavía no lo envía. Esto es lo que lleva: sólo tu cliente puede responderlo.'}

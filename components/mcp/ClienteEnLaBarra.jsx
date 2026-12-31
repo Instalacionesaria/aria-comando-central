@@ -4,8 +4,8 @@
  *
  * La cuenta de un cliente vive dentro de una empresa, y hasta hoy ningún control del panel la mostraba. Va debajo del
  * selector de empresa, con la misma píldora, y sólo para ARIA y la empresa: el cliente final está siempre en lo suyo.
- * Con un cliente abierto, la píldora va en el tono de atención, como «mirando otra organización», y debajo está la
- * SALIDA, siempre a la vista: un estado sin salida es un defecto (`SelectorDeEmpresa.jsx`).
+ * Con un cliente abierto, la píldora va en el tono de atención, como «mirando otra organización». La SALIDA está en la
+ * franja de arriba del contenido (`FranjaDeLaCuenta`, `Armazon.jsx`), siempre a la vista.
  *
  * Debajo de cada nombre, cómo va su Welcome (`GET /api/panel-mcp/clientes`), que se pide al ABRIR el menú. Si no llega, el
  * menú funciona igual: los nombres salen de la sesión. Hubo una pestaña «Clientes» con lo mismo y se quitó por repetida. */
@@ -14,7 +14,7 @@ import { useCallback, useRef, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
 import { usarCierreDeMenu } from '../../lib/menu.ts';
 import { clienteQueSeMira } from '../../lib/foco.ts';
-import { entrarAlCliente, volverALaEmpresa } from '../../lib/panelMcp/entrar.ts';
+import { entrarAlCliente } from '../../lib/panelMcp/entrar.ts';
 import { ESTADO_DEL_WELCOME } from './estadoDelWelcome.js';
 
 export default function ClienteEnLaBarra({ sesion }) {
@@ -113,11 +113,6 @@ export default function ClienteEnLaBarra({ sesion }) {
           })}
         </div>
       </div>
-      {mirando ? (
-        <button type="button" className="mcp-volver" disabled={yendo} onClick={() => void ir(volverALaEmpresa)}>
-          ← Volver a {empresa}
-        </button>
-      ) : null}
       {causa ? (
         <p className="mcp-cliente-causa" role="alert">
           {causa}

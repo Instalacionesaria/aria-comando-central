@@ -1,109 +1,37 @@
 'use client';
 
-/* El panel de ARIA MCP (F0, 2026-12-01; menú por secciones, 2026-12-10).
+/* El panel de ARIA MCP, por áreas (rediseño, 2026-12-30): `/mcp`.
  *
- * Una barra a la izquierda con UNA pestaña —ARIA MCP— y, a la derecha, el título y, debajo, un menú con las secciones
- * del panel. Cada sección se lee de arriba abajo como un paso a paso:
+ * Qué ve cada quien y con qué dirección se abre está en `lib/panelMcp/menu.ts`; la barra, la columna y la franja, en
+ * `Armazon.jsx`. Este archivo reparte: lee el `#`, monta la sección que toca y le pasa sus datos.
  *
- *   · «Conexiones e integraciones» — todos: la integración de GoHighLevel, el cascarón de cada agente (2026-12-15), la
- *     dirección para conectar el ARIA MCP, las conexiones y el estado de los agentes. Con una sola sección no se dibuja
- *     el menú.
- *   · «Actividad» — ARIA, la empresa y el cliente final en su cuenta (tanda E, 2026-12-16; el cliente, desde el
- *     2026-12-23): las corridas de los agentes con su ficha. «¿Está todo listo?» se fue a Conexiones y a Empresas.
- *   · «Instrucciones y skills» — sólo ARIA (`puedeAdministrarElMcp`): lo que recibe cada agente.
- *   · «Empresas» — sólo ARIA (tanda B, 2026-12-15): crear una empresa, editarla y entrar a ella.
- *   · «Personas» — ARIA y, desde la tanda B, la administración de la empresa (`puedeCrearPersonas` o
- *     `puedeVerPersonas`): el alta y la lista de la empresa que se está mirando, con restablecer, activar y desactivar.
+ *   · Un agente → `TrabajoDelAgente`: lo que hizo con cada lead. Antes era la pestaña «Actividad».
+ *   · Leadflow y Appflow → `ComoFunciona`.
+ *   · Escala › Form de onboarding → `FormDeOnboarding`: los que enviaron los clientes, y las preguntas.
+ *   · Ajustes → Conexiones (`PasosDeConexion`), Instrucciones, Empresas y Personas, como estaban.
  *
- * Las secciones ocultas siguen MONTADAS (`hidden`): cambiar de pestaña no pierde un formulario a medio llenar ni una
- * subida en curso. La abierta va en el `#` de la dirección, para que recargar no la cierre.
+ * Una sección se monta la primera vez que se abre y queda MONTADA (`hidden`): cambiar no pierde un formulario a medio llenar,
+ * una subida en curso ni el aviso de un «Reintentar». Montarlas todas al entrar pediría todo de una vez.
  *
- * Tiene su propio armazón (`.mcp-app`, `app/mcp.css`) y no el del centro de mando: no usa `lib/aios/shell.js`, la
- * navegación por departamentos ni la barra vieja, que siguen intactas detrás del interruptor. El menú copia el aspecto
- * de las pestañas de un departamento (`.cd-pestanas`, `app/departamentos.css`). La barra de la izquierda es la de
- * `BarraDelPanel.jsx`, compartida con `/welcome` desde la tanda G.
- *
- * EL PANEL DE UN CLIENTE (nivel 3, decisión del usuario del 2026-12-23): el mismo que el de una empresa sobre su cuenta,
- * sin personas, empresas, clientes ni las preguntas del Welcome (es la cuenta final). Lo ve el cliente en la suya, y
- * ARIA o la empresa cuando entran a él: `esElPanelDeUnCliente` (`lib/foco.ts`).
- *
- * Quien sólo tiene la pestaña del Welcome (un comprador activado antes de eso): si llega acá, se lo manda a `/welcome`. */
+ * Quien sólo tiene la pestaña del Welcome (un comprador activado antes del 2026-12-23), si llega acá, va a `/welcome`. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSesion } from '../../app/sesion-contexto.tsx';
-import { administraLasSuyas, clienteQueSeMira, esElPanelDeUnCliente } from '../../lib/foco.ts';
-import BarraDelPanel from './BarraDelPanel.jsx';
+import { clienteQueSeMira } from '../../lib/foco.ts';
+import { ajustesDelPanel, destinoDelHash, destinoInicial, direccionDe, menuDelPanel, soloTieneElWelcome } from '../../lib/panelMcp/menu.ts';
+import { flujoDe } from '../../lib/panelMcp/flujos.ts';
+import { usarActividad } from './usarActividad.js';
+import Armazon from './Armazon.jsx';
+import Pastillas from './Pastillas.jsx';
+import TrabajoDelAgente from './TrabajoDelAgente.jsx';
+import ComoFunciona from './ComoFunciona.jsx';
+import FormDeOnboarding from './FormDeOnboarding.jsx';
 import PasosDeConexion from './PasosDeConexion.jsx';
-import PreguntasDelWelcome from './PreguntasDelWelcome.jsx';
 import AltaDePersona from './AltaDePersona.jsx';
 import Personas from './Personas.jsx';
-import { Corridas } from './Actividad.jsx';
 import { AltaDeEmpresa, ListaDeEmpresas } from './EmpresasDelPanel.jsx';
 import EditorDeInstrucciones from './EditorDeInstrucciones.jsx';
 import Paso from './Paso.jsx';
-
-/** Las secciones que ve la sesión, en el orden del menú. */
-export function seccionesDelPanel(sesion) {
-  const lista = [
-    {
-      clave: 'conexiones',
-      nombre: 'Conexiones e integraciones',
-      bajada: 'Sigue los pasos en orden para que tus agentes de GoHighLevel trabajen con ARIA.',
-    },
-  ];
-  // El panel de un cliente (el suyo, o el de uno al que se entró): lo mismo que una empresa, menos lo que sigue abajo.
-  const deUnCliente = sesion?.cuentas ? esElPanelDeUnCliente(sesion.cuentas) : true;
-  // La actividad de los agentes: ARIA, la empresa y el cliente final que administra lo suyo.
-  if (sesion && (sesion.cuentas?.limitado !== true || administraLasSuyas(sesion.cuentas))) {
-    lista.push({
-      clave: 'actividad',
-      nombre: 'Actividad',
-      bajada: 'Qué hicieron tus agentes con cada lead, del primer contacto a los anuncios.',
-    });
-  }
-  if (deUnCliente) return lista;
-  // Las preguntas del Welcome (149): cada empresa, las suyas. Las de ARIA no se ajustan: son las 51, tal cual.
-  if (sesion && sesion.organizacion?.esPrincipal !== true) {
-    lista.push({
-      clave: 'preguntas',
-      nombre: 'Preguntas del Welcome',
-      bajada: 'Lo que tu cliente responde después de comprarte. Elige qué le preguntas y con qué palabras.',
-    });
-  }
-  if (sesion?.puedeAdministrarElMcp === true) {
-    lista.push({
-      clave: 'instrucciones',
-      nombre: 'Instrucciones y skills',
-      bajada: 'Lo que recibe cada agente cuando pide sus instrucciones. Subes el .md y el agente lo usa en su próxima corrida, sin tocar código.',
-    });
-  }
-  if (sesion?.puedeCambiarDeEmpresa === true && sesion?.puedeCrearEmpresas === true) {
-    lista.push({
-      clave: 'empresas',
-      nombre: 'Empresas',
-      bajada: 'Tus clientes. Crea una empresa y entra a ella para darle sus personas y su integración.',
-    });
-  }
-  if (sesion?.puedeCambiarDeEmpresa === true || sesion?.puedeCrearPersonas === true || sesion?.puedeVerPersonas === true) {
-    lista.push({
-      clave: 'personas',
-      nombre: 'Personas',
-      bajada: 'Quién entra a la empresa que estás mirando: crea su acceso, restablece su contraseña o desactívalo.',
-    });
-  }
-  return lista;
-}
-
-function seccionDeLaDireccion(claves) {
-  if (typeof window === 'undefined') return claves[0];
-  const pedida = window.location.hash.replace(/^#/, '');
-  return claves.includes(pedida) ? pedida : claves[0];
-}
-
-/** ¿Es alguien que sólo tiene su Welcome? (El comprador de una empresa: la sección `welcome` y no la del panel.) */
-export function soloTieneElWelcome(sesion) {
-  return sesion?.tieneWelcome === true && !(sesion?.secciones ?? []).some((s) => s.clave === 'mcp');
-}
 
 export default function PanelMcp() {
   const sesion = useSesion();
@@ -112,50 +40,6 @@ export default function PanelMcp() {
     // Un literal: ningún valor de la sesión llega al destino. Navegación completa, para que el proxy vea la petición.
     if (soloWelcome) window.location.replace('/welcome');
   }, [soloWelcome]);
-  const esDeLaPlataforma = sesion?.puedeCambiarDeEmpresa === true;
-  const secciones = seccionesDelPanel(sesion);
-  const claves = secciones.map((s) => s.clave);
-  const clavesJuntas = claves.join(' ');
-
-  // Arranca en la primera y, ya en el navegador, toma la del `#`: así el HTML del servidor y el primer dibujo coinciden.
-  const deUnCliente = sesion?.cuentas ? esElPanelDeUnCliente(sesion.cuentas) : true;
-  // De quién es lo que se ve: el cliente al que se entró, la cuenta del cliente final, o la empresa.
-  const deQuien =
-    (sesion?.cuentas ? clienteQueSeMira(sesion.cuentas)?.nombre : null) ??
-    (sesion?.cuentas && administraLasSuyas(sesion.cuentas) && sesion.cuentas.visibles.length === 1 ? sesion.cuentas.visibles[0].nombre : null) ??
-    sesion?.organizacion?.nombre ??
-    '';
-  const [abierta, setAbierta] = useState('conexiones');
-  useEffect(() => {
-    const lista = clavesJuntas.split(' ');
-    const alCambiar = () => setAbierta(seccionDeLaDireccion(lista));
-    alCambiar();
-    window.addEventListener('hashchange', alCambiar);
-    return () => window.removeEventListener('hashchange', alCambiar);
-  }, [clavesJuntas]);
-
-  const elegida = secciones.find((s) => s.clave === abierta) ?? secciones[0];
-  const [vueltaDePersonas, setVueltaDePersonas] = useState(0);
-  const [vueltaDeEmpresas, setVueltaDeEmpresas] = useState(0);
-
-  /* Un aviso de «Instrucciones y skills» (una subida que terminó) que llega con otra pestaña
-     abierta: la sección está oculta y su aviso no se ve ni se anuncia. Se marca la pestaña y se anuncia aquí. */
-  const abiertaAhora = useRef(elegida.clave);
-  abiertaAhora.current = elegida.clave;
-  const [avisoDeFondo, setAvisoDeFondo] = useState(null);
-  const alAvisar = useCallback((aviso) => {
-    if (abiertaAhora.current !== 'instrucciones') setAvisoDeFondo(aviso);
-  }, []);
-  useEffect(() => {
-    if (elegida.clave === 'instrucciones') setAvisoDeFondo(null);
-  }, [elegida.clave]);
-
-  const abrir = useCallback((clave) => {
-    setAbierta(clave);
-    // Sin `location.hash =`: eso suma una entrada a la historia por cada clic y salta al elemento con ese id.
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${clave}`);
-  }, []);
-
   if (soloWelcome) {
     return (
       <main className="guardia">
@@ -165,171 +49,168 @@ export default function PanelMcp() {
       </main>
     );
   }
+  return <Panel sesion={sesion} />;
+}
+
+/** El destino abierto, del `#`. La guarda monta el panel recién con la sesión, así que siempre hay `window`. */
+function usarDestino(areas, ajustes) {
+  const leer = () => destinoDelHash(window.location.hash, areas, ajustes) ?? destinoInicial(areas, ajustes);
+  const [destino, setDestino] = useState(leer);
+  const alCambiar = useRef(null);
+  alCambiar.current = () => setDestino(leer());
+  useEffect(() => {
+    const mover = () => alCambiar.current();
+    window.addEventListener('hashchange', mover);
+    return () => window.removeEventListener('hashchange', mover);
+  }, []);
+  // La barra de direcciones dice lo que se ve: una dirección vieja o que no le toca queda corregida, sin sumar historia.
+  const direccion = direccionDe(destino);
+  useEffect(() => {
+    if (window.location.hash !== direccion) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${direccion}`);
+  }, [direccion]);
+  return destino;
+}
+
+function Panel({ sesion }) {
+  const areas = menuDelPanel(sesion);
+  const ajustes = ajustesDelPanel(sesion);
+  const destino = usarDestino(areas, ajustes);
+  const area = areas.find((a) => a.clave === destino.area) ?? null;
+  const elemento = (area ? area.elementos : ajustes).find((e) => e.clave === destino.elemento) ?? ajustes[0];
+  const abierta = `${destino.area}/${elemento.clave}`;
+  const cliente = sesion?.cuentas ? clienteQueSeMira(sesion.cuentas) : null;
+  const actividad = usarActividad({ agentes: Boolean(elemento.agente), clientes: elemento.clave === 'onboarding', mirando: abierta });
+
+  const visitadas = useRef(new Set());
+  visitadas.current.add(abierta);
+
+  /* Un aviso de «Instrucciones y skills» (una subida que terminó) que llega con otra sección abierta: la suya está oculta y
+     su aviso no se ve ni se anuncia. Se marca junto al nombre de la persona, y se anuncia aquí. */
+  const enInstrucciones = abierta === 'ajustes/instrucciones';
+  const enInstruccionesAhora = useRef(enInstrucciones);
+  enInstruccionesAhora.current = enInstrucciones;
+  const [avisoDeFondo, setAvisoDeFondo] = useState(null);
+  const alAvisar = useCallback((aviso) => {
+    if (!enInstruccionesAhora.current) setAvisoDeFondo(aviso);
+  }, []);
+  useEffect(() => {
+    if (enInstrucciones) setAvisoDeFondo(null);
+  }, [enInstrucciones]);
+
+  const pastillas = area
+    ? (elemento.pestanas ?? []).map((p) => ({ ...p, camino: direccionDe({ ...destino, pestana: p.clave }) }))
+    : ajustes.map((e) => ({ clave: e.clave, nombre: e.nombre, camino: direccionDe({ area: 'ajustes', elemento: e.clave }) }));
+  const esFlujo = elemento.figura === 'conversa';
 
   return (
-    <div className="mcp-app">
-      <BarraDelPanel sesion={sesion} actual="mcp" />
-
-      <main className="mcp-main" aria-labelledby="mcpTitulo">
-        <div className="mcp-contenido">
-          <header className={`mcp-cabecera${secciones.length > 1 ? '' : ' sin-menu'}`}>
-            <span className="mcp-ceja">{deQuien}</span>
-            <h1 className="mcp-titulo" id="mcpTitulo">
-              ARIA MCP
-            </h1>
-            <p className="mcp-bajada">{elegida.bajada}</p>
-            {secciones.length > 1 ? (
-              <MenuDeSecciones secciones={secciones} abierta={elegida.clave} alAbrir={abrir} conAviso={avisoDeFondo ? 'instrucciones' : null} />
-            ) : null}
-            <div className="para-lectores" role={avisoDeFondo?.tipo === 'mal' ? 'alert' : 'status'}>
-              {avisoDeFondo ? `Instrucciones y skills: ${avisoDeFondo.texto}` : ''}
-            </div>
-          </header>
-
-          <div
-            className="mcp-seccion"
-            id="mcpSeccion-conexiones"
-            role={secciones.length > 1 ? 'tabpanel' : undefined}
-            aria-labelledby={secciones.length > 1 ? 'mcpPestana-conexiones' : undefined}
-            hidden={elegida.clave !== 'conexiones'}
-          >
-            <PasosDeConexion sesion={sesion} />
+    <Armazon sesion={sesion} destino={destino} titulo="mcpTitulo" aviso={avisoDeFondo !== null}>
+      <div className="mcp-contenido">
+        <header className="mcp-cabecera">
+          <span className="mcp-ceja">{area ? `${area.nombre} · ${elemento.nombre}` : 'Ajustes'}</span>
+          <h1 className="mcp-titulo" id="mcpTitulo">
+            {elemento.nombre}
+          </h1>
+          <p className="mcp-bajada">{esFlujo ? flujoDe(elemento.clave, cliente !== null).bajada : elemento.agente || area ? `${elemento.bajada}.` : elemento.bajada}</p>
+          <Pastillas nombre={area ? elemento.nombre : 'Ajustes'} lista={pastillas} abierta={area ? destino.pestana : elemento.clave} conAviso={avisoDeFondo ? 'instrucciones' : null} />
+          <div className="para-lectores" role={avisoDeFondo?.tipo === 'mal' ? 'alert' : 'status'}>
+            {avisoDeFondo ? `Instrucciones y skills: ${avisoDeFondo.texto}` : ''}
           </div>
-
-          {claves.includes('actividad') ? (
-            <div className="mcp-seccion" id="mcpSeccion-actividad" role="tabpanel" aria-labelledby="mcpPestana-actividad" hidden={elegida.clave !== 'actividad'}>
-              <Paso numero={1} titulo="El recorrido de tus agentes" ayuda="Trabajan en este orden, del lead a los anuncios. Elige uno para ver sus corridas y sus fichas. Si alguno dice «Desconectado», ve al paso 3 de Conexiones; si dice «Con errores», avisa a ARIA.">
-                {/* La ficha de cliente 2 es una estación más donde hay compradores: ARIA y las empresas, no un cliente. */}
-                <Corridas sesion={sesion} conFicha2={!deUnCliente} visible={elegida.clave === 'actividad'} />
-              </Paso>
-            </div>
-          ) : null}
-
-          {claves.includes('preguntas') ? (
-            <div className="mcp-seccion" id="mcpSeccion-preguntas" role="tabpanel" aria-labelledby="mcpPestana-preguntas" hidden={elegida.clave !== 'preguntas'}>
-              <Paso
-                numero={1}
-                titulo="Las preguntas de tu Welcome"
-                ayuda="Las que responde tu cliente en app.ariaia.com/welcome. Puedes ocultar las que no te sirven y decirlas con tus palabras; tus agentes siguen funcionando igual."
-              >
-                <PreguntasDelWelcome />
-              </Paso>
-            </div>
-          ) : null}
-
-          {claves.includes('instrucciones') ? (
-            <div className="mcp-seccion" id="mcpSeccion-instrucciones" role="tabpanel" aria-labelledby="mcpPestana-instrucciones" hidden={elegida.clave !== 'instrucciones'}>
-              <EditorDeInstrucciones alAvisar={alAvisar} />
-            </div>
-          ) : null}
-
-          {claves.includes('empresas') ? (
-            <div className="mcp-seccion" id="mcpSeccion-empresas" role="tabpanel" aria-labelledby="mcpPestana-empresas" hidden={elegida.clave !== 'empresas'}>
-              <Paso numero={1} titulo="Crea una empresa" ayuda="Quien le compra a ARIA no hace falta crearlo: su empresa nace sola cuando abre el enlace de su Brief. Si la creas antes a mano, dale un administrador con el mismo correo del lead, para que el Welcome se sume a ella.">
-                <AltaDeEmpresa alCrear={() => setVueltaDeEmpresas((v) => v + 1)} />
-              </Paso>
-              <Paso numero={2} titulo="Tus empresas" ayuda="Entra a una para administrarla, o a uno de sus clientes. «Revisar» dice si tiene todo conectado. Debajo del nombre, cómo va su Welcome.">
-                <ListaDeEmpresas sesion={sesion} vuelta={vueltaDeEmpresas} />
-              </Paso>
-            </div>
-          ) : null}
-
-          {claves.includes('personas') ? (
-            <div className="mcp-seccion" id="mcpSeccion-personas" role="tabpanel" aria-labelledby="mcpPestana-personas" hidden={elegida.clave !== 'personas'}>
-              {sesion?.puedeCrearPersonas === true || esDeLaPlataforma ? (
-                <Paso
-                  numero={1}
-                  titulo="Crear un usuario"
-                  ayuda={
-                    esDeLaPlataforma
-                      ? 'Entra en la empresa que estás mirando. Para otra empresa, cámbiala en la barra de la izquierda.'
-                      : 'Un cliente final de tu empresa: ve sólo las cuentas que marques.'
-                  }
-                >
-                  <AltaDePersona sesion={sesion} alCrear={() => setVueltaDePersonas((v) => v + 1)} />
-                </Paso>
-              ) : null}
-              {sesion?.puedeVerPersonas === true ? (
-                <Paso
-                  numero={sesion?.puedeCrearPersonas === true || esDeLaPlataforma ? 2 : 1}
-                  titulo="Las personas de la empresa"
-                  ayuda="Abre «Gestionar» para restablecer una contraseña, cambiar sus cuentas o desactivarla."
-                >
-                  <Personas sesion={sesion} vuelta={vueltaDePersonas} />
-                </Paso>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </main>
-    </div>
+        </header>
+        {[...areas, { clave: 'ajustes', elementos: ajustes }].flatMap((a) =>
+          a.elementos.map((e) => {
+            const clave = `${a.clave}/${e.clave}`;
+            if (!visitadas.current.has(clave)) return null;
+            return (
+              <div className="mcp-seccion" key={clave} hidden={clave !== abierta}>
+                <Seccion elemento={e} sesion={sesion} cliente={cliente} destino={destino} actividad={actividad} alAvisar={alAvisar} />
+              </div>
+            );
+          }),
+        )}
+      </div>
+    </Armazon>
   );
 }
 
-/* El menú de secciones, debajo del título: pestañas de verdad (`tablist`), con las flechas, Inicio y Fin para moverse
-   entre ellas como pide el patrón de ARIA. */
-function MenuDeSecciones({ secciones, abierta, alAbrir, conAviso }) {
-  const fila = useRef(null);
+function Seccion({ elemento, sesion, cliente, destino, actividad, alAvisar }) {
+  if (elemento.agente) {
+    return (
+      <>
+        {elemento.agente === 'brief' && sesion?.tieneWelcome === true ? <SuBrief sesion={sesion} cliente={cliente} /> : null}
+        <TrabajoDelAgente agente={elemento.agente} sesion={sesion} actividad={actividad} />
+      </>
+    );
+  }
+  switch (elemento.clave) {
+    case 'leadflow':
+    case 'appflow':
+      return <ComoFunciona cual={elemento.clave} deOtro={cliente !== null} />;
+    case 'onboarding':
+      return <FormDeOnboarding sesion={sesion} pestana={destino.pestana ?? 'clientes'} conPreguntas={elemento.pestanas.some((p) => p.clave === 'preguntas')} actividad={actividad} />;
+    case 'instrucciones':
+      return <EditorDeInstrucciones alAvisar={alAvisar} />;
+    case 'empresas':
+      return <SeccionDeEmpresas sesion={sesion} />;
+    case 'personas':
+      return <SeccionDePersonas sesion={sesion} />;
+    default:
+      return <PasosDeConexion sesion={sesion} />;
+  }
+}
 
-  /* En el teléfono la fila se desliza: la abierta (también la que llega por el `#`) se trae a la vista. Se mueve sólo
-     la fila, no la página, y otra vez cuando carga la letra: antes la fila es más angosta y no se desliza. */
-  useEffect(() => {
-    const traer = () => {
-      const f = fila.current;
-      const p = f?.querySelector(`#mcpPestana-${abierta}`);
-      if (!f || !p || f.scrollWidth <= f.clientWidth) return;
-      const izquierda = p.getBoundingClientRect().left - f.getBoundingClientRect().left + f.scrollLeft;
-      if (izquierda < f.scrollLeft) f.scrollLeft = izquierda;
-      else if (izquierda + p.offsetWidth > f.scrollLeft + f.clientWidth) f.scrollLeft = izquierda + p.offsetWidth - f.clientWidth;
-    };
-    traer();
-    let vigente = true;
-    document.fonts?.ready.then(() => {
-      if (vigente) traer();
-    });
-    return () => {
-      vigente = false;
-    };
-  }, [abierta]);
-
-  const alTeclear = (e) => {
-    const i = secciones.findIndex((s) => s.clave === abierta);
-    let j = null;
-    if (e.key === 'ArrowRight') j = (i + 1) % secciones.length;
-    else if (e.key === 'ArrowLeft') j = (i - 1 + secciones.length) % secciones.length;
-    else if (e.key === 'Home') j = 0;
-    else if (e.key === 'End') j = secciones.length - 1;
-    if (j === null) return;
-    e.preventDefault();
-    alAbrir(secciones[j].clave);
-    fila.current?.querySelector(`#mcpPestana-${secciones[j].clave}`)?.focus();
-  };
-
+/* El Form de onboarding de quien se está mirando: el suyo o, al entrar a un cliente o a una empresa que le compró a ARIA, el de
+   ellos (sólo para mirar). Tiene su propia página, `/welcome`: hasta el 2026-12-30 era una pestaña de la barra. */
+function SuBrief({ sesion, cliente }) {
+  const de = cliente?.nombre ?? (sesion.mirandoOtraOrganizacion ? sesion.organizacion?.nombre : null);
   return (
-    <div className="mcp-menu" role="tablist" aria-label="Secciones de ARIA MCP" ref={fila} onKeyDown={alTeclear}>
-      {secciones.map((s) => {
-        const marcada = s.clave === abierta;
-        return (
-          <button
-            type="button"
-            role="tab"
-            id={`mcpPestana-${s.clave}`}
-            key={s.clave}
-            className={marcada ? 'mcp-menu-pestana on' : 'mcp-menu-pestana'}
-            aria-selected={marcada}
-            aria-controls={`mcpSeccion-${s.clave}`}
-            tabIndex={marcada ? 0 : -1}
-            onClick={() => alAbrir(s.clave)}
-          >
-            {s.nombre}
-            {conAviso === s.clave ? (
-              <span className="mcp-menu-aviso" title="Hay un aviso nuevo">
-                <span className="para-lectores"> (aviso nuevo)</span>
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
-    </div>
+    <a className="mcp-su-brief" href="/welcome">
+      <span>
+        <b>{de ? `El brief de ${de}` : 'Tu brief'}</b>
+        <span>{de ? 'Lo que respondió en su formulario de inicio.' : 'Tus respuestas del formulario de inicio: ábrelo para completarlo o revisarlo.'}</span>
+      </span>
+      <span aria-hidden="true">→</span>
+    </a>
+  );
+}
+
+function SeccionDeEmpresas({ sesion }) {
+  const [vuelta, setVuelta] = useState(0);
+  return (
+    <>
+      <Paso numero={1} titulo="Crea una empresa" ayuda="Quien le compra a ARIA no hace falta crearlo: su empresa nace sola cuando abre el enlace de su Brief. Si la creas antes a mano, dale un administrador con el mismo correo del lead, para que el Welcome se sume a ella.">
+        <AltaDeEmpresa alCrear={() => setVuelta((v) => v + 1)} />
+      </Paso>
+      <Paso numero={2} titulo="Tus empresas" ayuda="Entra a una para administrarla, o a uno de sus clientes. «Revisar» dice si tiene todo conectado. Debajo del nombre, cómo va su Welcome.">
+        <ListaDeEmpresas sesion={sesion} vuelta={vuelta} />
+      </Paso>
+    </>
+  );
+}
+
+function SeccionDePersonas({ sesion }) {
+  const [vuelta, setVuelta] = useState(0);
+  const esDeLaPlataforma = sesion?.puedeCambiarDeEmpresa === true;
+  const crea = sesion?.puedeCrearPersonas === true || esDeLaPlataforma;
+  return (
+    <>
+      {crea ? (
+        <Paso
+          numero={1}
+          titulo="Crear un usuario"
+          ayuda={
+            esDeLaPlataforma
+              ? 'Entra en la empresa que estás mirando. Para otra empresa, cámbiala en la barra de la izquierda.'
+              : 'Un cliente final de tu empresa: ve sólo las cuentas que marques.'
+          }
+        >
+          <AltaDePersona sesion={sesion} alCrear={() => setVuelta((v) => v + 1)} />
+        </Paso>
+      ) : null}
+      {sesion?.puedeVerPersonas === true ? (
+        <Paso numero={crea ? 2 : 1} titulo="Las personas de la empresa" ayuda="Abre «Gestionar» para restablecer una contraseña, cambiar sus cuentas o desactivarla.">
+          <Personas sesion={sesion} vuelta={vuelta} />
+        </Paso>
+      ) : null}
+    </>
   );
 }
