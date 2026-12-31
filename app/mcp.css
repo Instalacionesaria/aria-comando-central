@@ -382,7 +382,6 @@
 .mcp-resumen b { color: var(--txt); font-weight: 600; }
 
 .mcp-tarjeta .card-head { display: flex; align-items: center; gap: 10px; }
-.mcp-chip-derecha { margin-left: auto; }
 
 .mcp-url { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .mcp-url .aj-valor { flex: 1 1 260px; min-width: 0; }
@@ -634,8 +633,6 @@
 }
 
 /* Adaptar con IA (Paso 3): lo deducido y las preguntas para el cliente. */
-.mcp-adaptar { display: grid; gap: 10px; margin-top: 8px; }
-.mcp-adaptar textarea { width: 100%; font: inherit; }
 .mcp-preguntas { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 
 /* El Welcome del comprador (tanda F del nivel 2, 2026-12-17). Reusa los campos, las opciones y los botones del panel;
