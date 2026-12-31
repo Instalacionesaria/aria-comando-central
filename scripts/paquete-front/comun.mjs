@@ -12,6 +12,7 @@ export const SUELTOS_EDITABLES = [
   'components/ajustes/AvisoDelCrm.jsx',
   'app/entrar/page.tsx',
   'app/entrar/entrar.css',
+  'app/welcome/activar/bienvenida.css',
   'app/conectar/no-valido/page.tsx',
   'app/mcp.css',
 ];

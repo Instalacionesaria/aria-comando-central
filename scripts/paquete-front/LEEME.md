@@ -15,7 +15,7 @@ Expórtalo de nuevo cada vez que empiece una ronda de cambios: así no trabajan 
 
 ## Qué hace el equipo
 
-1. Abre el HTML con doble clic. En la barra de abajo elige la pantalla y quién la mira.
+1. Abre el HTML con doble clic. En la barra de abajo elige la pantalla y quién la mira: el equipo de la plataforma, el administrador de una empresa, un cliente final o un cliente que compró y todavía no llena su Welcome (no tiene menú).
 2. «Copiar para la IA»: copia las reglas y el código de esa pantalla. Lo pega en su IA y escribe qué quiere cambiar.
 3. «Pegar cambio»: pega la respuesta completa de la IA. Se ve al instante; «Deshacer» vuelve atrás.
 4. «Descargar HTML»: ese archivo es el que devuelve.
@@ -51,7 +51,8 @@ Antes de subir faltan dos cosas que el comando no hace: `npm run build` y mirar 
 - El exportador se niega a armar el paquete si encuentra un correo, un teléfono, una clave o un identificador que no sea de ejemplo. Los nombres que tampoco deben salir se anotan, uno por línea, en `docs/_privado/nombres-que-no-salen.txt`, que no se sube.
 - Los comentarios que agregue el equipo no se escriben en el repositorio.
 - `motor/` trae lo que el HTML necesita para andar solo: el compilador de JSX (sucrase 3.35.0, licencia MIT), las letras Geist (licencia OFL) y `motor.js`.
-- `datos/` son las respuestas inventadas del servidor. Una pantalla que llame a una ruta nueva necesita su dato aquí; si falta, el HTML lo avisa.
-- Una pantalla nueva se agrega en `PAGINAS` y `PANTALLAS` de `exportar.mjs`.
+- `datos/` son las respuestas inventadas del servidor. Una pantalla que llame a una ruta nueva necesita su dato aquí; si falta, la prueba falla y el HTML lo avisa. Que además tenga la FORMA de hoy no lo mira nadie: al cambiar lo que responde una ruta, cambia su dato.
+- Una pantalla nueva se agrega en `pantallas.mjs`: las direcciones en `PAGINAS` y lo que ofrece la barra en `PANTALLAS`. Las del panel llevan la dirección de `lib/panelMcp/menu.ts`.
+- El modo claro u oscuro que se elija con el botón se conserva al cambiar de pantalla. Sin elegir, la bienvenida del Welcome abre en claro y lo demás en oscuro, como en la aplicación.
 
 Lo prueba `pruebas/codigo/537-el-paquete-del-front.test.ts`.

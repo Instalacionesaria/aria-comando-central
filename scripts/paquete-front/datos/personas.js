@@ -1,12 +1,13 @@
 // Datos de ejemplo: personas, empresas, preguntas del Welcome, form cliente, Welcome y su activación. Todo inventado.
-import { ORG, CUENTA, USUARIO, id, hace, ok, rechazo } from './comun.js';
+import { pasosDeLaEmpresa } from '../../../lib/onboarding/preguntasDeLaEmpresa.ts';
+import { ORG, CUENTA, CUENTA_DE, USUARIO, esCliente, id, hace, ok, rechazo } from './comun.js';
 import { revisionDe } from './conexiones.js';
 
 const SIN_PERMISO = () => rechazo(403, 'sin_permiso');
 const NO_ESTA = () => rechazo(404, 'no_encontrado');
 const MAL = (detalle) => rechazo(400, 'peticion_invalida', detalle);
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CLIENTES = [CUENTA.lago, CUENTA.norte, CUENTA.cumbre, CUENTA.brisa];
+export const CLIENTES = [CUENTA.norte, CUENTA.lago, CUENTA.cumbre, CUENTA.brisa, CUENTA.vega];
 let siguiente = 900;
 
 // ── Empresas ──
@@ -41,13 +42,14 @@ const personas = [
   persona(USUARIO.comprador, ORG.clinica.id, 'usuario', cliente([CUENTA.norte])),
   persona(nueva(215, 'Nicolás Peña', 'nicolas@lago.example'), ORG.clinica.id, 'usuario', cliente([CUENTA.norte, CUENTA.lago])),
   persona(nueva(216, 'Sofía Lerma', 'sofia@lago.example'), ORG.clinica.id, 'usuario', cliente([CUENTA.lago], { activo: false })),
+  persona(USUARIO.nuevo, ORG.clinica.id, 'usuario', cliente([CUENTA.cumbre])),
   persona(nueva(217, 'Marta Quiroga', 'marta@marea.example'), ORG.estudio.id, 'administrador', { es_admin_principal: true }),
 ];
 const administra = (x) => x.roles.some((r) => r !== 'usuario');
 
 /** Corre `hacer` con la persona de la ruta, dentro de la empresa que se mira. */
 const conPersona = (hacer) => (p) => {
-  if (p.persona === 'comprador') return SIN_PERMISO();
+  if (esCliente(p)) return SIN_PERMISO();
   const x = personas.find((y) => y.id === p.partes?.id && y.orgId === p.sesion.orgId);
   return x ? hacer(x, p) : NO_ESTA();
 };
@@ -63,7 +65,7 @@ const ajustes = {
   },
 };
 const conPreguntas = (hacer) => (p) => {
-  if (p.persona === 'comprador') return rechazo(403, 'sin_permiso', 'Esto lo hacen ARIA y la administración de la empresa.');
+  if (esCliente(p)) return rechazo(403, 'sin_permiso', 'Esto lo hacen ARIA y la administración de la empresa.');
   return laEmpresa(p.sesion.orgId)?.esPrincipal !== false ? NO_ESTA() : hacer(p);
 };
 
@@ -88,8 +90,9 @@ const telefonoLimpio = (crudo) => {
   return /^\+[1-9]\d{7,14}$/.test(t) ? t : null;
 };
 
-function enviarForm({ cuerpo, sesion, persona: quien }) {
-  if (quien === 'comprador' || CLIENTES.some((c) => c.id === sesion.cuentaId)) return rechazo(403, 'sin_permiso', 'El formulario de cliente es de la empresa.');
+function enviarForm(p) {
+  const { cuerpo, sesion } = p;
+  if (esCliente(p) || CLIENTES.some((c) => c.id === sesion.cuentaId)) return rechazo(403, 'sin_permiso', 'El formulario de cliente es de la empresa.');
   if (cuerpo?.orgId !== sesion.orgId) return MAL('La empresa que estás mirando cambió en otra pestaña. Recarga la página antes de enviar. No se envió nada.');
   const { modo } = cuerpo;
   if (!OBLIGATORIOS[modo]) return MAL('Falta el tipo de formulario.');
@@ -129,7 +132,10 @@ function enviarForm({ cuerpo, sesion, persona: quien }) {
 }
 
 // ── Welcome ──
-const respondidas = (nombre, negocio, email, extra = {}) => ({
+//
+// La clínica le compró a ARIA y respondió la plantilla original; sus clientes responden la de negocios, con las preguntas que
+// ella ajustó.
+const DE_TODOS = (nombre, negocio, email) => ({
   nombre, empresa: negocio, email, telefono: '+51 900 000 201', pais_ciudad: 'Lima, Perú', sitio_web: 'https://negocio.example',
   brief_rubro: 'Salud y clínicas', brief_que_vendes: 'Tratamientos de fisioterapia para adultos que pasan muchas horas sentados. En ocho semanas vuelven a moverse sin dolor.',
   brief_servicios: 'Plan de ocho semanas – 900 – 16 sesiones – 12 clientes\nEvaluación inicial – 60 – 1 sesión – 30 clientes',
@@ -138,57 +144,66 @@ const respondidas = (nombre, negocio, email, extra = {}) => ({
   brief_canales: ['Boca a boca o referidos', 'Publicidad pagada'], brief_quien_responde: 'Alguien de mi equipo', brief_tiempo_respuesta: 'El mismo día',
   brief_leads_mes: '80', brief_clientes_nuevos_mes: '12', brief_crm: 'Excel o Google Sheets', brief_meta_facturacion: '60000',
   brief_obstaculo: 'Respondemos tarde los mensajes y muchos interesados ya eligieron otro lugar.',
-  nicho_modo: 'Sí, tengo uno', nicho_detalle: 'Empresas con personal de oficina', mercado_pais: 'Perú', mercado_ciudad: 'Lima, Arequipa', oferta_tipo: 'Otro servicio', ...extra,
+  mercado_pais: 'Perú', mercado_ciudad: 'Lima, Arequipa',
 });
-// Lo que ya se sabe del comprador, por paso del formulario.
-const PRERRELLENO = [
-  { nombre: USUARIO.comprador.nombre, empresa: CUENTA.norte.nombre, email: USUARIO.comprador.email, telefono: '+51 900 000 202', pais_ciudad: 'Lima, Perú' },
-  { brief_rubro: 'Salud y clínicas', brief_que_vendes: 'Consultas de nutrición para personas que quieren mejorar sus hábitos sin dietas estrictas.', brief_como_compra: 'Después de una cita, llamada o visita', brief_donde_clientes: ['Mi ciudad'] },
-  { brief_moneda: 'PEN', brief_facturacion_actual: '15000' },
-  { brief_leads_mes: '40', brief_obstaculo: 'Falta de tiempo para responder a todos los interesados.' },
-  { mercado_pais: 'Perú' },
-];
+const original = (nombre, negocio, email, extra = {}) => ({ ...DE_TODOS(nombre, negocio, email), nicho_modo: 'Sí, tengo uno', nicho_detalle: 'Empresas con personal de oficina', oferta_tipo: 'Otro servicio', ...extra });
+const deNegocios = (nombre, negocio, email, extra = {}) => ({
+  ...DE_TODOS(nombre, negocio, email), nicho_detalle: 'Adultos de 30 a 55 años que trabajan sentados y ya probaron con ejercicios por su cuenta.', brief_tipo_cliente: 'A personas',
+  brief_diferencia: 'Damos el diagnóstico el mismo día y un plan por escrito.', brief_competidores: 'Centro Alivio y Movimiento Sur', brief_servicio_estrella: 'Plan de ocho semanas', brief_precio_estrella: '900', ...extra,
+});
+// Lo que ya se sabe del comprador por su llamada: sale marcado hasta que lo confirma.
+const PRERRELLENO = {
+  nombre: USUARIO.nuevo.nombre, empresa: CUENTA.cumbre.nombre, email: USUARIO.nuevo.email, telefono: '+51 900 000 202', pais_ciudad: 'Lima, Perú',
+  brief_rubro: 'Educación', brief_que_vendes: 'Talleres de carpintería para adultos que quieren hacer sus propios muebles sin experiencia previa.', brief_como_compra: 'Después de una cita, llamada o visita', brief_donde_clientes: ['Mi ciudad'],
+  brief_moneda: 'PEN', brief_facturacion_actual: '15000', brief_leads_mes: '40', brief_obstaculo: 'Falta de tiempo para responder a todos los interesados.', mercado_pais: 'Perú',
+};
 const DEDUCIDAS = ['brief_rubro', 'brief_facturacion_actual', 'mercado_pais'];
-const OBLIGATORIAS = ['nombre', 'empresa', 'email', 'telefono', 'pais_ciudad', 'brief_rubro', 'brief_que_vendes', 'brief_como_compra', 'brief_moneda',
-  'brief_facturacion_actual', 'brief_leads_mes', 'brief_clientes_nuevos_mes', 'brief_meta_facturacion', 'nicho_modo', 'mercado_pais', 'mercado_ciudad', 'oferta_tipo'];
-const NUMEROS = ['brief_facturacion_actual', 'brief_leads_mes', 'brief_clientes_nuevos_mes', 'brief_meta_facturacion'];
 // Un calendario de mentira: la página lo muestra en un recuadro.
 const AGENDA = `data:text/html;charset=utf-8,${encodeURIComponent('<body style="font:16px sans-serif;display:grid;place-items:center;height:90vh;margin:0;color:#555">Aquí va el calendario de la agenda</body>')}`;
 
-const welcome = (nombreDelLead, respuestas, enviado, extra = {}) => ({ nombreDelLead, respuestas, enviado, reabierto: false, confirmados: [], prerelleno: [], agenda: null, ...extra });
+const welcome = (nombreDelLead, respuestas, enviado, extra = {}) => ({ nombreDelLead, respuestas, enviado, reabierto: false, confirmados: [], prerelleno: {}, agenda: AGENDA, agendado: false, plantilla: 'negocios', ...extra });
+const DE_ARIA = { plantilla: 'original' };
+/** Por cuenta de cliente o, para quien le compró a ARIA, por empresa. */
 const welcomes = {
-  [ORG.clinica.id]: welcome(USUARIO.empresa.nombre, respondidas(USUARIO.empresa.nombre, ORG.clinica.nombre, USUARIO.empresa.email), true, { agenda: AGENDA }),
-  [ORG.estudio.id]: welcome('Marta Quiroga', respondidas('Marta Quiroga', ORG.estudio.nombre, 'marta@marea.example', { brief_rubro: 'Otro: Estudio de fotografía', nicho_detalle: undefined }), true, { reabierto: true, agenda: AGENDA }),
-  [id(4)]: welcome('Óscar Leiva', {}, false, { agenda: AGENDA }),
-  [CUENTA.norte.id]: welcome(USUARIO.comprador.nombre, { brief_antiguedad: '1 a 3 años' }, false, { prerelleno: PRERRELLENO }),
-  [CUENTA.lago.id]: welcome('Nicolás Peña', respondidas('Nicolás Peña', CUENTA.lago.nombre, 'nicolas@lago.example', { brief_rubro: 'Educación' }), true),
-  [CUENTA.cumbre.id]: welcome('Óscar Leiva', {}, false),
-  [CUENTA.brisa.id]: welcome('Emilio Prats', respondidas('Emilio Prats', CUENTA.brisa.nombre, 'emilio@brisa.example', { brief_rubro: 'Educación' }), false, { reabierto: true }),
+  [ORG.clinica.id]: welcome(USUARIO.empresa.nombre, original(USUARIO.empresa.nombre, ORG.clinica.nombre, USUARIO.empresa.email), true, DE_ARIA),
+  [ORG.estudio.id]: welcome('Marta Quiroga', original('Marta Quiroga', ORG.estudio.nombre, 'marta@marea.example', { brief_rubro: 'Otro: Estudio de fotografía', nicho_detalle: undefined }), true, { ...DE_ARIA, reabierto: true }),
+  [CUENTA.norte.id]: welcome(USUARIO.comprador.nombre, deNegocios(USUARIO.comprador.nombre, CUENTA.norte.nombre, USUARIO.comprador.email), true, { agendado: true }),
+  [CUENTA.lago.id]: welcome('Nicolás Peña', deNegocios('Nicolás Peña', CUENTA.lago.nombre, 'nicolas@lago.example', { brief_rubro: 'Educación' }), true),
+  [CUENTA.cumbre.id]: welcome(USUARIO.nuevo.nombre, { brief_antiguedad: '1 a 3 años' }, false, { prerelleno: PRERRELLENO }),
+  [CUENTA.brisa.id]: welcome('Emilio Prats', deNegocios('Emilio Prats', CUENTA.brisa.nombre, 'emilio@brisa.example', { brief_rubro: 'Educación' }), true, { reabierto: true }),
+  [CUENTA.vega.id]: welcome('Irma Vega', {}, false),
 };
-const comoVa = (w) => (!w ? null : w.enviado ? (w.reabierto ? 'reabierto' : 'enviado') : Object.keys(w.respuestas).length > 0 ? 'en_curso' : 'sin_empezar');
+export const welcomeDe = (clave) => welcomes[clave] ?? null;
+export const comoVa = (w) => (!w ? null : w.enviado ? (w.reabierto ? 'reabierto' : 'enviado') : Object.keys(w.respuestas).length > 0 ? 'en_curso' : 'sin_empezar');
 
-/** El Welcome de la sesión: el suyo (se edita) o el de quien se mira (sólo lectura). */
-function elWelcome({ persona: quien, sesion }) {
-  const deCliente = CLIENTES.some((c) => c.id === sesion.cuentaId);
-  if (quien === 'comprador') return { w: welcomes[deCliente ? sesion.cuentaId : CUENTA.norte.id], propio: true };
-  if (deCliente) return { w: welcomes[sesion.cuentaId], propio: false };
-  return { w: welcomes[sesion.orgId], propio: quien === 'empresa' };
+/** El comprador que se mira: el propio, o el de quien se entró a mirar. `null` si esa cuenta no nació de una compra. */
+export function compradorQueSeMira(p) {
+  const { persona: quien, sesion } = p;
+  const cuentaId = esCliente(p) ? CUENTA_DE[quien].id : CLIENTES.find((c) => c.id === sesion.cuentaId)?.id;
+  const clave = cuentaId ?? sesion.orgId;
+  return welcomes[clave] ? { clave, propio: esCliente(p) || (quien === 'empresa' && !cuentaId) } : null;
 }
+/** Compró y todavía no lo envió: su panel está cerrado. */
+export const faltaEnviarElWelcome = (p) => esCliente(p) && !welcomes[CUENTA_DE[p.persona].id].enviado;
+
+const preguntasDe = (w) => pasosDeLaEmpresa(w.plantilla === 'negocios' ? (ajustes[ORG.clinica.id] ?? {}) : {}, w.enviado && !w.reabierto ? w.respuestas : {}, w.plantilla);
+const seVe = (q, r) => !q.visibleSi || ((r[q.visibleSi.clave] ?? '') === q.visibleSi.valor) === q.visibleSi.es;
 const YA_ENVIADO = 'Ya enviaste tu Welcome y quedó guardado. Si necesitas cambiar algo, pídeselo a quien te vendió: lo reabre.';
 const conElPropio = (hacer) => (p) => {
-  const { w, propio } = elWelcome(p);
-  if (!w || !propio) return NO_ESTA();
+  const suyo = compradorQueSeMira(p);
+  if (!suyo?.propio) return NO_ESTA();
+  const w = welcomes[suyo.clave];
   return w.enviado && !w.reabierto ? rechazo(409, 'solo_lectura', YA_ENVIADO) : hacer(w, p.cuerpo ?? {});
 };
 
 // ── Activación ── Además de «demo» y «vencido»: «sin-correo», «activado» y «en-uso» (el correo ya es de un usuario).
-const ENLACES = { demo: 'paula@vega.example', 'sin-correo': null, 'en-uso': USUARIO.comprador.email, activado: 'activado' };
-const conEnlace = (hacer) => (p) => (Object.hasOwn(ENLACES, p.partes?.token ?? '') ? hacer(p.partes.token, p.cuerpo ?? {}) : NO_ESTA());
+const ENLACES = { demo: USUARIO.nuevo.email, 'sin-correo': null, 'en-uso': USUARIO.comprador.email, activado: 'activado' };
+const conEnlace = (hacer) => (p) => (Object.hasOwn(ENLACES, p.partes?.token ?? '') ? hacer(p.partes.token, p.cuerpo ?? {}, p) : NO_ESTA());
 const DESTINO = '/welcome';
 
 export default {
   'GET /api/usuarios': (p) => {
-    if (p.persona === 'comprador') return SIN_PERMISO();
+    if (esCliente(p)) return SIN_PERMISO();
     const todasLasEmpresas = p.persona === 'aria';
     const usuarios = organizaciones
       .filter((o) => todasLasEmpresas || o.id === p.sesion.orgId)
@@ -201,8 +216,9 @@ export default {
     return ok({ todasLasEmpresas, usuarios });
   },
 
-  'POST /api/admin/usuarios': ({ persona: quien, sesion, cuerpo }) => {
-    if (quien === 'comprador') return SIN_PERMISO();
+  'POST /api/admin/usuarios': (p) => {
+    const { persona: quien, sesion, cuerpo } = p;
+    if (esCliente(p)) return SIN_PERMISO();
     const { nombre, email, rol = null, cuentas, secciones = [], orgId = sesion.orgId } = cuerpo ?? {};
     if (!nombre?.trim()) return MAL('La persona necesita un nombre.');
     if (!CORREO.test(email ?? '')) return MAL('Ese correo no tiene forma de correo.');
@@ -286,19 +302,19 @@ export default {
 
   'POST /api/panel-mcp/form-cliente': enviarForm,
 
-  // Sin `pasos`: la página usa los suyos (`lib/onboarding/formulario.ts`).
   'GET /api/welcome': (p) => {
-    const { w, propio } = elWelcome(p);
-    if (!w) return NO_ESTA();
+    const suyo = compradorQueSeMira(p);
+    if (!suyo) return NO_ESTA();
+    const w = welcomes[suyo.clave];
+    const pasos = preguntasDe(w);
     const prerelleno = {};
-    if (!w.enviado) {
-      w.prerelleno.forEach((paso, i) => {
-        if (!w.confirmados.includes(i)) for (const [c, v] of Object.entries(paso)) if (w.respuestas[c] === undefined) prerelleno[c] = v;
-      });
-    }
+    pasos.forEach((paso, i) => {
+      if (w.enviado || w.confirmados.includes(i)) return;
+      for (const { clave } of paso.preguntas) if (w.prerelleno[clave] !== undefined && w.respuestas[clave] === undefined) prerelleno[clave] = w.prerelleno[clave];
+    });
     return ok({
-      nombreDelLead: w.nombreDelLead, respuestas: { ...w.respuestas }, prerelleno, deducidas: DEDUCIDAS.filter((c) => c in prerelleno),
-      confirmados: [...w.confirmados], enviado: w.enviado, soloLectura: w.enviado && !w.reabierto, agenda: w.agenda, ...(propio ? {} : { mirando: true }),
+      nombreDelLead: w.nombreDelLead, pasos, respuestas: { ...w.respuestas }, prerelleno, deducidas: DEDUCIDAS.filter((c) => c in prerelleno), confirmados: [...w.confirmados],
+      enviado: w.enviado, soloLectura: w.enviado && !w.reabierto, agenda: w.agendado ? null : w.agenda, agendado: w.agendado, ...(suyo.propio ? {} : { mirando: true }),
     });
   },
   'PUT /api/welcome': conElPropio((w, c) => {
@@ -309,26 +325,37 @@ export default {
   'POST /api/welcome': conElPropio((w, c) => {
     const r = c.respuestas ?? {};
     const errores = {};
-    for (const k of OBLIGATORIAS) if (!String(r[k] ?? '').trim()) errores[k] = 'Esta pregunta es obligatoria.';
-    for (const k of NUMEROS) if (r[k] && !/^[\d.,\s]+$/.test(r[k])) errores[k] = 'Escribe sólo el número, sin símbolos ni letras (por ejemplo 12000).';
+    for (const q of preguntasDe(w).flatMap((paso) => paso.preguntas).filter((x) => seVe(x, r))) {
+      const valor = String(r[q.clave] ?? '').trim();
+      if (q.obligatoria && !valor) errores[q.clave] = 'Esta pregunta es obligatoria.';
+      else if (q.tipo === 'numero' && valor && !/^[\d.,\s]+$/.test(valor)) errores[q.clave] = 'Escribe sólo el número, sin símbolos ni letras (por ejemplo 12000).';
+    }
     if (!r.brief_moneda || r.brief_moneda === 'Otra') errores.brief_moneda = 'Elige tu moneda o escribe su código de 3 letras (por ejemplo ARS).';
     if (r.email && !CORREO.test(r.email)) errores.email = 'Ingresa un email válido.';
     if (Object.keys(errores).length > 0) return ok({ enviado: false, errores });
     Object.assign(w, { respuestas: { ...r }, enviado: true, reabierto: false });
     return ok({ enviado: true });
   }),
+  // ¿Ya agendó su llamada de inicio? Con `agendo: true` lo dice él.
+  'POST /api/welcome/agenda': (p) => {
+    const suyo = compradorQueSeMira(p);
+    if (!suyo?.propio) return NO_ESTA();
+    const w = welcomes[suyo.clave];
+    if (p.cuerpo?.agendo === true && w.enviado) w.agendado = true;
+    return ok({ agendado: w.agendado });
+  },
   'PATCH /api/welcome': (p) => {
     const token = p.cuerpo?.token;
     if (!Object.hasOwn(ENLACES, token ?? '')) return NO_ESTA();
     if (token === 'activado') return ok({ vinculado: false, estado: 'ya_activado' });
-    if (p.persona !== 'comprador') return ok({ vinculado: false, estado: 'no_permitido' });
+    if (!esCliente(p)) return ok({ vinculado: false, estado: 'no_permitido' });
     return token === 'demo' ? ok({ vinculado: false, estado: 'otro_correo' }) : ok({ vinculado: true, destino: DESTINO });
   },
 
   'GET /api/welcome/activar/[token]': conEnlace((token) =>
-    token === 'activado' ? ok({ estado: 'ya_activado', destino: DESTINO }) : ok({ estado: 'nuevo', nombre: token === 'en-uso' ? USUARIO.comprador.nombre : 'Paula Herrera', correo: ENLACES[token], empresa: ORG.clinica.nombre }),
+    token === 'activado' ? ok({ estado: 'ya_activado', destino: DESTINO }) : ok({ estado: 'nuevo', nombre: token === 'en-uso' ? USUARIO.comprador.nombre : USUARIO.nuevo.nombre, correo: ENLACES[token], empresa: ORG.clinica.nombre }),
   ),
-  'POST /api/welcome/activar/[token]': conEnlace((token, { correo, contrasena, repetida }) => {
+  'POST /api/welcome/activar/[token]': conEnlace((token, { correo, contrasena, repetida, tema }, p) => {
     const mal = (motivo) => ok({ activado: false, estado: 'contrasena_invalida', motivo });
     if (!contrasena || !repetida) return mal('Escribe tu contraseña dos veces.');
     if (contrasena !== repetida) return mal('Las dos contraseñas no coinciden.');
@@ -336,6 +363,8 @@ export default {
     if (token === 'activado') return ok({ activado: false, estado: 'ya_activado', destino: DESTINO });
     if (token === 'en-uso') return ok({ activado: false, estado: 'ya_tiene_usuario' });
     if (!CORREO.test(ENLACES[token] ?? correo ?? '')) return ok({ activado: false, estado: 'correo_invalido', motivo: 'Escribe un correo válido.' });
+    // El modo que eligió en la bienvenida se guarda con su cuenta.
+    if (tema) p.sesion.tema = tema;
     return ok({ activado: true, estado: 'activa', destino: DESTINO });
   }),
 };

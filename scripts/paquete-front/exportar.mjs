@@ -14,6 +14,7 @@ import postcss from 'postcss';
 import ts from 'typescript';
 
 import { aLF, CARPETAS_EDITABLES, esEditable, RECORTES, sinComentarios } from './comun.mjs';
+import { cierre as cierreDe, DATOS, ENTRADAS, EXTERNOS, PAGINAS, PANTALLAS, resolver as resolverEn } from './pantallas.mjs';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ = resolve(AQUI, '..', '..');
@@ -30,75 +31,21 @@ const leer = (ruta) => {
 };
 const local = (ruta) => readFileSync(join(AQUI, ruta), 'utf8');
 
-// ── Las pantallas vivas ──────────────────────────────────────────────────────
+// ── Qué archivos hacen falta ── Las pantallas y sus archivos están en `pantallas.mjs`.
 
-/** Qué dibuja cada dirección. `guardia`: la que pide sesión, envuelta como en su `page.tsx`. */
-const PAGINAS = [
-  { camino: '/entrar', archivo: 'app/entrar/page.tsx' },
-  { camino: '/mcp', archivo: 'components/mcp/PanelMcp.jsx', guardia: true },
-  { camino: '/welcome', archivo: 'components/welcome/Welcome.jsx', guardia: true },
-  { camino: '/welcome/activar/[token]', archivo: 'components/welcome/ActivarWelcome.jsx', parametro: 'token' },
-  { camino: '/form-cliente', archivo: 'components/formCliente/FormCliente.jsx', guardia: true },
-  { camino: '/conectar/no-valido', archivo: 'app/conectar/no-valido/page.tsx' },
-  { camino: '/conectar/[pedido]', archivo: 'components/mcp/ConectarPedido.jsx', parametro: 'pedido', guardia: true },
-];
-const TODAS = ['aria', 'empresa', 'comprador'];
-/** Lo que ofrece la barra. `desde`: los archivos que se copian para la IA son ésos y lo que importan. */
-const PANTALLAS = [
-  { clave: 'entrar', nombre: 'Entrar', camino: '/entrar', personas: TODAS, desde: ['app/entrar/page.tsx'], css: 'app/entrar/entrar.css' },
-  { clave: 'conexiones', nombre: 'Panel · Conexiones', camino: '/mcp', hash: '#conexiones', personas: TODAS, desde: ['components/mcp/PasosDeConexion.jsx'] },
-  { clave: 'actividad', nombre: 'Panel · Actividad', camino: '/mcp', hash: '#actividad', personas: TODAS, desde: ['components/mcp/Actividad.jsx'] },
-  { clave: 'preguntas', nombre: 'Panel · Preguntas del Welcome', camino: '/mcp', hash: '#preguntas', personas: ['empresa'], desde: ['components/mcp/PreguntasDelWelcome.jsx'] },
-  { clave: 'instrucciones', nombre: 'Panel · Instrucciones y skills', camino: '/mcp', hash: '#instrucciones', personas: ['aria'], desde: ['components/mcp/EditorDeInstrucciones.jsx'] },
-  { clave: 'empresas', nombre: 'Panel · Empresas', camino: '/mcp', hash: '#empresas', personas: ['aria'], desde: ['components/mcp/EmpresasDelPanel.jsx'] },
-  { clave: 'personas', nombre: 'Panel · Personas', camino: '/mcp', hash: '#personas', personas: ['aria', 'empresa'], desde: ['components/mcp/Personas.jsx', 'components/mcp/AltaDePersona.jsx'] },
-  { clave: 'barra', nombre: 'Panel · Menú y barra lateral', camino: '/mcp', personas: ['empresa', 'aria', 'comprador'], desde: ['components/mcp/BarraDelPanel.jsx'] },
-  { clave: 'welcome', nombre: 'Welcome', camino: '/welcome', personas: ['comprador', 'empresa'], desde: ['components/welcome/Welcome.jsx'] },
-  { clave: 'activar', nombre: 'Welcome · Activar el acceso', camino: '/welcome/activar/demo', personas: ['comprador'], desde: ['components/welcome/ActivarWelcome.jsx'] },
-  { clave: 'vencido', nombre: 'Welcome · Enlace vencido', camino: '/welcome/activar/vencido', personas: ['comprador'], desde: ['components/welcome/ActivarWelcome.jsx'] },
-  { clave: 'form', nombre: 'Form cliente', camino: '/form-cliente', personas: ['aria', 'empresa'], desde: ['components/formCliente/FormCliente.jsx'] },
-  { clave: 'conectar', nombre: 'Aprobar la conexión', camino: '/conectar/demo', personas: ['aria', 'empresa'], desde: ['components/mcp/ConectarPedido.jsx'] },
-  { clave: 'no-valido', nombre: 'Conexión no válida', camino: '/conectar/no-valido', personas: TODAS, desde: ['app/conectar/no-valido/page.tsx'] },
-];
-
-// ── Qué archivos hacen falta ─────────────────────────────────────────────────
-
-const EXTERNOS = {
-  react: 'react/cjs/react.production.js',
-  'react/jsx-runtime': 'react/cjs/react-jsx-runtime.production.js',
-  'react-dom': 'react-dom/cjs/react-dom.production.js',
-  'react-dom/client': 'react-dom/cjs/react-dom-client.production.js',
-  scheduler: 'scheduler/cjs/scheduler.production.js',
-};
-function resolver(pedido, desde) {
-  if (EXTERNOS[pedido]) return null;
-  if (!/^(@\/|\.)/.test(pedido)) throw new Error(`${desde} importa «${pedido}» y el motor no lo trae: agrégalo a EXTERNOS`);
-  const base = pedido.startsWith('@/') ? pedido.slice(2) : posix.join(posix.dirname(desde), pedido);
-  const ruta = ['', '.jsx', '.js', '.tsx', '.ts'].map((e) => base + e).find((r) => EN_BASE.has(r));
-  if (!ruta) throw new Error(`${desde} importa «${pedido}», que no existe en ${BASE.slice(0, 7)}`);
-  return ruta;
-}
+const existe = (ruta) => EN_BASE.has(ruta);
+const resolver = (pedido, desde) => resolverEn(pedido, desde, existe);
 const limpios = new Map();
 const limpio = (ruta) => {
   if (!limpios.has(ruta)) limpios.set(ruta, sinComentarios(ruta, leer(ruta)).texto);
   return limpios.get(ruta);
 };
-function cierre(entradas) {
-  const vistos = new Set();
-  const ir = (ruta) => {
-    if (vistos.has(ruta)) return;
-    vistos.add(ruta);
-    if (ruta.endsWith('.css')) return;
-    // Los `import type` y los que sólo traen tipos se van al compilar.
-    for (const m of limpio(ruta).matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)) {
-      const otro = resolver(m[1], ruta);
-      if (otro) ir(otro);
-    }
-  };
-  entradas.forEach(ir);
-  return [...vistos];
-}
-const todos = cierre(['app/guardia.tsx', ...PAGINAS.map((p) => p.archivo)]);
+const cierre = (entradas) => cierreDe(entradas, { leer: limpio, existe });
+const HOJAS_SUELTAS = PAGINAS.map((p) => p.hoja).filter(Boolean);
+/** Los datos inventados usan alguna función de `lib/` para no repetir una regla: también viaja. */
+const loQueImportanLosDatos = DATOS.flatMap((r) =>
+  [...local(r).matchAll(/^import \{ ([^}]+) \} from '(\.\.\/\.\.\/\.\.\/[^']+)';/gm)].map((m) => ({ ruta: resolver(m[2], `scripts/paquete-front/${r}`), nombres: m[1].split(',').map((x) => x.trim()) })));
+const todos = cierre([...ENTRADAS, ...loQueImportanLosDatos.map((x) => x.ruta), ...HOJAS_SUELTAS]);
 const editables = ['app/mcp.css', ...todos.filter(esEditable).sort((a, b) => Number(b.endsWith('.css')) - Number(a.endsWith('.css')) || a.localeCompare(b))];
 
 /**
@@ -163,6 +110,7 @@ function recortados() {
     if (quedan.has(ruta)) for (const n of arbol.statements) if (ts.isExpressionStatement(n)) sumar(ruta, n);
   }
   pedirNombre('app/guardia.tsx', '*');
+  for (const { ruta, nombres } of loQueImportanLosDatos) nombres.forEach((x) => pedirNombre(ruta, x));
   return Object.fromEntries([...quedan].map(([r, s]) => {
     const usados = new Set([...s].filter((n) => !ts.isImportDeclaration(n)).flatMap((n) => [...usadosEn(n)]));
     return [r, arboles.get(r).statements.filter((n) => s.has(n)).map((n) => {
@@ -220,27 +168,27 @@ const variables = [...new Set([...limpio('app/temas.css').matchAll(/^\s*(--[\w-]
   editables.some((r) => limpio(r).includes(`var(${v}`)) || laReferencia.includes(`var(${v}`),
 );
 
-// ── Las imágenes de la marca ─────────────────────────────────────────────────
+// ── Las imágenes de la marca, y la mascota ───────────────────────────────────
 
 const imagenes = {};
-for (const r of [...editables, ...Object.keys(fijos)]) {
-  for (const [img] of limpio(r).matchAll(/\/brand\/[\w./-]+\.svg/g)) imagenes[img] ??= `data:image/svg+xml;base64,${Buffer.from(leer(`public${img}`).replace(/<!--[\s\S]*?-->/g, '')).toString('base64')}`;
+for (const t of [...[...editables, ...Object.keys(fijos)].map(limpio), css.antes, css.despues]) {
+  for (const [img] of t.matchAll(/\/brand\/[\w./-]+\.svg/g)) imagenes[img] ??= `data:image/svg+xml;base64,${Buffer.from(leer(`public${img}`).replace(/<!--[\s\S]*?-->/g, '')).toString('base64')}`;
 }
+/** `<aria-mascot>`, que en la aplicación registra `app/layout.js`. */
+const mascota = limpio('public/brand/mascota/aria-mascot.js');
 
 // ── Armar ────────────────────────────────────────────────────────────────────
 
-const DATOS = ['datos/comun.js', 'datos/personas.js', 'datos/sesion.js', 'datos/conexiones.js', 'datos/actividad.js'];
 const { PERSONAS } = await import('./datos/comun.js');
-const pantallas = PANTALLAS.map(({ desde, css: hoja = 'app/mcp.css', ...p }) => ({
+const pantallas = PANTALLAS.map(({ desde, css: suyas, con = [], ...p }) => ({
   ...p,
   persona: p.personas[0],
-  archivos: [hoja, ...(p.camino === '/mcp' && p.clave !== 'barra' ? ['components/mcp/PanelMcp.jsx'] : []), ...cierre(desde).filter((r) => esEditable(r) && !r.endsWith('.css'))]
-    .filter((r, i, t) => t.indexOf(r) === i),
+  archivos: [...suyas, ...con, ...cierre(desde).filter((r) => esEditable(r) && !r.endsWith('.css'))].filter((r, i, t) => t.indexOf(r) === i),
 }));
 const guia = local('guia.txt').trim();
 const paquete = {
   nombre: 'front-aria.html', guia, pantallas, paginas: PAGINAS, personas: PERSONAS, carpetas: CARPETAS_EDITABLES, recortes: RECORTES,
-  archivosDeDatos: DATOS, variables, imagenes, css, fijos,
+  archivosDeDatos: DATOS, variables, imagenes, mascota, css, fijos,
   externos: Object.fromEntries(Object.entries(EXTERNOS).map(([k, r]) => [k, readFileSync(join(RAIZ, 'node_modules', r), 'utf8')])),
 };
 
@@ -249,7 +197,7 @@ const paquete = {
 // Se mira TODO lo que viaja, también lo que va comprimido: el CSS de la base, las imágenes ya decodificadas y el motor.
 const PARA_BLOQUES = [...editables.map((r) => [r, limpio(r)]), ...DATOS.map((r) => [r, local(r)]), ['guia.txt', guia], ['los estilos de la base', laReferencia]];
 const TODO_EL_TEXTO = [
-  ...PARA_BLOQUES, ...Object.entries(fijos), ['motor.js', local('motor/motor.js')], ['las pantallas', JSON.stringify(pantallas)],
+  ...PARA_BLOQUES, ...Object.entries(fijos), ['motor.js', local('motor/motor.js')], ['la mascota', mascota], ['las pantallas', JSON.stringify(pantallas)],
   ...['antes', 'despues'].map((k) => [`el CSS de ${k}`, css[k].replace(/url\(data:font[^)]*\)/g, '')]),
   ...Object.entries(imagenes).map(([r, d]) => [r, Buffer.from(d.split(',')[1], 'base64').toString('utf8')]),
 ];
@@ -262,7 +210,7 @@ const PROHIBIDO = [
   [/\+\d{1,3}[ -]?\d{3}[ -]?\d{3}[ -]?\d{3,4}\b/g, 'un teléfono'],
 ];
 /** Lo que la pantalla misma muestra como ejemplo dentro de un campo, y los teléfonos inventados de `datos/`. */
-const PERMITIDO = /^(carlos@novagrowth\.com|\+51 987 654 321|\+51 912 345 678|\+51 ?900 ?000 ?\d{3})$/;
+const PERMITIDO = /^(carlos@novagrowth\.com|tu@correo\.com|\+51 987 654 321|\+51 912 345 678|\+51 ?900 ?000 ?\d{3})$/;
 // Los nombres que no pueden salir, uno por línea, en un archivo que no se sube: nombrarlos aquí sería publicarlos.
 const LISTA = join(RAIZ, 'docs/_privado/nombres-que-no-salen.txt');
 if (existsSync(LISTA)) {

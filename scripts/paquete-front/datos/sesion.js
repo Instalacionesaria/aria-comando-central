@@ -7,8 +7,8 @@
 //
 // El ingreso a medias vive en `p.sesion.ingreso` = { estado, fallos, inscribiendo } y sólo cuenta en la pantalla de entrada.
 
-import { ORG, CUENTA, USUARIO, ok, rechazo } from './comun.js';
-import { organizaciones } from './personas.js';
+import { ORG, CUENTA, CUENTA_DE, USUARIO, esCliente, ok, rechazo } from './comun.js';
+import { faltaEnviarElWelcome, organizaciones } from './personas.js';
 
 const MINIMO = 9; // el de lib/autenticacion/politica.ts
 
@@ -19,7 +19,7 @@ const cuenta = (c, esPorOmision, esDeComprador = false) => ({ ...c, estado: 'act
 /** Las cuentas de cada empresa: primero la suya y después las de sus clientes. */
 const CUENTAS = {
   [ORG.principal.id]: [cuenta(CUENTA.principal, true)],
-  [ORG.clinica.id]: [cuenta(CUENTA.clinica, true), cuenta(CUENTA.norte, false, true), cuenta(CUENTA.lago, false, true), cuenta(CUENTA.cumbre, false, true), cuenta(CUENTA.brisa, false, true)],
+  [ORG.clinica.id]: [cuenta(CUENTA.clinica, true), cuenta(CUENTA.norte, false, true), cuenta(CUENTA.lago, false, true), cuenta(CUENTA.cumbre, false, true), cuenta(CUENTA.brisa, false, true), { ...cuenta(CUENTA.vega, false, true), estado: 'pausada' }],
   [ORG.estudio.id]: [cuenta(CUENTA.estudio, true)],
 };
 
@@ -39,11 +39,10 @@ const DE_LA_PLATAFORMA = [seccion('empresas', 'Empresas'), ...DE_LA_EMPRESA];
 /** Lo que puede cada persona. La plataforma, todo. */
 const PUEDE = {
   empresa: ['conexiones', 'clientes', 'editarClientes', 'verPersonas', 'crearPersonas', 'editarPersonas', 'desactivarPersonas'],
-  comprador: [],
 };
-const SECCIONES = { aria: DE_LA_PLATAFORMA, empresa: DE_LA_EMPRESA, comprador: DEL_CLIENTE };
+const SECCIONES = { aria: DE_LA_PLATAFORMA, empresa: DE_LA_EMPRESA };
 
-/** Sólo la plataforma cambia de empresa; las otras dos personas están siempre en la suya. */
+/** Sólo la plataforma cambia de empresa; las demás personas están siempre en la suya. */
 const orgDe = (p) => (p.persona === 'aria' ? p.sesion.orgId ?? ORG.principal.id : ORG.clinica.id);
 
 const nombreDe = (org) => organizaciones.find((o) => o.id === org)?.nombre ?? 'Empresa nueva';
@@ -52,16 +51,16 @@ function visiblesDe(p) {
   const org = orgDe(p);
   // Una empresa creada durante la visita no está en la lista: nace con su cuenta y sin clientes.
   const todas = CUENTAS[org] ?? [cuenta({ id: org, nombre: nombreDe(org) }, true)];
-  return p.persona === 'comprador' ? todas.filter((c) => c.id === CUENTA.norte.id) : todas;
+  return esCliente(p) ? todas.filter((c) => c.id === CUENTA_DE[p.persona].id) : todas;
 }
 
 function sesionCompleta(p, estado) {
   const org = orgDe(p);
   const visibles = visiblesDe(p);
   const activa = visibles.find((c) => c.id === p.sesion.cuentaId) ?? null;
-  const puede = (que) => p.persona === 'aria' || PUEDE[p.persona].includes(que);
+  const puede = (que) => p.persona === 'aria' || (PUEDE[p.persona] ?? []).includes(que);
   const deLaPlataforma = p.persona === 'aria';
-  const limitado = p.persona === 'comprador';
+  const limitado = esCliente(p);
   const enUnCliente = activa !== null && !activa.esPorOmision;
   return {
     autenticado: true,
@@ -75,14 +74,14 @@ function sesionCompleta(p, estado) {
       esPrincipal: org === ORG.principal.id,
     },
     permisos: [],
-    secciones: SECCIONES[p.persona],
+    secciones: SECCIONES[p.persona] ?? DEL_CLIENTE,
     // Las pantallas de hoy no dibujan el menú por departamentos.
     menu: [],
     arranque: null,
     navegacion: { inicio: null, departamentos: [], engranaje: [] },
     restringido: limitado,
     usuarioNombre: USUARIO[p.persona].nombre,
-    tema: 'oscuro',
+    tema: p.sesion.tema ?? 'oscuro',
     puedeCambiarDeEmpresa: deLaPlataforma,
     puedeConfigurarComisiones: puede('conexiones'),
     puedeBorrarPersonas: puede('borrarPersonas'),
@@ -100,6 +99,8 @@ function sesionCompleta(p, estado) {
     puedeCrearEmpresas: puede('crearEmpresas'),
     puedeEditarEmpresas: puede('editarEmpresas'),
     tieneWelcome: limitado || (enUnCliente ? activa.esDeComprador : CON_WELCOME_PROPIO.has(org)),
+    // Compró y todavía no lo envió: la guarda lo lleva a `/welcome`, sin menú.
+    welcomePendiente: faltaEnviarElWelcome(p),
   };
 }
 
@@ -149,6 +150,14 @@ export default {
     if (actual === 'error') return rechazo(401, 'credenciales_invalidas');
     if (p.sesion.ingreso) p.sesion.ingreso.estado = 'activa';
     return ok({ cambiada: true });
+  },
+
+  // El modo claro u oscuro. El motor lo conserva al cambiar de pantalla.
+  'PUT /api/auth/tema': (p) => {
+    const tema = p.cuerpo?.tema;
+    if (tema !== 'claro' && tema !== 'oscuro') return con(400, { guardado: false, motivo: 'tema_invalido' });
+    p.sesion.tema = tema;
+    return ok({ guardado: true, tema });
   },
 
   // Entrar a un cliente. `null` = volver a la empresa.

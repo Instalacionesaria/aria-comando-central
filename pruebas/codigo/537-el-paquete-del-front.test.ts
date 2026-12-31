@@ -4,17 +4,20 @@
 // Lo que puede salir mal en silencio, y por eso se prueba:
 //   · que quitar los comentarios cambie el código que se manda;
 //   · que volver al archivo original pierda o mueva una línea;
-//   · que un cambio que toca la conexión con el servidor, o que llegó cortado, se aplique como si fuera de diseño.
+//   · que un cambio que toca la conexión con el servidor, o que llegó cortado, se aplique como si fuera de diseño;
+//   · que un rediseño deje al paquete nombrando un archivo, una dirección o una ruta que ya no son.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 
 import { aLF, CARPETAS_EDITABLES, esEditable, leerBloques, sinComentarios, SUELTOS_EDITABLES } from '../../scripts/paquete-front/comun.mjs';
 import { analizar, revisar, volverAlOriginal } from '../../scripts/paquete-front/importar.mjs';
+import { cierre, DATOS, ENTRADAS, PAGINAS, PANTALLAS } from '../../scripts/paquete-front/pantallas.mjs';
+import { ajustesDelPanel, destinoDelHash, direccionDe, menuDelPanel } from '../../lib/panelMcp/menu.ts';
 
 const RAIZ = join(import.meta.dirname, '..', '..');
 const leer = (r: string) => readFileSync(join(RAIZ, r), 'utf8');
@@ -30,6 +33,73 @@ const compilado = (ruta: string, texto: string) =>
 
 test('hay archivos que mandar', () => {
   assert.ok(EDITABLES.length >= 30, `sólo ${EDITABLES.length}: ¿se movió una carpeta de comun.mjs?`);
+});
+
+// ── Lo que el exportador nombra ──────────────────────────────────────────────
+
+type Pedido = { persona: string; sesion: Record<string, unknown>; consulta: Record<string, string>; partes: Record<string, string>; cuerpo?: unknown };
+const inventadas = async () => Object.assign({}, ...(await Promise.all(DATOS.filter((r) => r !== 'datos/comun.js').map(async (r) => (await import(`../../scripts/paquete-front/${r}`)).default))));
+const existe = (r: string) => existsSync(join(RAIZ, r));
+
+test('cada archivo que nombran las pantallas y las páginas existe', () => {
+  const nombrados = [...PAGINAS.flatMap((p) => [p.archivo, p.hoja ?? p.archivo]), ...PANTALLAS.flatMap((p) => [...p.desde, ...p.css, ...('con' in p ? p.con : [])])];
+  assert.deepEqual([...new Set(nombrados)].filter((r) => !existe(r)), []);
+  // Un estilo que no se puede editar llegaría a la IA y su cambio se ignoraría al volver.
+  assert.deepEqual([...new Set(PANTALLAS.flatMap((p) => p.css))].filter((r) => !esEditable(r)), []);
+});
+
+test('cada pantalla del panel abre su dirección, para cada persona que la ve', async () => {
+  const { ORG, CUENTA_DE } = await import('../../scripts/paquete-front/datos/comun.js') as { ORG: Record<string, { id: string }>; CUENTA_DE: Record<string, { id: string }> };
+  const rutas = await inventadas();
+  for (const p of PANTALLAS) for (const persona of p.personas) {
+    if (p.camino !== '/mcp') continue;
+    const pedido: Pedido = { persona, consulta: {}, partes: {}, sesion: { orgId: persona === 'aria' ? ORG.principal!.id : ORG.clinica!.id, cuentaId: CUENTA_DE[persona]?.id ?? null } };
+    const sesion = rutas['GET /api/auth/sesion'](pedido).cuerpo;
+    const destino = destinoDelHash(p.hash!, menuDelPanel(sesion), ajustesDelPanel(sesion));
+    // El panel corrige en silencio una dirección que no existe: se vería otra pantalla con este nombre.
+    assert.equal(destino && direccionDe(destino), p.hash, `${p.clave}, ${persona}`);
+  }
+});
+
+/** Las rutas que pide un archivo. `metodo`: `null` si no se ve en la misma llamada; un tramo variable queda como `*`. */
+function rutasQuePide(ruta: string, texto: string): { metodo: string | null; camino: string }[] {
+  const arbol = ts.createSourceFile(ruta, texto, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const salida: { metodo: string | null; camino: string }[] = [];
+  const caminoDe = (n: ts.Node): string | null => {
+    if (ts.isStringLiteralLike(n)) return n.text;
+    if (!ts.isTemplateExpression(n)) return null;
+    // Lo que va pegado a la ruta sin una barra antes es la consulta: `clientes${…}`.
+    return n.templateSpans.reduce((t, s) => `${t}${t.endsWith('/') ? '*' : '?'}${s.literal.text}`, n.head.text);
+  };
+  const ir = (n: ts.Node) => {
+    const camino = caminoDe(n)?.split('?')[0];
+    if (camino?.startsWith('/api/')) {
+      const llamada = ts.isCallExpression(n.parent) && n.parent.arguments[0] === n ? n.parent : null;
+      const opciones = llamada?.arguments[1];
+      const metodo = opciones && ts.isObjectLiteralExpression(opciones) ? opciones.properties.find((x) => x.name?.getText() === 'metodo') : undefined;
+      const escrito = metodo && ts.isPropertyAssignment(metodo) && ts.isStringLiteral(metodo.initializer) ? metodo.initializer.text : null;
+      salida.push({ metodo: escrito ?? (llamada?.expression.getText() === 'pedir' && !opciones ? 'GET' : null), camino });
+      return;
+    }
+    ts.forEachChild(n, ir);
+  };
+  ir(arbol);
+  return salida;
+}
+
+test('cada ruta que piden las pantallas tiene su respuesta inventada', async () => {
+  const hay = Object.keys(await inventadas()).map((k) => k.split(' ') as [string, string]);
+  const limpio = (r: string) => sinComentarios(r, leer(r)).texto;
+  const piden = cierre(ENTRADAS, { leer: limpio, existe }).filter((r) => !r.endsWith('.css')).flatMap((r) => rutasQuePide(r, limpio(r)).map((x) => ({ ...x, de: r })));
+  assert.ok(piden.length >= 50, `sólo ${piden.length}: ¿cambió la forma de llamar al servidor?`);
+  const casa = (camino: string, inventada: string) => {
+    const [a, b] = [camino.split('/'), inventada.split('/')];
+    return a.length === b.length && a.every((x, i) => x === b[i] || x === '*' || b[i]!.startsWith('['));
+  };
+  const faltan = piden.filter((p) => !hay.some(([metodo, camino]) => (p.metodo === null || p.metodo === metodo) && casa(p.camino, camino)));
+  assert.deepEqual(faltan.map((p) => `${p.metodo ?? 'algún método'} ${p.camino} (${p.de})`), []);
+  // Y al revés: una respuesta para una ruta que ya no existe no la pide nadie.
+  assert.deepEqual(hay.map(([, camino]) => camino).filter((camino) => !existe(`app${camino}/route.ts`)), []);
 });
 
 test('sin comentarios, cada archivo hace exactamente lo mismo', () => {

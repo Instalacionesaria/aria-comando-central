@@ -5,7 +5,7 @@
 //   · la subcuenta «ocupada» ya la usa otra empresa;
 //   · el pedido de conexión «vencido» no abre.
 
-import { CUENTA, ORG, USUARIO, hace, id, ok, rechazo } from './comun.js';
+import { CUENTA, CUENTA_DE, ORG, USUARIO, esCliente, hace, id, ok, rechazo } from './comun.js';
 
 const AGENTES = [
   ['sales_assistant', 'Sales Assistant'],
@@ -13,6 +13,8 @@ const AGENTES = [
   ['brief', 'Brief Agent'],
   ['research', 'Research'],
   ['estratega', 'Estratega'],
+  ['funnel_builder', 'Funnel Builder'],
+  ['copywriter', 'Copywriter'],
 ];
 const TODOS = AGENTES.map(([clave]) => clave);
 
@@ -36,6 +38,8 @@ const nueva = (orgId, cuenta, datos = {}) => ({
   subcuenta: null,
   aviso: false,
   pagina: null,
+  // El de la llamada de inicio: sólo la cuenta de la empresa lo tiene.
+  calendario: null,
   fathom: 'ausente',
   sufijo: null,
   // Lo que cuenta «Revisar».
@@ -50,7 +54,7 @@ const nueva = (orgId, cuenta, datos = {}) => ({
 
 const cuentas = [
   nueva(ORG.principal.id, CUENTA.principal, {
-    esPorOmision: true, token: 'activa', subcuenta: 'demoPlataforma01', aviso: true, pagina: 'https://agenda.plataforma.example/',
+    esPorOmision: true, token: 'activa', subcuenta: 'demoPlataforma01', aviso: true, pagina: 'https://agenda.plataforma.example/', calendario: 'https://agenda.plataforma.example/llamada-de-inicio',
     campos: 148, faltan: [], cuadrante: 212, onboardings: 6,
   }),
   nueva(ORG.clinica.id, CUENTA.clinica, {
@@ -110,8 +114,9 @@ function cuentaDe(orgId, cuentaId, nombre, esPorOmision) {
 }
 
 /** La cuenta que muestra el panel: la del cliente que se mira, o la de la empresa. */
-function delPanel({ persona, sesion }) {
-  if (persona === 'comprador') return cuentaDe(ORG.clinica.id, CUENTA.norte.id);
+function delPanel(p) {
+  const { persona, sesion } = p;
+  if (esCliente(p)) return cuentaDe(ORG.clinica.id, CUENTA_DE[persona].id, CUENTA_DE[persona].nombre, false);
   return sesion.cuentaId ? cuentaDe(sesion.orgId, sesion.cuentaId, 'Cliente nuevo', false) : cuentaDe(sesion.orgId, null, 'Empresa nueva', true);
 }
 const laPedida = (p) => {
@@ -181,7 +186,7 @@ function generarAviso(c, vista) {
 const laEmpresa = (p) => cuentaDe(p.sesion.orgId, null, 'Empresa nueva', true);
 /** Las rutas de administración de una cuenta: con permiso y dentro de la empresa que se mira. */
 function administrada(p, seguir) {
-  if (p.persona === 'comprador') return SIN_PERMISO();
+  if (esCliente(p)) return SIN_PERMISO();
   const c = cuentas.find((x) => x.id === p.partes.id && x.orgId === p.sesion.orgId);
   return c ? seguir(c) : NO_ESTA();
 }
@@ -218,13 +223,13 @@ function requisitosDe(c) {
   poner('cuadrante', 'Leads con cuadrante', c.cuadrante > 0, c.cuadrante > 0 ? `${c.cuadrante} en los últimos 30 días.` : 'Ningún lead con cuadrante en 30 días: revisa el workflow que califica (el «calificador» del snapshot).');
   poner('token', 'Token de GoHighLevel', prueba.resultado === 'ok', {
     ok: `Abre la subcuenta «${c.nombre}».`,
-    falta: 'Falta cargar el token o la subcuenta (paso 2 de Conexiones).',
-    rechazado: 'GoHighLevel rechazó el token para esta subcuenta. Vuelve a cargarlo (paso 2 de Conexiones).',
+    falta: 'Falta cargar el token o la subcuenta (paso 1 de Conexiones).',
+    rechazado: 'GoHighLevel rechazó el token para esta subcuenta. Vuelve a cargarlo (paso 1 de Conexiones).',
     sin_respuesta: 'GoHighLevel no respondió ahora. Vuelve a revisar en un momento.',
   }[prueba.resultado]);
   poner('mcp', 'Conexión del ARIA MCP', Boolean(viva), viva
     ? `Viva${viva.agentes.length ? `, la usan ${viva.agentes.length} agente(s)` : ''}.`
-    : suyas.length ? `Hay ${suyas.length} conexión(es), ninguna viva: mira el paso 2 de Conexiones.` : 'Ninguna: conecta el ARIA MCP en tus agentes (paso 4 de Conexiones).');
+    : suyas.length ? `Hay ${suyas.length} conexión(es), ninguna viva: mira el paso 1 de Conexiones.` : 'Ninguna: conecta el ARIA MCP en tus agentes (paso 3 de Conexiones).');
   if (conFathom) {
     poner('fathom', c.esPorOmision ? 'Fathom de la empresa' : 'Fathom', c.fathom === 'activa' && c.llamadas > 0, c.fathom !== 'activa'
       ? 'Falta cargar el secreto de su webhook (Conexiones › Fathom y Apify).'
@@ -234,7 +239,7 @@ function requisitosDe(c) {
     poner('onboarding', 'Onboarding de los compradores', c.onboardings > 0 && c.sinEscribir === 0, c.onboardings === 0
       ? 'Ningún comprador lo llenó todavía. El enlace lo pone el Brief en la ficha de cliente.'
       : c.sinEscribir
-        ? `${c.onboardings} enviado(s); ${c.sinEscribir} no quedaron escritos en GoHighLevel: mira «Ficha de cliente 2» en Actividad y reinténtalos.`
+        ? `${c.onboardings} enviado(s); ${c.sinEscribir} no quedaron escritos en GoHighLevel: míralos en Escala › Form de onboarding y reinténtalos.`
         : `${c.onboardings} enviado(s), todos escritos en GoHighLevel.`);
   } else {
     poner('research', 'El arranque del Research', false, 'Se hace a mano: cuando esté la ficha del Brief, agrega la etiqueta research-iniciar al contacto en GoHighLevel. El Estratega arranca solo después.', true);
@@ -311,25 +316,26 @@ export default {
 
   'GET /api/panel-mcp/captacion': (p) => {
     const c = delPanel(p);
-    return ok({ paginas: [{ cuentaId: c.id, nombre: c.nombre, esPorOmision: c.esPorOmision, enlace: c.pagina, puedeEditar: true }], puedeEditar: true });
+    return ok({ paginas: [{ cuentaId: c.id, nombre: c.nombre, esPorOmision: c.esPorOmision, enlace: c.pagina, conCalendario: c.esPorOmision, calendario: c.calendario, puedeEditar: true }], puedeEditar: true });
   },
   'PATCH /api/panel-mcp/captacion': (p) => {
-    const leido = leerEnlace(p.cuerpo?.enlace);
+    const que = p.cuerpo?.calendario === undefined ? 'enlace' : 'calendario';
+    const leido = leerEnlace(p.cuerpo?.[que]);
     if (leido.error) return MAL(leido.error);
     const c = laPedida(p);
     if (!c) return NO_ESTA();
-    c.pagina = leido.enlace;
-    return ok({ enlace: c.pagina });
+    c[que === 'calendario' ? 'calendario' : 'pagina'] = leido.enlace;
+    return ok({ enlace: leido.enlace });
   },
 
   // Las credenciales de la empresa: el cliente final no las ve.
-  'GET /api/admin/credenciales': (p) => (p.persona === 'comprador' ? SIN_PERMISO() : ok(deLaEmpresa(laEmpresa(p)))),
+  'GET /api/admin/credenciales': (p) => (esCliente(p) ? SIN_PERMISO() : ok(deLaEmpresa(laEmpresa(p)))),
   'PUT /api/admin/credenciales': (p) => {
-    if (p.persona === 'comprador') return SIN_PERMISO();
+    if (esCliente(p)) return SIN_PERMISO();
     const c = laEmpresa(p);
     return guardar(c, p.cuerpo) ?? ok(deLaEmpresa(c));
   },
-  'POST /api/admin/credenciales': (p) => (p.persona === 'comprador' ? SIN_PERMISO() : generarAviso(laEmpresa(p), deLaEmpresa)),
+  'POST /api/admin/credenciales': (p) => (esCliente(p) ? SIN_PERMISO() : generarAviso(laEmpresa(p), deLaEmpresa)),
 
   'GET /api/admin/cuentas/[id]/conexion': (p) => administrada(p, (c) => ok(delCliente(c))),
   'PUT /api/admin/cuentas/[id]/conexion': (p) =>

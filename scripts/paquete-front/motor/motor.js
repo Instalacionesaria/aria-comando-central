@@ -25,6 +25,12 @@
   let camino = actual.camino;
   let busqueda = '';
   let hash = actual.hash ?? '';
+  /** La pantalla de esta dirección. Dos pueden compartirla: se queda en la que se eligió, y si no, en la que ve esta persona. */
+  function laDeAhora() {
+    const mismas = P.pantallas.filter((p) => p.camino === camino && (p.hash ?? '') === hash);
+    const suyas = mismas.filter((p) => p.personas.includes(persona));
+    return suyas.find((p) => p === actual) ?? suyas[0] ?? mismas[0] ?? null;
+  }
 
   function irA(url) {
     const u = new URL(url, `https://app.example${camino}`);
@@ -35,8 +41,7 @@
     camino = u.pathname;
     busqueda = u.search;
     hash = u.hash;
-    const p = P.pantallas.find((x) => x.camino === camino && (x.hash ?? '') === hash) ?? P.pantallas.find((x) => x.camino === camino);
-    if (p) actual = p;
+    actual = laDeAhora() ?? P.pantallas.find((x) => x.camino === camino && x.personas.includes(persona)) ?? actual;
     montar();
   }
   function ponerHash(h) {
@@ -65,6 +70,15 @@
   };
   const history = { replaceState: escribirDireccion, pushState: escribirDireccion, back() {}, forward() {}, state: null, length: 1 };
 
+  // Lo que la aplicación guarda en el navegador (el modo claro u oscuro). En memoria: abierto como archivo, el de verdad lo
+  // comparten todos los HTML de la carpeta.
+  const guardadoDeLaApp = new Map();
+  const localStorage = {
+    getItem: (k) => guardadoDeLaApp.get(String(k)) ?? null,
+    setItem: (k, v) => void guardadoDeLaApp.set(String(k), String(v)),
+    removeItem: (k) => void guardadoDeLaApp.delete(String(k)),
+  };
+
   /** Sube con cada pantalla que se dibuja. */
   let vuelta = 0;
 
@@ -73,17 +87,18 @@
   let sesion = {};
   function reiniciarDatos() {
     for (const k of [...modulos.keys()]) if (k.startsWith('datos/')) modulos.delete(k);
-    sesion = {};
+    // El modo que se eligió se conserva al cambiar de pantalla: así se revisan todas en claro sin tocarlo en cada una.
+    sesion = { tema: sesion.tema };
     rutas = Object.entries(P.archivosDeDatos.filter((r) => r !== 'datos/comun.js').reduce((t, r) => Object.assign(t, cargar(r).default), {})).map(([clave, hacer]) => {
       const [metodo, ruta] = clave.split(' ');
       const nombres = [];
       const patron = ruta.replace(/\[([^\]]+)\]/g, (_, n) => (nombres.push(n), '([^/]+)'));
       return { metodo, nombres, patron: new RegExp(`^${patron}$`), hacer };
     }).sort((a, b) => a.nombres.length - b.nombres.length);
-    const { ORG, CUENTA } = cargar('datos/comun.js');
+    const { ORG, CUENTA_DE } = cargar('datos/comun.js');
     Object.assign(sesion, {
       orgId: persona === 'aria' ? ORG.principal.id : ORG.clinica.id,
-      cuentaId: persona === 'comprador' ? CUENTA.norte.id : null,
+      cuentaId: CUENTA_DE[persona]?.id ?? null,
     });
   }
   async function responderDeEjemplo(url, opciones = {}) {
@@ -116,6 +131,7 @@
     get(t, k) {
       if (k === 'location') return location;
       if (k === 'history') return history;
+      if (k === 'localStorage') return localStorage;
       if (k === 'fetch') return responderDeEjemplo;
       if (k === 'window' || k === 'self' || k === 'globalThis') return ventana;
       const v = Reflect.get(t, k, t);
@@ -190,9 +206,22 @@
     // El mismo orden que `app/globals.css`: `mcp.css` va casi al final de su capa, y `temas.css` cierra.
     hoja('css-antes', P.css.antes);
     hoja('css-mcp', `@layer components {\n${conImagenes(fuente('app/mcp.css'))}\n}`);
-    hoja('css-despues', P.css.despues);
-    // La de la entrada sólo se carga en su pantalla, como en la aplicación.
-    hoja('css-entrar', camino === '/entrar' ? conImagenes(fuente('app/entrar/entrar.css')) : '');
+    hoja('css-despues', conImagenes(P.css.despues));
+    // La que importa una sola página (la entrada, la bienvenida) se carga sólo en ella.
+    const suya = laPagina()?.hoja;
+    hoja('css-de-la-pagina', suya ? conImagenes(fuente(suya)) : '');
+  }
+  const laPagina = () => P.paginas.map((p) => ({ ...p, m: new RegExp(`^${p.camino.replace(/\[[^\]]+\]/g, '([^/]+)')}$`).exec(camino) })).find((p) => p.m);
+
+  /** Lo mismo que `GUION_DE_ARRANQUE` (`app/tema.ts`): lo elegido o, sin nada elegido, claro en la bienvenida y oscuro en lo demás. */
+  function ponerTema() {
+    guardadoDeLaApp.clear();
+    if (sesion.tema) guardadoDeLaApp.set('aios:tema', sesion.tema);
+    const claro = (sesion.tema ?? (camino.startsWith('/welcome/activar/') ? 'claro' : 'oscuro')) === 'claro';
+    const raizDelTema = document.documentElement;
+    raizDelTema.dataset.tema = claro ? 'claro' : 'oscuro';
+    raizDelTema.dataset.theme = claro ? 'light' : 'dark';
+    raizDelTema.style.colorScheme = claro ? 'light' : 'dark';
   }
 
   // ── Dibujar ────────────────────────────────────────────────────────────────
@@ -217,6 +246,7 @@
     setTimeout(() => {
       if (esta !== vuelta) return;
       try {
+        ponerTema();
         ponerEstilos();
         raiz?.unmount();
         raiz = null;
@@ -229,7 +259,7 @@
           render() { return this.state.e ? null : this.props.children; }
           componentDidCatch(e) { setTimeout(() => mostrarError(e)); }
         }
-        const ruta = P.paginas.map((p) => ({ ...p, m: new RegExp(`^${p.camino.replace(/\[[^\]]+\]/g, '([^/]+)')}$`).exec(camino) })).find((p) => p.m);
+        const ruta = laPagina();
         const caja = document.createElement('div');
         document.getElementById('app').replaceChildren(caja);
         if (!ruta) throw new Error(`La dirección ${camino} no está en el paquete.`);
@@ -331,9 +361,8 @@
     if ([...bloques].some(([r, b]) => b.texto !== descargados.get(r))) e.preventDefault();
   });
   function pintarBarra() {
-    const p = P.pantallas.find((x) => x.camino === camino && (x.hash ?? '') === hash) ?? actual;
-    actual = p;
-    $('#pantalla').value = p.clave;
+    actual = laDeAhora() ?? actual;
+    $('#pantalla').value = actual.clave;
     $('#persona').value = persona;
     $('#deshacer').disabled = historial.length === 0;
   }
@@ -371,7 +400,7 @@
   new ResizeObserver(() => {
     const alto = $('.barra').classList.contains('cerrada') ? 0 : $('.barra').offsetHeight + 24;
     // En la aplicación no se desplaza la página, sino la columna principal.
-    espacio.textContent = alto === 0 ? '' : `.mcp-main::after, .ob-lienzo::after { content: ''; display: block; height: ${alto}px; }`;
+    espacio.textContent = alto === 0 ? '' : `.mcp-main::after, .ob-lienzo::after, .bv::after { content: ''; display: block; height: ${alto}px; }`;
   }).observe($('.barra'));
 
   const enBloque = (ruta) =>
@@ -480,6 +509,9 @@
     const n = [...bloques].filter(([r, b]) => b.texto !== originales.get(r)).length;
     avisar(n === 0 ? 'Descargado, sin cambios respecto del archivo que abriste.' : `Descargado con ${n} archivo(s) cambiados. Ese es el que hay que devolver.`);
   };
+
+  // La mascota de la marca, que en la aplicación registra `app/layout.js`.
+  (0, eval)(P.mascota);
 
   // Para las pruebas del paquete.
   window.__paquete = { P, bloques, ir: (clave, quien) => { if (quien) persona = quien; $('#pantalla').value = clave; $('#pantalla').onchange({ target: { value: clave } }); if (quien && persona !== quien) { persona = quien; reiniciarDatos(); montar(); } }, htmlConCambios, leerRespuesta };

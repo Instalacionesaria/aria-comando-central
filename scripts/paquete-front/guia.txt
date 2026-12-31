@@ -1,0 +1,19 @@
+REGLAS PARA TRABAJAR EN ESTE FRONT (para personas y para la IA)
+
+Qué es: las pantallas reales de la aplicación (React + CSS), con datos de ejemplo. No está conectado a nada: puedes tocar todo sin romper la aplicación.
+
+Cómo está hecho: cada archivo va en su propio bloque «script» con el atributo data-archivo, que dice cuál es. El HTML los compila solo, al abrirse.
+
+Qué se puede cambiar: los textos, el orden, las etiquetas, las clases y los estilos de los bloques data-archivo. Los estilos van en app/mcp.css (y app/entrar/entrar.css, sólo para la pantalla de entrada; app/welcome/activar/bienvenida.css, sólo para la bienvenida del Welcome). Puedes crear componentes nuevos en components/mcp/NombreNuevo.jsx.
+
+Qué NO se cambia, porque conecta la pantalla con el sistema:
+1. Las llamadas a pedir(...) y las rutas que empiezan con /api/.
+2. Los import que ya están, y no se agregan librerías, letras, imágenes ni scripts de internet.
+3. Lo que hacen los botones y formularios (onClick, onSubmit, onChange), las condiciones que deciden qué se muestra, y los nombres de los campos de los datos.
+4. Los atributos data-archivo y data-base, ni lo que está debajo de «FIN DE LO EDITABLE».
+5. Los nombres y las frases cortas del menú, los pasos de Leadflow y Appflow, los textos de la bienvenida y las preguntas del formulario: no están en estos archivos. Escribe aparte cómo los quieres.
+Si el diseño necesita un dato o un botón que hoy no existe, dibújalo y avísalo aparte: hay que programarlo.
+
+Consejos: usa las variables de color que ya existen (var(--accent), var(--txt), var(--line)...). Para cambiar un color en todo el panel, redefine su variable dentro de .mcp-app en app/mcp.css. Revisa también cómo queda en un teléfono, y en los dos modos, claro y oscuro (el botón del sol o la luna). Escribe de tú, nunca de vos.
+
+Cómo responder (IA): devuelve COMPLETO cada bloque que cambies, desde la etiqueta que lo abre hasta la que lo cierra, con los mismos atributos. Nada de «resto igual» ni «...». No devuelvas los que no cambian.
