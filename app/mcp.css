@@ -38,6 +38,8 @@
 .mcp-empresa .acct-wrap .menu-pop {
   left: 0;
   right: auto;
+  /* A lo ancho de la barra: más ancho que ella, la barra se desliza de costado aunque el menú esté cerrado. */
+  width: 100%;
   max-height: calc(100vh - 140px);
   overflow-y: auto;
 }
