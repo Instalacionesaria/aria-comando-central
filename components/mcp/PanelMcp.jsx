@@ -5,7 +5,8 @@
  * Qué ve cada quien y con qué dirección se abre está en `lib/panelMcp/menu.ts`; la barra, la columna y la franja, en
  * `Armazon.jsx`. Este archivo reparte: lee el `#`, monta la sección que toca y le pasa sus datos.
  *
- *   · Un agente → `TrabajoDelAgente`: lo que hizo con cada lead. Antes era la pestaña «Actividad».
+ *   · Un agente → lo que hizo PARA esta cuenta, si nació de una compra (`DocumentoDelAgente`), y debajo `TrabajoDelAgente`: lo
+ *     que hizo con cada lead de ella. Antes era la pestaña «Actividad».
  *   · Ventas › Leads → `Leads`, y Escala › Clientes → `Clientes`.
  *   · Leadflow y Appflow → `ComoFunciona`.
  *   · Escala › Form de onboarding → `FormDeOnboarding`: los que enviaron los clientes, y las preguntas.
@@ -18,13 +19,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSesion } from '../../app/sesion-contexto.tsx';
-import { clienteQueSeMira } from '../../lib/foco.ts';
+import { clienteQueSeMira, esElPanelDeUnCliente } from '../../lib/foco.ts';
+import { conPestanas } from '../../lib/panelMcp/pestanas.ts';
 import { ajustesDelPanel, destinoDelHash, destinoInicial, direccionDe, menuDelPanel, soloTieneElWelcome } from '../../lib/panelMcp/menu.ts';
 import { flujoDe } from '../../lib/panelMcp/flujos.ts';
 import { usarActividad } from './usarActividad.js';
 import Armazon from './Armazon.jsx';
 import Pastillas from './Pastillas.jsx';
 import TrabajoDelAgente from './TrabajoDelAgente.jsx';
+import DocumentoDelAgente from './DocumentoDelAgente.jsx';
 import ComoFunciona from './ComoFunciona.jsx';
 import FormDeOnboarding from './FormDeOnboarding.jsx';
 import Leads from './Leads.jsx';
@@ -140,7 +143,7 @@ function Seccion({ elemento, visible, sesion, cliente, destino, actividad, alAvi
     return (
       <>
         {elemento.agente === 'brief' && sesion?.tieneWelcome === true ? <SuBrief sesion={sesion} cliente={cliente} /> : null}
-        <TrabajoDelAgente agente={elemento.agente} sesion={sesion} actividad={actividad} />
+        {conPestanas(elemento.agente) ? <ParaEstaCuenta agente={elemento.agente} sesion={sesion} cliente={cliente} actividad={actividad} /> : <TrabajoDelAgente agente={elemento.agente} sesion={sesion} actividad={actividad} />}
       </>
     );
   }
@@ -163,6 +166,40 @@ function Seccion({ elemento, visible, sesion, cliente, destino, actividad, alAvi
     default:
       return <PasosDeConexion sesion={sesion} />;
   }
+}
+
+/* Research, Estratega, Funnel Builder y Copywriter: arriba, el documento de ESTA cuenta; debajo, lo que hicieron para sus propios
+   clientes. ARIA y las empresas creadas a mano no le compraron a nadie: ven sólo lo de abajo, como antes. */
+function ParaEstaCuenta({ agente, sesion, cliente, actividad }) {
+  const { documentos, corridas, pedidos } = actividad;
+  const suyo = documentos?.documentos.find((d) => d.agente === agente) ?? null;
+  const deUnCliente = Boolean(sesion?.cuentas) && esElPanelDeUnCliente(sesion.cuentas);
+  const trabajo = <TrabajoDelAgente agente={agente} sesion={sesion} actividad={actividad} />;
+  if (!suyo) {
+    if (documentos === null && corridas === null) return trabajo;
+    return (
+      <>
+        {deUnCliente && documentos?.naceDeUnaCompra === false ? (
+          <div className="mcp-documento-espera">Esta cuenta no nació de una compra: aquí no hay documentos hechos para ella.</div>
+        ) : null}
+        {trabajo}
+      </>
+    );
+  }
+  // El cliente final casi nunca le vende a otros: sin nada que mostrar, una lista vacía sólo estorba.
+  const hizoAlgo = (corridas ?? []).some((c) => c.agente === agente) || pedidos.some((p) => p.agente === agente);
+  const deQuien = cliente?.nombre ?? (sesion.cuentas.limitado ? (sesion.cuentas.visibles[0]?.nombre ?? '') : (sesion.organizacion?.nombre ?? ''));
+  return (
+    <>
+      <DocumentoDelAgente agente={agente} estado={suyo} deOtro={cliente !== null || sesion.mirandoOtraOrganizacion === true} deQuien={deQuien} />
+      {!deUnCliente || hizoAlgo ? (
+        <section className="mcp-bloque">
+          <h2 className="mcp-paso-titulo">Para {cliente ? 'sus' : 'tus'} propios clientes</h2>
+          {trabajo}
+        </section>
+      ) : null}
+    </>
+  );
 }
 
 /* El Form de onboarding de quien se está mirando: el suyo o, al entrar a un cliente o a una empresa que le compró a ARIA, el de

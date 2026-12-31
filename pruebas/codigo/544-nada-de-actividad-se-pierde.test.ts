@@ -16,7 +16,7 @@ const trabajo = leer('components/mcp/TrabajoDelAgente.jsx');
 const onboardings = leer('components/mcp/OnboardingsDeClientes.jsx');
 const formulario = leer('components/mcp/FormDeOnboarding.jsx');
 const ventana = leer('components/mcp/VentanaDeLaFicha.jsx');
-const pedidos = leer('components/mcp/Pedidos.jsx');
+const pedidos = `${leer('components/mcp/Pedidos.jsx')}\n${leer('components/mcp/LoQueSeCopia.jsx')}`;
 
 test('la sección de un agente muestra todo lo que mostraba su estación', () => {
   for (const [que, forma] of [
@@ -54,7 +54,7 @@ test('los Welcome enviados conservan su estado y todos sus botones', () => {
 });
 
 test('la ficha y lo que se le pide a un agente siguen completos', () => {
-  for (const forma of [/Descargar PDF/, /Guardar como PDF/, /<Pedidos corrida=/, /srcDoc=\{html\}/]) assert.match(ventana, forma);
+  for (const forma of [/Descargar PDF/, /Guardar como PDF/, /<Pedidos corrida=/, /Documento completo/, /documentoDe\(partido\.cabeza, \[pestana\.cuerpo\], tema\) : html/]) assert.match(ventana, forma);
   for (const forma of [/Pedir cambios/, /Pedir anuncios nuevos/, /Copiado: /, /Hay una versión más nueva/, /'Reintentar'/, /Descartar/, /sin_etiqueta:/, /esperando:/, /fallo:/]) assert.match(pedidos, forma);
 });
 

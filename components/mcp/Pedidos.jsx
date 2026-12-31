@@ -1,14 +1,14 @@
 'use client';
 
 /* Lo que se hace con lo que entregan el Funnel Builder y el Copywriter (2026-12-28, pedido del usuario), dentro de su ficha en
- * Actividad: copiar cada texto con un clic, pedir cambios en una pieza y pedir anuncios nuevos.
+ * la sección del agente: copiar cada texto con un clic (`LoQueSeCopia.jsx`), pedir cambios en una pieza y pedir anuncios nuevos.
  *
- * Los textos salen de los `<pre data-copiar>` del documento: se leen con `DOMParser`, que no ejecuta nada, y se copian tal cual.
  * Pedir pone la etiqueta del agente en GoHighLevel (`/api/panel-mcp/pedidos`): el resultado aparece como una corrida más. */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { pedir } from '../../lib/http/cliente.ts';
-import { conPedidos, piezasDe, unirLoQueSeCopia } from '../../lib/panelMcp/embudo.ts';
+import { conPedidos, piezasDe } from '../../lib/panelMcp/embudo.ts';
+import LoQueSeCopia from './LoQueSeCopia.jsx';
 
 /** Un poco más que el `maxDuration` de la ruta (120 s), que escribe en GHL con reintentos. */
 const ESPERA_DEL_PEDIDO_MS = 125_000;
@@ -29,15 +29,7 @@ export async function mandarPedido(cuerpo) {
     : { tipo: 'mal', texto: 'El pedido quedó guardado, pero GoHighLevel no aceptó la etiqueta. Revisa el token de la cuenta y pulsa «Reintentar» en la sección del agente.' };
 }
 
-function copiablesDe(html) {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  return unirLoQueSeCopia([...doc.querySelectorAll('pre[data-copiar]')].map((p) => ({ nombre: p.getAttribute('data-copiar') ?? '', texto: p.textContent ?? '' })));
-}
-
 export default function Pedidos({ corrida, html, secciones, alPedir }) {
-  const textos = useMemo(() => copiablesDe(html), [html]);
-  const [copiado, setCopiado] = useState(null);
-  const [noCopio, setNoCopio] = useState(false);
   const elAviso = useRef(null);
   const [abierto, setAbierto] = useState(null); // 'cambios' | 'anuncios_nuevos' | null
   const [elegidas, setElegidas] = useState([]);
@@ -45,17 +37,6 @@ export default function Pedidos({ corrida, html, secciones, alPedir }) {
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState(null);
   const piezas = piezasDe(corrida.agente, secciones);
-
-  const copiar = useCallback(async (t) => {
-    try {
-      await navigator.clipboard.writeText(t.texto);
-      setCopiado(t.nombre);
-      setNoCopio(false);
-    } catch {
-      setCopiado(null);
-      setNoCopio(true);
-    }
-  }, []);
 
   // El formulario se va al enviarlo, con el foco adentro: sin esto Escape y el tabulador de la ventana dejan de andar.
   useEffect(() => {
@@ -88,23 +69,7 @@ export default function Pedidos({ corrida, html, secciones, alPedir }) {
 
   return (
     <div className="mcp-pedidos">
-      {textos.length > 0 ? (
-        <div className="mcp-pedidos-fila" role="group" aria-label="Copiar los textos">
-          {textos.map((t) => (
-            <button key={t.nombre} type="button" className="fd-btn sec" onClick={() => void copiar(t)}>
-              {copiado === t.nombre ? `Copiado: ${t.nombre}` : `Copiar ${t.nombre.charAt(0).toLowerCase()}${t.nombre.slice(1)}`}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {noCopio ? (
-        <div className="fd-aviso mal" role="alert">
-          El navegador no dejó copiar. Selecciona el texto en la ficha y cópialo a mano.
-        </div>
-      ) : null}
-      <span className="mcp-solo-lector" role="status">
-        {copiado ? `Copiado: ${copiado}` : ''}
-      </span>
+      <LoQueSeCopia html={html} />
       {corrida.vigente && corrida.contactoId && piezas.length > 0 ? (
         <div className="mcp-pedidos-fila">
           <button type="button" className="fd-btn" aria-expanded={abierto === 'cambios'} onClick={() => abrir('cambios')}>

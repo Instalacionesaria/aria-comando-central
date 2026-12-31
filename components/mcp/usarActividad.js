@@ -1,7 +1,7 @@
 'use client';
 
 /* La lectura ÚNICA de lo que hicieron los agentes: corridas, totales, pedidos sin terminar, si cada uno está conectado y
- * los Welcome enviados. Se usa una vez, en `PanelMcp.jsx`, y sus datos bajan a la sección de cada agente: si cada sección
+ * los Welcome enviados, y en qué están los documentos hechos para la cuenta que se mira. Se usa una vez, en `PanelMcp.jsx`, y sus datos bajan a la sección de cada agente: si cada sección
  * leyera por su cuenta serían siete lecturas de lo mismo, y `usarReloj` admite una sola tarea por clave (la segunda
  * reemplaza a la primera).
  *
@@ -27,6 +27,7 @@ export function usarActividad({ agentes, clientes, mirando }) {
   const [deN8n, setDeN8n] = useState([]);
   const [causaDeLosOnboardings, setCausaDeLosOnboardings] = useState(null);
   const [pendientes, setPendientes] = useState(null);
+  const [documentos, setDocumentos] = useState(null);
   const [causaDeLosPendientes, setCausaDeLosPendientes] = useState(null);
 
   const leer = useCallback(async () => {
@@ -37,6 +38,12 @@ export function usarActividad({ agentes, clientes, mirando }) {
       setPedidos(r.datos.pedidos ?? []);
       setCausa(null);
     } else setCausa(motivo(r));
+  }, []);
+
+  // Los hechos PARA esta cuenta (`DocumentoDelAgente.jsx`). Si no llega, se ve lo demás.
+  const leerDocumentos = useCallback(async () => {
+    const r = await pedir('/api/panel-mcp/documentos');
+    if (r.tipo === 'datos') setDocumentos(r.datos);
   }, []);
 
   // Si no llega, la sección se ve igual, sin esa línea. El rojo sale de acá, y la conexión se corta o se arma en Ajustes.
@@ -68,7 +75,8 @@ export function usarActividad({ agentes, clientes, mirando }) {
     if (!agentes) return;
     void leer();
     void leerSituaciones();
-  }, [agentes, leer, leerSituaciones, mirando]);
+    void leerDocumentos();
+  }, [agentes, leer, leerDocumentos, leerSituaciones, mirando]);
   useEffect(() => {
     if (!clientes) return;
     void leerOnboardings();
@@ -79,8 +87,11 @@ export function usarActividad({ agentes, clientes, mirando }) {
   const releerClientes = useCallback(() => Promise.all([leerOnboardings(), leerPendientes()]), [leerOnboardings, leerPendientes]);
 
   // Mientras trabaja un agente al que se le puede pedir algo, la lista se relee sola: lo que entrega sale sin recargar.
-  const trabajando = pedidos.length > 0 || (corridas ?? []).some((c) => c.estado === 'abierta' && conPedidos(c.agente));
-  usarReloj(agentes && trabajando ? 'actividad-de-los-agentes' : null, leer, CADA_CUANTO_SE_RELEE_MS);
+  // «Aparece aquí cuando esté listo» tiene que ser cierto sin recargar: lo mismo con un documento de esta cuenta.
+  const enCurso = (documentos?.documentos ?? []).some((d) => d.estado === 'trabajando' || d.otraVersion === 'trabajando');
+  const trabajando = enCurso || pedidos.length > 0 || (corridas ?? []).some((c) => c.estado === 'abierta' && conPedidos(c.agente));
+  const releer = useCallback(() => Promise.all([leer(), leerDocumentos()]), [leer, leerDocumentos]);
+  usarReloj(agentes && trabajando ? 'actividad-de-los-agentes' : null, releer, CADA_CUANTO_SE_RELEE_MS);
 
-  return { corridas, totales, pedidos, causa, situaciones, leer, onboardings, deN8n, causaDeLosOnboardings, pendientes, causaDeLosPendientes, releerClientes };
+  return { corridas, totales, pedidos, causa, situaciones, leer, documentos, onboardings, deN8n, causaDeLosOnboardings, pendientes, causaDeLosPendientes, releerClientes };
 }

@@ -52,6 +52,7 @@ import { GET as integracionRuta, PUT as cargar } from '../../app/api/panel-mcp/i
 import { GET as captacionRuta } from '../../app/api/panel-mcp/captacion/route.ts';
 import { GET as corridasRuta } from '../../app/api/panel-mcp/corridas/route.ts';
 import { GET as fichaRuta } from '../../app/api/panel-mcp/corridas/[id]/ficha/route.ts';
+import { GET as documentosRuta } from '../../app/api/panel-mcp/documentos/route.ts';
 import { POST as requisitosRuta } from '../../app/api/panel-mcp/requisitos/route.ts';
 import { GET as preguntasRuta } from '../../app/api/panel-mcp/preguntas/route.ts';
 import { POST as recibirFathom } from '../../app/api/fathom/webhook/route.ts';
@@ -307,6 +308,10 @@ test('ve las corridas de su cuenta, no las de la empresa aunque hablen de él', 
   const ficha = (id: string) => fichaRuta(pedirComo(`/api/panel-mcp/corridas/${id}/ficha`, tokens.cliente), { params: Promise.resolve({ id }) } as never);
   assert.equal((await ficha(suya)).status, 200);
   assert.equal((await ficha(sobreEl)).status, 404, 'leyó la ficha que la empresa tiene de él');
+  // Desde el 2026-12-31 sí ve los cuatro documentos hechos PARA él, por su propia ruta (`543`). Lo que quien vende anota de él, no.
+  for (const agente of ['sales_assistant', 'sales_coach']) {
+    assert.equal((await documentosRuta(pedirComo(`/api/panel-mcp/documentos?agente=${agente}`, tokens.cliente))).status, 404, agente);
+  }
 
   // La empresa ve las suyas y no las de su comprador, que tiene su propio panel; entrando a él, sólo las de él.
   const deLaEmpresa = async () => (await leerRespuesta<{ corridas: { id: string }[] }>(await corridasRuta(pedirComo('/api/panel-mcp/corridas', tokens.empresa)))).cuerpo.corridas.map((c) => c.id);

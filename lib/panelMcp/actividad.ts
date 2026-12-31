@@ -12,6 +12,7 @@ import { sql } from 'kysely';
 import { conOrganizacion, datos } from '../datos/contexto.ts';
 import { ORIGEN_DE_LA_EMPRESA } from '../fathom/guardar.ts';
 import { MINUTOS_DE_UNA_CORRIDA } from './embudo.ts';
+import { cabezaDe, conPestanas, pestanasDe, type Pestana, type Seccion } from './pestanas.ts';
 
 /** Una corrida como la ve el panel: sin la entrada ni la salida, que pueden ser grandes. */
 export interface CorridaDelPanel {
@@ -97,16 +98,19 @@ export async function totalesDeLasCorridas(sinLasCuentas: readonly string[] = []
   return rows;
 }
 
-/** El HTML que guardó una corrida y los ids de sus secciones, o `null` si no es del ámbito abierto o no guardó ficha. */
-export async function fichaDeLaCorrida(corridaId: string): Promise<{ html: string; secciones: string[] } | null> {
-  const { rows } = await sql<{ html: string | null; secciones: string[] | null }>`
-    select c.salida ->> 'html' as html,
+/** El HTML que guardó una corrida y los ids de sus secciones, o `null` si no es del ámbito abierto o no guardó ficha. Con
+ *  secciones, además, en pestañas (2026-12-31), y con lo interno: quien la abre acá ya ve el documento entero. */
+export async function fichaDeLaCorrida(corridaId: string): Promise<{ html: string; secciones: string[]; cabeza: string; pestanas: Pestana[] } | null> {
+  const { rows } = await sql<{ html: string | null; secciones: string[] | null; agente: string; partes: Seccion[] | null }>`
+    select c.salida ->> 'html' as html, c.agente, case when jsonb_typeof(c.salida -> 'secciones') = 'array' then c.salida -> 'secciones' end as partes,
            (select array_agg(s.v ->> 'id' order by s.n)
               from jsonb_array_elements(case when jsonb_typeof(c.salida -> 'secciones') = 'array' then c.salida -> 'secciones' else '[]'::jsonb end)
                    with ordinality as s(v, n)) as secciones
       from negocio.corridas_de_agente c where c.id = ${corridaId}::uuid`.execute(datos());
   const f = rows[0];
-  return f?.html ? { html: f.html, secciones: f.secciones ?? [] } : null;
+  if (!f?.html) return null;
+  const pestanas = conPestanas(f.agente) ? pestanasDe(f.agente, f.partes ?? [], { conInternas: true }) : [];
+  return { html: f.html, secciones: f.secciones ?? [], cabeza: pestanas.length > 0 ? cabezaDe(f.html) : '', pestanas };
 }
 
 /** Un pedido al Funnel Builder o al Copywriter que no terminó (155): el agente no arrancó, o su corrida falló. */
