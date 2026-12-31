@@ -21,7 +21,9 @@ export default function MarcoDelDocumento({ titulo, html }) {
     mirando.current?.disconnect();
     const doc = marco.current?.contentDocument;
     if (!doc?.body) return;
-    const poner = () => setAlto(Math.max(120, Math.ceil(doc.body.getBoundingClientRect().height)));
+    // El borde del marco también cuenta en su alto: sin sumarlo, aparece una barra de desplazamiento adentro.
+    const borde = marco.current.offsetHeight - marco.current.clientHeight;
+    const poner = () => setAlto(Math.max(120, Math.ceil(doc.body.getBoundingClientRect().height) + borde));
     poner();
     // Un desplegable que se abre, o la letra que termina de cargar, cambian el alto.
     mirando.current = new ResizeObserver(poner);
